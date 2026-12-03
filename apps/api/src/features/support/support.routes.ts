@@ -7,6 +7,7 @@ import { z } from "zod";
 import { db } from "../../db";
 import { callLogs, clients, supportAgents, supportMessages, supportTickets } from "../../db/schema";
 import { audit } from "../../lib/audit";
+import { decryptText, encryptText } from "../../lib/crypto";
 import { forbidden, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
 import { type AuthUser, clientIdOf, requireAuth, requireClient, requireStaff } from "../../middleware/auth";
@@ -34,7 +35,7 @@ async function ticketForUser(user: AuthUser, id: string) {
 function messageDto(m: typeof supportMessages.$inferSelect, viewerId: string, staffView: boolean) {
   return {
     id: m.id,
-    body: m.body,
+    body: decryptText(m.body) ?? "",
     mine: m.authorUserId === viewerId,
     ...(staffView ? { isInternal: m.isInternal } : {}),
     createdAt: m.createdAt.toISOString(),
@@ -74,7 +75,7 @@ supportRouter.post(
       .returning();
     const [m] = await db
       .insert(supportMessages)
-      .values({ ticketId: t!.id, authorUserId: req.user!.id, body: input.body })
+      .values({ ticketId: t!.id, authorUserId: req.user!.id, body: encryptText(input.body)! })
       .returning();
     getIo()?.to("support:agents").emit("support:ticket-updated", { ticketId: t!.id, isCrisis });
     res
@@ -128,7 +129,12 @@ supportRouter.post(
     const staff = STAFF.includes(req.user!.role);
     const [m] = await db
       .insert(supportMessages)
-      .values({ ticketId: t.id, authorUserId: req.user!.id, body, isInternal: staff && isInternal })
+      .values({
+        ticketId: t.id,
+        authorUserId: req.user!.id,
+        body: encryptText(body)!,
+        isInternal: staff && isInternal,
+      })
       .returning();
     const patch: Partial<typeof supportTickets.$inferInsert> = {};
     if (staff && !isInternal) {
@@ -275,7 +281,12 @@ supportRouter.post(
     if (input.note)
       await db
         .insert(supportMessages)
-        .values({ ticketId: t!.id, authorUserId: req.user!.id, body: input.note, isInternal: true });
+        .values({
+          ticketId: t!.id,
+          authorUserId: req.user!.id,
+          body: encryptText(input.note)!,
+          isInternal: true,
+        });
     if (req.user!.agentId)
       await db
         .insert(callLogs)

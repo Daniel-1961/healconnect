@@ -15,6 +15,11 @@ export const REDACT_PATHS = [
   "*.totp",
   "body.body",
   "*.notes",
+  "*.clientNote",
+  "*.reason",
+  "*.phone",
+  "*.accountNumber",
+  "*.items",
   "*.cardNumber",
   "req.headers.authorization",
   "req.headers.cookie",
@@ -23,7 +28,7 @@ export const REDACT_PATHS = [
 ];
 
 export const logger = pino({
-  level: process.env.NODE_ENV === "test" ? "silent" : process.env.LOG_LEVEL ?? "info",
+  level: process.env.NODE_ENV === "test" ? "silent" : (process.env.LOG_LEVEL ?? "info"),
   redact: { paths: REDACT_PATHS, censor: "[redacted]" },
   base: { service: "healconnect-api" },
 });

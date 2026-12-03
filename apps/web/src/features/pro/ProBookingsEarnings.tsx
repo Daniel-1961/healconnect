@@ -89,6 +89,11 @@ function ProBookingList({ scope }: { scope: "pending" | "upcoming" | "past" }) {
                   {t(`sessionTypes.${b.sessionType}`)} · {t("common.minutes", { count: b.durationMinutes })}
                 </p>
                 {b.acceptDeadline && <p className="text-sm text-warning">{t("pro.manualHint")}</p>}
+                {b.clientNote && (
+                  <p className="mt-1 whitespace-pre-wrap rounded-lg bg-teal-soft px-3 py-2 text-sm text-ink">
+                    <span className="font-medium">{t("booking.note")}:</span> {b.clientNote}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge

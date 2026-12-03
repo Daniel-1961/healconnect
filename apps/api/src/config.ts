@@ -52,4 +52,15 @@ if (!parsed.success) {
 export const config = parsed.data;
 export const isProd = config.NODE_ENV === "production";
 if (isProd && config.DEV_TOOLS) throw new Error("DEV_TOOLS must never be enabled in production");
+// Production secrets must be long and random (Prompt 24): openssl rand -base64 48
+if (isProd) {
+  for (const [name, value] of [
+    ["JWT_ACCESS_SECRET", config.JWT_ACCESS_SECRET],
+    ["JWT_REFRESH_SECRET", config.JWT_REFRESH_SECRET],
+  ] as const) {
+    if (value.length < 32) throw new Error(`${name} must be at least 32 characters in production`);
+  }
+  if (config.JWT_ACCESS_SECRET === config.JWT_REFRESH_SECRET)
+    throw new Error("JWT access and refresh secrets must be different");
+}
 export const isTest = config.NODE_ENV === "test";

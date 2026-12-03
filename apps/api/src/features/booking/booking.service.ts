@@ -26,6 +26,7 @@ import {
   timeSlots,
   transactionLogs,
 } from "../../db/schema";
+import { encryptText } from "../../lib/crypto";
 import { AppError, badRequest, conflict, forbidden, notFound } from "../../lib/errors";
 import { cancelJob, enqueue } from "../../lib/queue";
 import { getCancellationPolicy, getCommissionPercent } from "../../lib/settings";
@@ -249,7 +250,7 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
           commissionPercent: commission,
           holdExpiresAt: free ? null : new Date(Date.now() + SLOT_HOLD_MINUTES * 60_000),
           shareRealName: input.shareRealName,
-          clientNote: input.clientNote ?? null,
+          clientNote: encryptText(input.clientNote), // may hold health details: encrypted at rest
           clientTimezone: client.timezone,
           followUpOfId,
           clientPackageId,

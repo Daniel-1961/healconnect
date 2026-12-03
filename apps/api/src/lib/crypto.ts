@@ -31,6 +31,16 @@ export function decrypt(stored: string): string {
   return Buffer.concat([decipher.update(Buffer.from(data, "base64")), decipher.final()]).toString("utf8");
 }
 
+/** Optional free text that may hold health details: encrypt when present (Prompt 24). */
+export const encryptText = (plain: string | null | undefined): string | null =>
+  plain ? encrypt(plain) : null;
+
+/** Reads text written by encryptText. Rows saved before encryption was added are returned as they are. */
+export function decryptText(stored: string | null | undefined): string | null {
+  if (!stored) return null;
+  return stored.startsWith("v1:") ? decrypt(stored) : stored;
+}
+
 export function encryptBuffer(buf: Buffer): Buffer {
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv("aes-256-gcm", KEY, iv);

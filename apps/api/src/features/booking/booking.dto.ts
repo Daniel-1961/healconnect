@@ -10,6 +10,7 @@ import {
   reviews,
   sessions,
 } from "../../db/schema";
+import { decryptText } from "../../lib/crypto";
 import { getCancellationPolicy } from "../../lib/settings";
 import { contactFor } from "../payments/payment.service";
 import { canReschedule, refundPercent } from "./policy";
@@ -98,6 +99,8 @@ export async function toBookingDtos(
       client: { id: c.id, displayName: fam ? `${fam.name} (${baseName})` : baseName },
       payment: pay ? { id: pay.id, status: pay.status, reference: pay.reference } : null,
       sessionId: sess.find((s) => s.bookingId === b.id)?.id ?? null,
+      // Note from the client: only the client and the professional of this booking see it (encrypted at rest)
+      clientNote: viewer.kind === "staff" ? null : decryptText(b.clientNote),
       reviewed: rated.has(sess.find((s) => s.bookingId === b.id)?.id ?? ""),
       canCancel: (b.status === "HELD" || active) && b.startsAt > now,
       canReschedule: active && canReschedule(b.startsAt, now, b.rescheduleCount, policy),

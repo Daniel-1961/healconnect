@@ -18,6 +18,7 @@ import {
   users,
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
+import { decryptText, encryptText } from "../../lib/crypto";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
 import { clientIdOf, requireAdmin, requireClient, requireRole } from "../../middleware/auth";
@@ -71,7 +72,7 @@ sponsorsRouter.post(
     if (exists) throw conflict("You already applied to this program");
     const [a] = await db
       .insert(sponsorshipApplications)
-      .values({ programId: p.id, clientId: clientIdOf(req), reason })
+      .values({ programId: p.id, clientId: clientIdOf(req), reason: encryptText(reason)! }) // may hold health details
       .returning();
     res.status(201).json({ id: a!.id, status: a!.status });
   }),
@@ -365,7 +366,9 @@ sponsorsRouter.get(
       .orderBy(asc(sponsorshipApplications.createdAt))
       .limit(300);
     // No client name, nickname or id: the reason text is what the client chose to share (FR-16)
-    res.json(rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })));
+    res.json(
+      rows.map((r) => ({ ...r, reason: decryptText(r.reason) ?? "", createdAt: r.createdAt.toISOString() })),
+    );
   }),
 );
 

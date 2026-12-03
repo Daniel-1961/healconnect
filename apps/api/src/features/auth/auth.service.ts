@@ -1,7 +1,7 @@
 // Authentication: OTP, email/password, Google, JWT access + rotating refresh tokens, TOTP 2FA (FR-08, FR-12, FR-16).
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Response } from "express";
 import { authenticator } from "otplib";
 import type { MeDto, Role, UiLocale } from "@healconnect/shared";
@@ -16,13 +16,15 @@ import {
   users,
 } from "../../db/schema";
 import { decrypt, encrypt, randomToken, sha256 } from "../../lib/crypto";
-import { badRequest, unauthorized } from "../../lib/errors";
+import { AppError, badRequest, unauthorized } from "../../lib/errors";
 import { type AccessClaims, REFRESH_TTL_DAYS, signAccessToken } from "../../lib/jwt";
 import { getSmsProvider } from "../../providers/sms";
 
 export const OTP_TTL_MS = 5 * 60_000;
 export const OTP_MAX_ATTEMPTS = 5;
 export const OTP_RESEND_MS = 60_000;
+/** At most this many codes per phone per hour: limits SMS cost abuse (SMS pumping), Prompt 24. */
+export const OTP_MAX_PER_HOUR = 5;
 export const REFRESH_COOKIE = "hc_rt";
 
 // ---------- OTP ----------
@@ -39,6 +41,12 @@ export async function requestOtp(
   if (last && Date.now() - last.createdAt.getTime() < OTP_RESEND_MS) {
     return { resendInSeconds: Math.ceil((OTP_RESEND_MS - (Date.now() - last.createdAt.getTime())) / 1000) };
   }
+  const [{ n } = { n: 0 }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(otpCodes)
+    .where(and(eq(otpCodes.phone, phone), gt(otpCodes.createdAt, new Date(Date.now() - 3_600_000))));
+  if (n >= OTP_MAX_PER_HOUR)
+    throw new AppError(429, "OTP_TOO_MANY", "Too many codes for this number. Please try again in an hour.");
   const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
   await db.insert(otpCodes).values({
     phone,
