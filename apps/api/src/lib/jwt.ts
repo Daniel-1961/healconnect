@@ -25,3 +25,19 @@ export function verifyAccessToken(token: string): AccessClaims {
 export function signTwoFactorTicket(userId: string): string {
   return jwt.sign({ sub: userId, kind: "2fa" }, config.JWT_ACCESS_SECRET, { expiresIn: 300, issuer: "healconnect" });
 }
+
+export function verifyTwoFactorTicket(ticket: string): string {
+  const p = jwt.verify(ticket, config.JWT_ACCESS_SECRET, { issuer: "healconnect" }) as { sub: string; kind?: string };
+  if (p.kind !== "2fa") throw new Error("not a 2fa ticket");
+  return p.sub;
+}
+
+/** Proof that a phone number was verified by OTP; used to finish sign-up (15 minutes). */
+export function signSignupTicket(phone: string): string {
+  return jwt.sign({ phone, kind: "signup" }, config.JWT_ACCESS_SECRET, { expiresIn: 900, issuer: "healconnect" });
+}
+export function verifySignupTicket(ticket: string): string {
+  const p = jwt.verify(ticket, config.JWT_ACCESS_SECRET, { issuer: "healconnect" }) as { phone: string; kind?: string };
+  if (p.kind !== "signup") throw new Error("not a signup ticket");
+  return p.phone;
+}

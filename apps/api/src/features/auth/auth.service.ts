@@ -1,0 +1,239 @@
+// Authentication: OTP, email/password, Google, JWT access + rotating refresh tokens, TOTP 2FA (FR-08, FR-12, FR-16).
+import crypto from "node:crypto";
+import bcrypt from "bcryptjs";
+import { and, desc, eq, gt, isNull } from "drizzle-orm";
+import type { Response } from "express";
+import { authenticator } from "otplib";
+import type { MeDto, Role, UiLocale } from "@healconnect/shared";
+import { config, isProd } from "../../config";
+import { db } from "../../db";
+import { clients, notificationPreferences, otpCodes, professionals, refreshTokens, users } from "../../db/schema";
+import { decrypt, encrypt, randomToken, sha256 } from "../../lib/crypto";
+import { badRequest, unauthorized } from "../../lib/errors";
+import { type AccessClaims, REFRESH_TTL_DAYS, signAccessToken } from "../../lib/jwt";
+import { getSmsProvider } from "../../providers/sms";
+
+export const OTP_TTL_MS = 5 * 60_000;
+export const OTP_MAX_ATTEMPTS = 5;
+export const OTP_RESEND_MS = 60_000;
+export const REFRESH_COOKIE = "hc_rt";
+
+// ---------- OTP ----------
+export async function requestOtp(phone: string, purpose: "LOGIN" | "SIGNUP"): Promise<{ resendInSeconds: number }> {
+  const [last] = await db.select().from(otpCodes).where(eq(otpCodes.phone, phone)).orderBy(desc(otpCodes.createdAt)).limit(1);
+  if (last && Date.now() - last.createdAt.getTime() < OTP_RESEND_MS) {
+    return { resendInSeconds: Math.ceil((OTP_RESEND_MS - (Date.now() - last.createdAt.getTime())) / 1000) };
+  }
+  const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
+  await db.insert(otpCodes).values({ phone, codeHash: sha256(`${phone}:${code}`), purpose, expiresAt: new Date(Date.now() + OTP_TTL_MS) });
+  // Discreet: no mention of mental health (FR-16)
+  await getSmsProvider().send(phone, `Your HealConnect code is ${code}. It expires in 5 minutes. Do not share it.`);
+  return { resendInSeconds: OTP_RESEND_MS / 1000 };
+}
+
+export async function verifyOtp(phone: string, code: string): Promise<void> {
+  const [otp] = await db
+    .select()
+    .from(otpCodes)
+    .where(and(eq(otpCodes.phone, phone), isNull(otpCodes.consumedAt), gt(otpCodes.expiresAt, new Date())))
+    .orderBy(desc(otpCodes.createdAt))
+    .limit(1);
+  if (!otp) throw badRequest("The code has expired. Please ask for a new one.", "OTP_EXPIRED");
+  if (otp.attempts >= OTP_MAX_ATTEMPTS) throw badRequest("Too many tries. Please ask for a new code.", "OTP_LOCKED");
+  const ok = crypto.timingSafeEqual(Buffer.from(otp.codeHash), Buffer.from(sha256(`${phone}:${code}`)));
+  if (!ok) {
+    await db.update(otpCodes).set({ attempts: otp.attempts + 1 }).where(eq(otpCodes.id, otp.id));
+    throw badRequest("The code is not correct", "OTP_INVALID");
+  }
+  await db.update(otpCodes).set({ consumedAt: new Date() }).where(eq(otpCodes.id, otp.id));
+}
+
+// ---------- Users ----------
+export async function createClientUser(input: {
+  phone?: string;
+  email?: string;
+  passwordHash?: string;
+  googleId?: string;
+  nickname: string;
+  fullName?: string | null;
+  isAnonymous?: boolean;
+  language?: UiLocale;
+  timezone?: string;
+  city?: string | null;
+  createdByAgentId?: string;
+  consent: boolean;
+}) {
+  return db.transaction(async (tx) => {
+    const [user] = await tx
+      .insert(users)
+      .values({
+        role: "CLIENT",
+        phone: input.phone,
+        email: input.email,
+        passwordHash: input.passwordHash,
+        googleId: input.googleId,
+        language: input.language ?? "en",
+      })
+      .returning();
+    await tx.insert(clients).values({
+      userId: user!.id,
+      nickname: input.nickname,
+      fullName: input.fullName || null,
+      // Anonymous by default unless a real name is given and the client opts out (FR-16)
+      isAnonymous: input.isAnonymous ?? true,
+      city: input.city ?? null,
+      timezone: input.timezone ?? "Africa/Addis_Ababa",
+      country: input.phone && !input.phone.startsWith("+251") ? "INTL" : "ET",
+      consentAt: input.consent ? new Date() : null,
+      createdByAgentId: input.createdByAgentId,
+    });
+    await tx.insert(notificationPreferences).values({ userId: user!.id });
+    return user!;
+  });
+}
+
+export function slugify(name: string): string {
+  return (
+    name
+      .toLowerCase()
+      .normalize("NFKD")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "") || "professional"
+  );
+}
+
+export async function createProfessionalUser(input: { email: string; passwordHash: string; fullName: string; phone: string; language?: string }) {
+  return db.transaction(async (tx) => {
+    const [user] = await tx
+      .insert(users)
+      .values({ role: "PROFESSIONAL", email: input.email, phone: input.phone, passwordHash: input.passwordHash, language: input.language ?? "en" })
+      .returning();
+    await tx.insert(professionals).values({
+      userId: user!.id,
+      slug: `${slugify(input.fullName)}-${randomToken(4).toLowerCase().replace(/[^a-z0-9]/g, "")}`,
+      fullName: input.fullName,
+      personalPhone: input.phone,
+      personalEmail: input.email,
+      status: "DRAFT", // stays unlisted until admin approves (FR-21)
+    });
+    await tx.insert(notificationPreferences).values({ userId: user!.id });
+    return user!;
+  });
+}
+
+export const hashPassword = (p: string) => bcrypt.hash(p, 12);
+export const checkPassword = (p: string, hash: string | null) => (hash ? bcrypt.compare(p, hash) : Promise.resolve(false));
+
+// ---------- Tokens ----------
+async function claimsFor(userId: string): Promise<AccessClaims> {
+  const user = await db.query.users.findFirst({
+    where: eq(users.id, userId),
+    with: { client: { columns: { id: true } }, professional: { columns: { id: true } }, supportAgent: { columns: { id: true } } },
+  });
+  if (!user || !user.isActive || user.deletedAt) throw unauthorized("This account is not active");
+  return { sub: user.id, role: user.role as Role, cid: user.client?.id, pid: user.professional?.id, aid: user.supportAgent?.id };
+}
+
+export async function issueTokens(userId: string, userAgent?: string, family?: string) {
+  const claims = await claimsFor(userId);
+  const refreshToken = randomToken(48);
+  await db.insert(refreshTokens).values({
+    userId,
+    tokenHash: sha256(refreshToken),
+    family: family ?? crypto.randomUUID(),
+    userAgent: userAgent?.slice(0, 200),
+    expiresAt: new Date(Date.now() + REFRESH_TTL_DAYS * 86400_000),
+  });
+  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, userId));
+  return { accessToken: signAccessToken(claims), refreshToken };
+}
+
+/** Rotation with reuse detection: if an old token is presented again, revoke the whole family. */
+export async function rotateRefreshToken(token: string, userAgent?: string) {
+  const [row] = await db.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, sha256(token))).limit(1);
+  if (!row) throw unauthorized("Please log in again", "REFRESH_INVALID");
+  if (row.revokedAt) {
+    await db.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.family, row.family), isNull(refreshTokens.revokedAt)));
+    throw unauthorized("Please log in again", "REFRESH_REUSED");
+  }
+  if (row.expiresAt < new Date()) throw unauthorized("Please log in again", "REFRESH_EXPIRED");
+  await db.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.id, row.id));
+  return issueTokens(row.userId, userAgent, row.family);
+}
+
+export async function revokeRefreshToken(token: string) {
+  await db.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.tokenHash, sha256(token)));
+}
+
+export async function revokeAllForUser(userId: string) {
+  await db.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+}
+
+export function setRefreshCookie(res: Response, token: string) {
+  res.cookie(REFRESH_COOKIE, token, {
+    httpOnly: true,
+    secure: isProd,
+    sameSite: "lax",
+    path: "/",
+    maxAge: REFRESH_TTL_DAYS * 86400_000,
+  });
+}
+export function clearRefreshCookie(res: Response) {
+  res.clearCookie(REFRESH_COOKIE, { path: "/" });
+}
+
+// ---------- 2FA (TOTP) ----------
+authenticator.options = { window: 1 };
+
+export function newTotpSecret(email: string) {
+  const secret = authenticator.generateSecret();
+  return { secret, otpauthUrl: authenticator.keyuri(email, "HealConnect", secret) };
+}
+export function checkTotp(encryptedSecret: string | null, token: string): boolean {
+  if (!encryptedSecret) return false;
+  return authenticator.check(token, decrypt(encryptedSecret));
+}
+export const encryptTotpSecret = (s: string) => encrypt(s);
+
+// ---------- Google ----------
+export async function verifyGoogleIdToken(idToken: string): Promise<{ sub: string; email: string; name?: string }> {
+  if (!config.GOOGLE_CLIENT_ID) throw badRequest("Google sign-in is not set up yet", "GOOGLE_DISABLED");
+  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+  if (!res.ok) throw unauthorized("Google sign-in failed");
+  const data = (await res.json()) as { aud?: string; sub?: string; email?: string; email_verified?: string; name?: string };
+  if (data.aud !== config.GOOGLE_CLIENT_ID || !data.sub || !data.email || data.email_verified !== "true") {
+    throw unauthorized("Google sign-in failed");
+  }
+  return { sub: data.sub, email: data.email.toLowerCase(), name: data.name };
+}
+
+// ---------- Me ----------
+export async function getMe(userId: string): Promise<MeDto> {
+  const u = await db.query.users.findFirst({
+    where: eq(users.id, userId),
+    with: { client: true, professional: { columns: { id: true, status: true, fullName: true, slug: true } } },
+  });
+  if (!u) throw unauthorized();
+  return {
+    id: u.id,
+    role: u.role as Role,
+    email: u.email,
+    phone: u.phone,
+    language: (u.language as UiLocale) ?? "en",
+    twoFactorEnabled: u.twoFactorEnabled,
+    client: u.client
+      ? {
+          id: u.client.id,
+          nickname: u.client.nickname,
+          fullName: u.client.fullName,
+          isAnonymous: u.client.isAnonymous,
+          city: u.client.city,
+          timezone: u.client.timezone,
+          shareRealNameByDefault: u.client.shareRealNameByDefault,
+        }
+      : null,
+    professional: u.professional ?? null,
+  };
+}
+
+export const isStaffRole = (r: Role) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "SUPPORT_AGENT";
