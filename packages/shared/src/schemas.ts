@@ -24,7 +24,10 @@ export const passwordSchema = z
   .regex(/\d/, "Add a number");
 
 // ---------- Auth (FR-08, FR-12, FR-16) ----------
-export const otpRequestSchema = z.object({ phone: phoneSchema, purpose: z.enum(["LOGIN", "SIGNUP"]).default("LOGIN") });
+export const otpRequestSchema = z.object({
+  phone: phoneSchema,
+  purpose: z.enum(["LOGIN", "SIGNUP"]).default("LOGIN"),
+});
 export const otpVerifySchema = z.object({
   phone: phoneSchema,
   code: z.string().regex(/^\d{6}$/, "Enter the 6-digit code"),
@@ -39,7 +42,13 @@ export const emailSignupSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: passwordSchema,
   nickname: z.string().trim().min(2, "At least 2 characters").max(40),
-  fullName: z.string().trim().min(2).max(100).optional().or(z.literal("").transform(() => undefined)),
+  fullName: z
+    .string()
+    .trim()
+    .min(2)
+    .max(100)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
   isAnonymous: z.boolean().default(true),
   language: z.enum(UI_LOCALES).default("en"),
   consent: z.literal(true, { errorMap: () => ({ message: "Please accept to continue" }) }),
@@ -124,7 +133,10 @@ export type ProfessionalSearch = z.infer<typeof professionalSearchSchema>;
 // ---------- Professional onboarding (FR-11, FR-21) ----------
 export const feeSchema = z.object({
   sessionType: z.enum(SESSION_TYPES),
-  durationMinutes: z.number().int().refine((v) => [30, 50, 60, 90].includes(v), "30, 50, 60 or 90 minutes"),
+  durationMinutes: z
+    .number()
+    .int()
+    .refine((v) => [30, 50, 60, 90].includes(v), "30, 50, 60 or 90 minutes"),
   priceEtb: z.number().int().min(0).max(100000),
   priceUsd: z.number().int().min(0).max(2000),
 });
@@ -150,11 +162,21 @@ export const onboardingSchema = z.object({
     .optional(),
   professionalType: z.enum(PROFESSIONAL_TYPES).optional(),
   qualifications: z
-    .array(z.object({ degree: z.string().min(2).max(120), institution: z.string().min(2).max(120), year: z.number().int().min(1960).max(2100) }))
+    .array(
+      z.object({
+        degree: z.string().min(2).max(120),
+        institution: z.string().min(2).max(120),
+        year: z.number().int().min(1960).max(2100),
+      }),
+    )
     .max(10)
     .optional(),
   license: z
-    .object({ number: z.string().trim().min(3).max(60), issuedBy: z.string().trim().min(2).max(120), expiresAt: z.string().optional() })
+    .object({
+      number: z.string().trim().min(3).max(60),
+      issuedBy: z.string().trim().min(2).max(120),
+      expiresAt: z.string().optional(),
+    })
     .optional(),
   specializations: z.array(z.string()).max(12).optional(),
   languages: z.array(z.string().length(2)).max(6).optional(),
@@ -173,7 +195,11 @@ export const onboardingSchema = z.object({
 export type OnboardingInput = z.infer<typeof onboardingSchema>;
 
 export const timeOffSchema = z
-  .object({ startDate: z.string().date(), endDate: z.string().date(), reason: z.string().max(120).optional() })
+  .object({
+    startDate: z.string().date(),
+    endDate: z.string().date(),
+    reason: z.string().max(120).optional(),
+  })
   .refine((v) => v.startDate <= v.endDate, { message: "End must be after start", path: ["endDate"] });
 
 // ---------- Booking (FR-13) ----------
@@ -192,6 +218,7 @@ export const createBookingSchema = z.object({
   familyMemberId: z.string().uuid().optional(),
   shareRealName: z.boolean().default(false),
   isFollowUp: z.boolean().default(false),
+  secondOpinion: z.boolean().default(false), // FR-19: professional reviews shared documents
   packageId: z.string().uuid().optional(),
   clientNote: z.string().max(500).optional(),
 });

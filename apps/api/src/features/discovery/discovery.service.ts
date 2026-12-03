@@ -1,5 +1,11 @@
 // Professional discovery, search and filtering (FR-02, FR-03, FR-04). Only APPROVED and ACTIVE professionals.
-import type { ProfessionalCardDto, ProfessionalProfileDto, ProfessionalSearch, ProfessionalType, SessionType } from "@healconnect/shared";
+import type {
+  ProfessionalCardDto,
+  ProfessionalProfileDto,
+  ProfessionalSearch,
+  ProfessionalType,
+  SessionType,
+} from "@healconnect/shared";
 import { type SQL, and, asc, desc, eq, exists, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "../../db";
 import {
@@ -23,7 +29,11 @@ const publicWhere = and(eq(professionals.status, "APPROVED"), eq(professionals.i
 
 type Locale = "en" | "am" | "om";
 const specName = (locale: Locale) =>
-  locale === "am" ? specializations.nameAm : locale === "om" ? specializations.nameOm : specializations.nameEn;
+  locale === "am"
+    ? specializations.nameAm
+    : locale === "om"
+      ? specializations.nameOm
+      : specializations.nameEn;
 
 function buildFilters(f: ProfessionalSearch, now: Date): SQL[] {
   const where: SQL[] = [publicWhere!];
@@ -41,7 +51,12 @@ function buildFilters(f: ProfessionalSearch, now: Date): SQL[] {
             .where(
               and(
                 eq(professionalSpecializations.professionalId, professionals.id),
-                or(ilike(specializations.nameEn, like), ilike(specializations.nameAm, like), ilike(specializations.nameOm, like), ilike(specializations.slug, like)),
+                or(
+                  ilike(specializations.nameEn, like),
+                  ilike(specializations.nameAm, like),
+                  ilike(specializations.nameOm, like),
+                  ilike(specializations.slug, like),
+                ),
               ),
             ),
         ),
@@ -53,7 +68,13 @@ function buildFilters(f: ProfessionalSearch, now: Date): SQL[] {
   if (f.gender) where.push(eq(professionals.gender, f.gender));
   if (f.acceptsAbroad) where.push(eq(professionals.acceptsAbroad, true));
   if (f.minRating !== undefined) where.push(gte(professionals.ratingAvg, f.minRating));
-  if (f.sessionType?.length) where.push(sql`${professionals.sessionTypes} && ARRAY[${sql.join(f.sessionType.map((s) => sql`${s}`), sql`, `)}]::session_type[]`);
+  if (f.sessionType?.length)
+    where.push(
+      sql`${professionals.sessionTypes} && ARRAY[${sql.join(
+        f.sessionType.map((s) => sql`${s}`),
+        sql`, `,
+      )}]::session_type[]`,
+    );
   if (f.specialization) {
     const slugs = f.specialization.split(",").filter(Boolean);
     where.push(
@@ -62,7 +83,12 @@ function buildFilters(f: ProfessionalSearch, now: Date): SQL[] {
           .select({ one: sql`1` })
           .from(professionalSpecializations)
           .innerJoin(specializations, eq(specializations.id, professionalSpecializations.specializationId))
-          .where(and(eq(professionalSpecializations.professionalId, professionals.id), inArray(specializations.slug, slugs))),
+          .where(
+            and(
+              eq(professionalSpecializations.professionalId, professionals.id),
+              inArray(specializations.slug, slugs),
+            ),
+          ),
       ),
     );
   }
@@ -73,7 +99,12 @@ function buildFilters(f: ProfessionalSearch, now: Date): SQL[] {
         db
           .select({ one: sql`1` })
           .from(professionalLanguages)
-          .where(and(eq(professionalLanguages.professionalId, professionals.id), inArray(professionalLanguages.languageCode, codes))),
+          .where(
+            and(
+              eq(professionalLanguages.professionalId, professionals.id),
+              inArray(professionalLanguages.languageCode, codes),
+            ),
+          ),
       ),
     );
   }
@@ -89,7 +120,13 @@ function buildFilters(f: ProfessionalSearch, now: Date): SQL[] {
         db
           .select({ one: sql`1` })
           .from(availability)
-          .where(and(eq(availability.professionalId, professionals.id), eq(availability.weekday, weekdayOf(today)), sql`${availability.endTime} > ${nowAddis}`)),
+          .where(
+            and(
+              eq(availability.professionalId, professionals.id),
+              eq(availability.weekday, weekdayOf(today)),
+              sql`${availability.endTime} > ${nowAddis}`,
+            ),
+          ),
       ),
     );
     where.push(
@@ -114,7 +151,10 @@ export async function searchProfessionals(f: ProfessionalSearch, locale: Locale,
           ? [desc(professionals.ratingAvg), desc(professionals.ratingCount)]
           : [desc(bestScore), asc(professionals.fullName)];
 
-  const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(professionals).where(where)) as [{ total: number }];
+  const [{ total }] = (await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(professionals)
+    .where(where)) as [{ total: number }];
 
   let pageIds: string[];
   let nextMap = new Map<string, Date | null>();
@@ -122,8 +162,16 @@ export async function searchProfessionals(f: ProfessionalSearch, locale: Locale,
 
   if (needsAvailability) {
     // Compute next free slot for all matches (bounded), then sort/filter in memory.
-    const all = await db.select({ id: professionals.id }).from(professionals).where(where).orderBy(...order).limit(500);
-    nextMap = await computeNextAvailable(all.map((r) => r.id), now);
+    const all = await db
+      .select({ id: professionals.id })
+      .from(professionals)
+      .where(where)
+      .orderBy(...order)
+      .limit(500);
+    nextMap = await computeNextAvailable(
+      all.map((r) => r.id),
+      now,
+    );
     let ids = all.map((r) => r.id);
     if (f.availableToday) {
       const today = addisDateOf(now);
@@ -154,7 +202,11 @@ export async function searchProfessionals(f: ProfessionalSearch, locale: Locale,
   return { items, total, page: f.page, pageSize: f.pageSize };
 }
 
-export async function computeNextAvailable(ids: string[], now: Date, durationMinutes = 50): Promise<Map<string, Date | null>> {
+export async function computeNextAvailable(
+  ids: string[],
+  now: Date,
+  durationMinutes = 50,
+): Promise<Map<string, Date | null>> {
   const from = addisDateOf(now);
   const data = await loadScheduleData(ids, from, addDays(from, 14));
   const out = new Map<string, Date | null>();
@@ -166,12 +218,21 @@ export async function computeNextAvailable(ids: string[], now: Date, durationMin
 }
 
 /** Load card data for ids, keeping the given order. */
-async function loadCards(ids: string[], locale: Locale, nextMap: Map<string, Date | null>): Promise<ProfessionalCardDto[]> {
+export async function loadCards(
+  ids: string[],
+  locale: Locale,
+  nextMap: Map<string, Date | null>,
+): Promise<ProfessionalCardDto[]> {
   if (ids.length === 0) return [];
   const [pros, specs, langs] = await Promise.all([
     db.select().from(professionals).where(inArray(professionals.id, ids)),
     db
-      .select({ professionalId: professionalSpecializations.professionalId, slug: specializations.slug, name: specName(locale), sortOrder: specializations.sortOrder })
+      .select({
+        professionalId: professionalSpecializations.professionalId,
+        slug: specializations.slug,
+        name: specName(locale),
+        sortOrder: specializations.sortOrder,
+      })
       .from(professionalSpecializations)
       .innerJoin(specializations, eq(specializations.id, professionalSpecializations.specializationId))
       .where(inArray(professionalSpecializations.professionalId, ids))
@@ -192,7 +253,9 @@ async function loadCards(ids: string[], locale: Locale, nextMap: Map<string, Dat
       gender: p.gender,
       city: p.city, // city only, never the full address (privacy)
       verified: p.status === "APPROVED",
-      specializations: specs.filter((s) => s.professionalId === p.id).map((s) => ({ slug: s.slug, name: s.name })),
+      specializations: specs
+        .filter((s) => s.professionalId === p.id)
+        .map((s) => ({ slug: s.slug, name: s.name })),
       languages: langs.filter((l) => l.professionalId === p.id).map((l) => l.languageCode),
       sessionTypes: p.sessionTypes as SessionType[],
       yearsExperience: p.yearsExperience,
@@ -205,7 +268,11 @@ async function loadCards(ids: string[], locale: Locale, nextMap: Map<string, Dat
     }));
 }
 
-export async function getProfessionalProfile(idOrSlug: string, locale: Locale, now = new Date()): Promise<ProfessionalProfileDto | null> {
+export async function getProfessionalProfile(
+  idOrSlug: string,
+  locale: Locale,
+  now = new Date(),
+): Promise<ProfessionalProfileDto | null> {
   const isUuid = /^[0-9a-f-]{36}$/i.test(idOrSlug);
   const [p] = await db
     .select()
@@ -217,8 +284,15 @@ export async function getProfessionalProfile(idOrSlug: string, locale: Locale, n
   const [card] = await loadCards([p.id], locale, nextMap);
   const [quals, fees, pkgs, facs, revs, tagRows] = await Promise.all([
     db.select().from(qualifications).where(eq(qualifications.professionalId, p.id)),
-    db.select().from(consultationFees).where(eq(consultationFees.professionalId, p.id)).orderBy(asc(consultationFees.sessionType), desc(consultationFees.durationMinutes)),
-    db.select().from(consultationPackages).where(and(eq(consultationPackages.professionalId, p.id), eq(consultationPackages.isActive, true))),
+    db
+      .select()
+      .from(consultationFees)
+      .where(eq(consultationFees.professionalId, p.id))
+      .orderBy(asc(consultationFees.sessionType), desc(consultationFees.durationMinutes)),
+    db
+      .select()
+      .from(consultationPackages)
+      .where(and(eq(consultationPackages.professionalId, p.id), eq(consultationPackages.isActive, true))),
     db
       .select({ id: partnerFacilities.id, name: partnerFacilities.name, city: partnerFacilities.city })
       .from(facilityProfessionals)
@@ -238,8 +312,22 @@ export async function getProfessionalProfile(idOrSlug: string, locale: Locale, n
     ...card!,
     bio: p.bio,
     qualifications: quals.map((q) => ({ degree: q.degree, institution: q.institution, year: q.year })),
-    fees: fees.map((f) => ({ id: f.id, sessionType: f.sessionType as SessionType, durationMinutes: f.durationMinutes, priceEtb: f.priceEtb, priceUsd: f.priceUsd })),
-    packages: pkgs.map((k) => ({ id: k.id, name: k.name, sessionCount: k.sessionCount, sessionType: k.sessionType, durationMinutes: k.durationMinutes, priceEtb: k.priceEtb, priceUsd: k.priceUsd })),
+    fees: fees.map((f) => ({
+      id: f.id,
+      sessionType: f.sessionType as SessionType,
+      durationMinutes: f.durationMinutes,
+      priceEtb: f.priceEtb,
+      priceUsd: f.priceUsd,
+    })),
+    packages: pkgs.map((k) => ({
+      id: k.id,
+      name: k.name,
+      sessionCount: k.sessionCount,
+      sessionType: k.sessionType,
+      durationMinutes: k.durationMinutes,
+      priceEtb: k.priceEtb,
+      priceUsd: k.priceUsd,
+    })),
     freeFollowUpDays: p.freeFollowUpDays,
     instantBooking: p.instantBooking,
     allowContactUnlock: p.allowContactUnlock,
@@ -275,4 +363,3 @@ export async function listSpecializations(locale: Locale) {
     .orderBy(asc(specializations.sortOrder));
   return rows;
 }
-

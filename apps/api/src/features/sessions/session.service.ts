@@ -22,7 +22,10 @@ export interface SessionContext {
 }
 
 /** Only the client and the professional of this booking can open the session. Everyone else: 404 (no leak). */
-export async function sessionContextForUser(user: AuthUser, by: { bookingId?: string; sessionId?: string }): Promise<SessionContext> {
+export async function sessionContextForUser(
+  user: AuthUser,
+  by: { bookingId?: string; sessionId?: string },
+): Promise<SessionContext> {
   const where = by.sessionId ? eq(sessions.id, by.sessionId) : eq(sessions.bookingId, by.bookingId!);
   const [row] = await db
     .select({ session: sessions, booking: bookings, client: clients, pro: professionals })
@@ -36,7 +39,8 @@ export async function sessionContextForUser(user: AuthUser, by: { bookingId?: st
   const isPro = !!user.professionalId && row.booking.professionalId === user.professionalId;
   if (!isClient && !isPro) throw notFound("Session not found");
   // Anonymity (FR-16): the professional sees the nickname unless the client shared the real name
-  const clientName = row.booking.shareRealName && row.client.fullName ? row.client.fullName : row.client.nickname;
+  const clientName =
+    row.booking.shareRealName && row.client.fullName ? row.client.fullName : row.client.nickname;
   const proName = [row.pro.title, row.pro.fullName].filter(Boolean).join(" ");
   return {
     session: row.session,
@@ -56,10 +60,15 @@ export function joinWindow(b: { startsAt: Date; endsAt: Date }) {
 
 export function assertCanJoin(ctx: SessionContext, now = new Date()) {
   if (ctx.booking.status !== "CONFIRMED") throw forbidden("This session is not confirmed", "NOT_CONFIRMED");
-  if (!ONLINE.includes(ctx.booking.sessionType)) throw forbidden("This session does not happen in the app", "NOT_ONLINE");
+  if (!ONLINE.includes(ctx.booking.sessionType))
+    throw forbidden("This session does not happen in the app", "NOT_ONLINE");
   const { opensAt, closesAt } = joinWindow(ctx.booking);
-  if (now < opensAt) throw new AppError(403, "TOO_EARLY", "You can join 10 minutes before the start.", { opensAt: opensAt.toISOString() });
-  if (now > closesAt || ctx.session.status === "ENDED") throw new AppError(403, "SESSION_OVER", "This session has ended.");
+  if (now < opensAt)
+    throw new AppError(403, "TOO_EARLY", "You can join 10 minutes before the start.", {
+      opensAt: opensAt.toISOString(),
+    });
+  if (now > closesAt || ctx.session.status === "ENDED")
+    throw new AppError(403, "SESSION_OVER", "This session has ended.");
 }
 
 /**
@@ -70,7 +79,11 @@ export async function liveKitToken(ctx: SessionContext, now = new Date()): Promi
   const { closesAt } = joinWindow(ctx.booking);
   const ttlSeconds = Math.max(60, Math.floor((closesAt.getTime() - now.getTime()) / 1000));
   const identity = `${ctx.role}:${ctx.role === "client" ? ctx.booking.clientId : ctx.booking.professionalId}`;
-  const at = new AccessToken(config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET, { identity, name: ctx.myName, ttl: ttlSeconds });
+  const at = new AccessToken(config.LIVEKIT_API_KEY, config.LIVEKIT_API_SECRET, {
+    identity,
+    name: ctx.myName,
+    ttl: ttlSeconds,
+  });
   const voiceOnly = ctx.booking.sessionType === "VOICE";
   at.addGrant({
     room: ctx.session.roomName,
@@ -86,10 +99,22 @@ export async function liveKitToken(ctx: SessionContext, now = new Date()): Promi
   return at.toJwt();
 }
 
-export async function joinInfo(ctx: SessionContext): Promise<SessionJoinDto & { status: string; recordingConsent: { client: boolean; professional: boolean } }> {
+export async function joinInfo(
+  ctx: SessionContext,
+): Promise<
+  SessionJoinDto & {
+    status: string;
+    recordingConsent: { client: boolean; professional: boolean };
+    clientId?: string;
+    canPrescribe?: boolean;
+  }
+> {
   assertCanJoin(ctx);
   const now = new Date();
-  const patch = ctx.role === "client" ? { clientJoinedAt: ctx.session.clientJoinedAt ?? now } : { professionalJoinedAt: ctx.session.professionalJoinedAt ?? now };
+  const patch =
+    ctx.role === "client"
+      ? { clientJoinedAt: ctx.session.clientJoinedAt ?? now }
+      : { professionalJoinedAt: ctx.session.professionalJoinedAt ?? now };
   await db
     .update(sessions)
     .set({ ...patch, status: ctx.session.status === "SCHEDULED" ? "WAITING" : ctx.session.status })
@@ -105,8 +130,25 @@ export async function joinInfo(ctx: SessionContext): Promise<SessionJoinDto & { 
     role: ctx.role,
     otherName: ctx.otherName,
     status: ctx.session.status === "SCHEDULED" ? "WAITING" : ctx.session.status,
-    recordingConsent: { client: ctx.session.recordingConsentClient, professional: ctx.session.recordingConsentProfessional },
+    recordingConsent: {
+      client: ctx.session.recordingConsentClient,
+      professional: ctx.session.recordingConsentProfessional,
+    },
+    ...(ctx.role === "professional"
+      ? {
+          clientId: ctx.booking.clientId,
+          canPrescribe: config.FEATURE_PRESCRIPTIONS && (await isPsychiatrist(ctx.booking.professionalId)),
+        }
+      : {}),
   };
+}
+
+async function isPsychiatrist(professionalId: string) {
+  const [p] = await db
+    .select({ type: professionals.type })
+    .from(professionals)
+    .where(eq(professionals.id, professionalId));
+  return p?.type === "PSYCHIATRIST";
 }
 
 // ---------- Chat (encrypted at rest; only the two participants can read) ----------
@@ -120,7 +162,11 @@ export interface ChatMessageDto {
   createdAt: string;
 }
 
-export async function addMessage(ctx: SessionContext, userId: string, input: { body?: string; voiceKey?: string; voiceSeconds?: number }) {
+export async function addMessage(
+  ctx: SessionContext,
+  userId: string,
+  input: { body?: string; voiceKey?: string; voiceSeconds?: number },
+) {
   // Chat is open during the session window (and for chat sessions, the same window)
   assertCanJoin(ctx);
   const [m] = await db
@@ -150,27 +196,61 @@ export function toMessageDto(m: typeof sessionMessages.$inferSelect, viewerUserI
 }
 
 export async function listMessages(ctx: SessionContext, viewerUserId: string) {
-  const rows = await db.select().from(sessionMessages).where(eq(sessionMessages.sessionId, ctx.session.id)).orderBy(asc(sessionMessages.createdAt));
+  const rows = await db
+    .select()
+    .from(sessionMessages)
+    .where(eq(sessionMessages.sessionId, ctx.session.id))
+    .orderBy(asc(sessionMessages.createdAt));
   return rows.map((m) => toMessageDto(m, viewerUserId));
 }
 
 export async function markRead(ctx: SessionContext, viewerUserId: string) {
   const rows = await db.select().from(sessionMessages).where(eq(sessionMessages.sessionId, ctx.session.id));
   const unread = rows.filter((m) => m.senderUserId !== viewerUserId && !m.readAt);
-  for (const m of unread) await db.update(sessionMessages).set({ readAt: new Date() }).where(eq(sessionMessages.id, m.id));
+  for (const m of unread)
+    await db.update(sessionMessages).set({ readAt: new Date() }).where(eq(sessionMessages.id, m.id));
   return unread.map((m) => m.id);
 }
 
 // ---------- Private notes (professional only, encrypted) ----------
 export async function getNote(ctx: SessionContext) {
   if (ctx.role !== "professional") throw notFound();
-  const [n] = await db.select().from(sessionNotes).where(and(eq(sessionNotes.sessionId, ctx.session.id), eq(sessionNotes.professionalId, ctx.booking.professionalId)));
-  return n ? { body: decrypt(n.bodyEncrypted), updatedAt: n.updatedAt.toISOString() } : { body: "", updatedAt: null };
+  const [n] = await db
+    .select()
+    .from(sessionNotes)
+    .where(
+      and(
+        eq(sessionNotes.sessionId, ctx.session.id),
+        eq(sessionNotes.professionalId, ctx.booking.professionalId),
+      ),
+    );
+  return n
+    ? { body: decrypt(n.bodyEncrypted), updatedAt: n.updatedAt.toISOString() }
+    : { body: "", updatedAt: null };
 }
 
 export async function saveNote(ctx: SessionContext, body: string) {
   if (ctx.role !== "professional") throw notFound();
-  const [n] = await db.select().from(sessionNotes).where(and(eq(sessionNotes.sessionId, ctx.session.id), eq(sessionNotes.professionalId, ctx.booking.professionalId)));
-  if (n) await db.update(sessionNotes).set({ bodyEncrypted: encrypt(body) }).where(eq(sessionNotes.id, n.id));
-  else await db.insert(sessionNotes).values({ sessionId: ctx.session.id, professionalId: ctx.booking.professionalId, bodyEncrypted: encrypt(body) });
+  const [n] = await db
+    .select()
+    .from(sessionNotes)
+    .where(
+      and(
+        eq(sessionNotes.sessionId, ctx.session.id),
+        eq(sessionNotes.professionalId, ctx.booking.professionalId),
+      ),
+    );
+  if (n)
+    await db
+      .update(sessionNotes)
+      .set({ bodyEncrypted: encrypt(body) })
+      .where(eq(sessionNotes.id, n.id));
+  else
+    await db
+      .insert(sessionNotes)
+      .values({
+        sessionId: ctx.session.id,
+        professionalId: ctx.booking.professionalId,
+        bodyEncrypted: encrypt(body),
+      });
 }

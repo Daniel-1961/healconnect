@@ -34,7 +34,11 @@ export const router = createBrowserRouter([
       {
         // Call screen: full screen, no header/footer
         path: "/session/:bookingId",
-        element: <RequireAuth roles={["CLIENT", "PROFESSIONAL"]}>{lazy(() => import("./features/session/SessionPage"))}</RequireAuth>,
+        element: (
+          <RequireAuth roles={["CLIENT", "PROFESSIONAL"]}>
+            {lazy(() => import("./features/session/SessionPage"))}
+          </RequireAuth>
+        ),
       },
       {
         element: <AppLayout />,
@@ -42,10 +46,24 @@ export const router = createBrowserRouter([
           { path: "/", element: lazy(() => import("./pages/HomePage")) },
           { path: "/find", element: lazy(() => import("./features/discovery/FindPage")) },
           { path: "/professionals/:slug", element: lazy(() => import("./features/discovery/ProfilePage")) },
-          { path: "/specializations", element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.SpecializationsPage }))) },
-          { path: "/how-it-works", element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.HowItWorksPage }))) },
-          { path: "/privacy", element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.PrivacyPage }))) },
-          { path: "/pro/apply", element: lazy(() => import("./features/pro/ProPages").then((m) => ({ default: m.ProApplyPage }))) },
+          {
+            path: "/specializations",
+            element: lazy(() =>
+              import("./pages/InfoPages").then((m) => ({ default: m.SpecializationsPage })),
+            ),
+          },
+          {
+            path: "/how-it-works",
+            element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.HowItWorksPage }))),
+          },
+          {
+            path: "/privacy",
+            element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.PrivacyPage }))),
+          },
+          {
+            path: "/pro/apply",
+            element: lazy(() => import("./features/pro/ProPages").then((m) => ({ default: m.ProApplyPage }))),
+          },
           {
             path: "/pro",
             element: (
@@ -54,32 +72,105 @@ export const router = createBrowserRouter([
               </RequireAuth>
             ),
             children: [
-              { index: true, element: lazy(() => import("./features/pro/ProPages").then((m) => ({ default: m.ProDashboardPage }))) },
+              {
+                index: true,
+                element: lazy(() =>
+                  import("./features/pro/ProPages").then((m) => ({ default: m.ProDashboardPage })),
+                ),
+              },
               { path: "onboarding", element: lazy(() => import("./features/pro/OnboardingPage")) },
-              { path: "bookings", element: lazy(() => import("./features/pro/ProBookingsEarnings").then((m) => ({ default: m.ProBookingsPage }))) },
-              { path: "earnings", element: lazy(() => import("./features/pro/ProBookingsEarnings").then((m) => ({ default: m.ProEarningsPage }))) },
-              { path: "calendar", element: lazy(() => import("./features/pro/ProPages").then((m) => ({ default: m.ProCalendarPage }))) },
+              {
+                path: "bookings",
+                element: lazy(() =>
+                  import("./features/pro/ProBookingsEarnings").then((m) => ({ default: m.ProBookingsPage })),
+                ),
+              },
+              {
+                path: "earnings",
+                element: lazy(() =>
+                  import("./features/pro/ProBookingsEarnings").then((m) => ({ default: m.ProEarningsPage })),
+                ),
+              },
+              {
+                path: "calendar",
+                element: lazy(() =>
+                  import("./features/pro/ProPages").then((m) => ({ default: m.ProCalendarPage })),
+                ),
+              },
             ],
           },
           { path: "/book/:slug", element: lazy(() => import("./features/booking/BookingPage")) },
-          { path: "/bookings", element: <RequireAuth roles={["CLIENT"]}>{lazy(() => import("./features/booking/MyBookingsPage"))}</RequireAuth> },
+          {
+            path: "/bookings",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() => import("./features/booking/MyBookingsPage"))}
+              </RequireAuth>
+            ),
+          },
           {
             path: "/bookings/:id/confirmed",
-            element: <RequireAuth roles={["CLIENT"]}>{lazy(() => import("./features/booking/PaymentPages").then((m) => ({ default: m.BookingConfirmedPage })))}</RequireAuth>,
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() =>
+                  import("./features/booking/PaymentPages").then((m) => ({
+                    default: m.BookingConfirmedPage,
+                  })),
+                )}
+              </RequireAuth>
+            ),
           },
-          { path: "/pay/return", element: <RequireAuth roles={["CLIENT"]}>{lazy(() => import("./features/booking/PaymentPages").then((m) => ({ default: m.PaymentReturnPage })))}</RequireAuth> },
-          { path: "/pay/mock", element: lazy(() => import("./features/booking/PaymentPages").then((m) => ({ default: m.MockCheckoutPage }))) },
+          {
+            path: "/pay/return",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() =>
+                  import("./features/booking/PaymentPages").then((m) => ({ default: m.PaymentReturnPage })),
+                )}
+              </RequireAuth>
+            ),
+          },
+          {
+            path: "/pay/mock",
+            element: lazy(() =>
+              import("./features/booking/PaymentPages").then((m) => ({ default: m.MockCheckoutPage })),
+            ),
+          },
+          { path: "/match", element: lazy(() => import("./features/matching/MatchPage")) },
+          {
+            path: "/documents",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() => import("./features/documents/DocumentsPage"))}
+              </RequireAuth>
+            ),
+          },
+          { path: "/verify/rx/:code", element: lazy(() => import("./features/documents/VerifyRxPage")) },
           { path: "/support", element: lazy(() => import("./features/support/SupportPage")) },
-          { path: "/notifications", element: <RequireAuth>{lazy(() => import("./features/notifications/NotificationsPage"))}</RequireAuth> },
+          {
+            path: "/notifications",
+            element: (
+              <RequireAuth>{lazy(() => import("./features/notifications/NotificationsPage"))}</RequireAuth>
+            ),
+          },
           { path: "/design", element: lazy(() => import("./pages/DesignPage")) },
           { path: "/login", element: lazy(() => import("./features/auth/LoginPage")) },
           { path: "/signup", element: lazy(() => import("./features/auth/SignupPage")) },
           { path: "/forgot-password", element: lazy(() => import("./features/auth/PasswordPages")) },
           {
             path: "/reset-password",
-            element: lazy(() => import("./features/auth/PasswordPages").then((m) => ({ default: m.ResetPasswordPage }))),
+            element: lazy(() =>
+              import("./features/auth/PasswordPages").then((m) => ({ default: m.ResetPasswordPage })),
+            ),
           },
-          { path: "/account", element: <RequireAuth roles={["CLIENT"]}>{lazy(() => import("./features/account/AccountPage"))}</RequireAuth> },
+          {
+            path: "/account",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() => import("./features/account/AccountPage"))}
+              </RequireAuth>
+            ),
+          },
           { path: "*", element: <NotFoundPage /> },
         ],
       },

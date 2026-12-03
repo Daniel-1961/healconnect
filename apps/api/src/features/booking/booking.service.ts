@@ -2,7 +2,12 @@
 // or CANCELLED / NO_SHOW / REFUNDED. Double booking is impossible: a time_slots row with a Postgres EXCLUDE
 // constraint is created inside the same transaction as the booking.
 import crypto from "node:crypto";
-import { DISCREET_PAYMENT_DESCRIPTION, MANUAL_ACCEPT_HOURS, SLOT_HOLD_MINUTES, type Role } from "@healconnect/shared";
+import {
+  DISCREET_PAYMENT_DESCRIPTION,
+  MANUAL_ACCEPT_HOURS,
+  SLOT_HOLD_MINUTES,
+  type Role,
+} from "@healconnect/shared";
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, type Tx } from "../../db";
 import {
@@ -38,27 +43,51 @@ function isSlotConflict(err: unknown): boolean {
   return e?.code === "23P01" || e?.code === "23505";
 }
 
-async function assertValidSlot(professionalId: string, startsAt: Date, durationMinutes: number, ignoreBookingId?: string) {
+async function assertValidSlot(
+  professionalId: string,
+  startsAt: Date,
+  durationMinutes: number,
+  ignoreBookingId?: string,
+) {
   const date = addisDateOf(startsAt);
   const data = (await loadScheduleData([professionalId], date, addDays(date, 1))).get(professionalId)!;
-  const busy = ignoreBookingId ? data.busy.filter((b) => (b as { bookingId?: string }).bookingId !== ignoreBookingId) : data.busy;
+  const busy = ignoreBookingId
+    ? data.busy.filter((b) => (b as { bookingId?: string }).bookingId !== ignoreBookingId)
+    : data.busy;
   if (!isValidSlot({ ...data, busy, durationMinutes }, startsAt)) {
     throw new AppError(409, "SLOT_UNAVAILABLE", "This time is no longer free. Please choose another time.");
   }
 }
 
 /** Free follow-up: within N days after a COMPLETED paid session with the same professional (FR-20). */
-async function followUpEligible(clientId: string, professionalId: string, days: number): Promise<Booking | null> {
+async function followUpEligible(
+  clientId: string,
+  professionalId: string,
+  days: number,
+): Promise<Booking | null> {
   if (days <= 0) return null;
   const since = new Date(Date.now() - days * 86400_000);
   const [last] = await db
     .select()
     .from(bookings)
-    .where(and(eq(bookings.clientId, clientId), eq(bookings.professionalId, professionalId), eq(bookings.status, "COMPLETED"), gte(bookings.endsAt, since), sql`${bookings.kind} <> 'FOLLOW_UP'`))
+    .where(
+      and(
+        eq(bookings.clientId, clientId),
+        eq(bookings.professionalId, professionalId),
+        eq(bookings.status, "COMPLETED"),
+        gte(bookings.endsAt, since),
+        sql`${bookings.kind} <> 'FOLLOW_UP'`,
+      ),
+    )
     .orderBy(desc(bookings.endsAt))
     .limit(1);
   if (!last) return null;
-  const [used] = await db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.followUpOfId, last.id), inArray(bookings.status, [...ACTIVE_STATUSES, "COMPLETED"])));
+  const [used] = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(
+      and(eq(bookings.followUpOfId, last.id), inArray(bookings.status, [...ACTIVE_STATUSES, "COMPLETED"])),
+    );
   return used ? null : last;
 }
 
@@ -71,6 +100,7 @@ export interface CreateBookingInput {
   familyMemberId?: string;
   shareRealName: boolean;
   isFollowUp: boolean;
+  secondOpinion?: boolean;
   packageId?: string;
   clientNote?: string;
   createdByAgentId?: string;
@@ -80,21 +110,32 @@ export interface CreateBookingInput {
 export async function createBooking(clientId: string, input: CreateBookingInput): Promise<Booking> {
   const startsAt = new Date(input.startsAt);
   const [pro] = await db.select().from(professionals).where(eq(professionals.id, input.professionalId));
-  if (!pro || pro.status !== "APPROVED" || !pro.isActive) throw notFound("We could not find this professional");
+  if (!pro || pro.status !== "APPROVED" || !pro.isActive)
+    throw notFound("We could not find this professional");
   const [client] = await db.select().from(clients).where(eq(clients.id, clientId));
   if (!client) throw forbidden();
 
   if (input.familyMemberId) {
-    const [fm] = await db.select().from(familyMembers).where(and(eq(familyMembers.id, input.familyMemberId), eq(familyMembers.clientId, clientId)));
+    const [fm] = await db
+      .select()
+      .from(familyMembers)
+      .where(and(eq(familyMembers.id, input.familyMemberId), eq(familyMembers.clientId, clientId)));
     if (!fm) throw badRequest("Family member not found");
   }
 
   const [fee] = await db
     .select()
     .from(consultationFees)
-    .where(and(eq(consultationFees.professionalId, pro.id), eq(consultationFees.sessionType, input.sessionType), eq(consultationFees.durationMinutes, input.durationMinutes)));
+    .where(
+      and(
+        eq(consultationFees.professionalId, pro.id),
+        eq(consultationFees.sessionType, input.sessionType),
+        eq(consultationFees.durationMinutes, input.durationMinutes),
+      ),
+    );
   if (!fee) throw badRequest("This professional does not offer this session type and length", "NO_FEE");
-  if (input.sessionType === "IN_PERSON" && !pro.clinicAddress && !input.facilityId) throw badRequest("In-person sessions are not available");
+  if (input.sessionType === "IN_PERSON" && !pro.clinicAddress && !input.facilityId)
+    throw badRequest("In-person sessions are not available");
 
   // Price: normal fee, free follow-up (0), or package credit (0)
   let price = input.currency === "USD" ? fee.priceUsd : fee.priceEtb;
@@ -103,7 +144,8 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
   let clientPackageId: string | null = null;
   if (input.isFollowUp) {
     const prev = await followUpEligible(clientId, pro.id, pro.freeFollowUpDays);
-    if (!prev) throw badRequest("A free follow-up is not available for this booking", "FOLLOW_UP_NOT_AVAILABLE");
+    if (!prev)
+      throw badRequest("A free follow-up is not available for this booking", "FOLLOW_UP_NOT_AVAILABLE");
     price = 0;
     kind = "FOLLOW_UP";
     followUpOfId = prev.id;
@@ -113,11 +155,26 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
       .from(clientPackages)
       .innerJoin(consultationPackages, eq(consultationPackages.id, clientPackages.packageId))
       .where(and(eq(clientPackages.id, input.packageId), eq(clientPackages.clientId, clientId)));
-    if (!cp || !cp.cp.paid || cp.cp.sessionsRemaining <= 0 || cp.pkg.professionalId !== pro.id) throw badRequest("No package sessions left", "PACKAGE_EMPTY");
-    if (cp.pkg.sessionType !== input.sessionType || cp.pkg.durationMinutes !== input.durationMinutes) throw badRequest("This package is for a different session type");
+    if (!cp || !cp.cp.paid || cp.cp.sessionsRemaining <= 0 || cp.pkg.professionalId !== pro.id)
+      throw badRequest("No package sessions left", "PACKAGE_EMPTY");
+    if (cp.pkg.sessionType !== input.sessionType || cp.pkg.durationMinutes !== input.durationMinutes)
+      throw badRequest("This package is for a different session type");
     price = 0;
     kind = "PACKAGE";
     clientPackageId = cp.cp.id;
+  }
+
+  if (input.secondOpinion && kind === "STANDARD") {
+    // Second opinion needs at least one document shared with this professional (FR-19)
+    const shared = await db.execute<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM document_permissions dp JOIN documents d ON d.id = dp.document_id WHERE dp.professional_id = ${pro.id} AND d.owner_client_id = ${clientId} AND dp.revoked_at IS NULL AND d.deleted_at IS NULL`,
+    );
+    if ((shared.rows[0]?.n ?? 0) === 0)
+      throw badRequest(
+        "Please share at least one document with this professional first",
+        "NO_SHARED_DOCUMENTS",
+      );
+    kind = "SECOND_OPINION";
   }
 
   await assertValidSlot(pro.id, startsAt, input.durationMinutes);
@@ -169,15 +226,32 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
       // No payment step (FR-20). Record a FREE transaction so contact rules and reports stay consistent.
       const [pay] = await db
         .insert(paymentTransactions)
-        .values({ reference: newReference(), clientId, bookingId: booking.id, amount: 0, currency: input.currency, status: "SUCCESSFUL", providerCode: "FREE", verifiedAt: new Date(), description: DISCREET_PAYMENT_DESCRIPTION })
+        .values({
+          reference: newReference(),
+          clientId,
+          bookingId: booking.id,
+          amount: 0,
+          currency: input.currency,
+          status: "SUCCESSFUL",
+          providerCode: "FREE",
+          verifiedAt: new Date(),
+          description: DISCREET_PAYMENT_DESCRIPTION,
+        })
         .returning();
-      await db.insert(transactionLogs).values({ paymentId: pay!.id, event: "free_booking", toStatus: "SUCCESSFUL", source: "SYSTEM" });
+      await db
+        .insert(transactionLogs)
+        .values({ paymentId: pay!.id, event: "free_booking", toStatus: "SUCCESSFUL", source: "SYSTEM" });
       return await onPaymentSuccessful(booking.id, true);
     }
-    await enqueue("expire-hold", { bookingId: booking.id }, { runAt: booking.holdExpiresAt!, jobId: `hold-${booking.id}` });
+    await enqueue(
+      "expire-hold",
+      { bookingId: booking.id },
+      { runAt: booking.holdExpiresAt!, jobId: `hold-${booking.id}` },
+    );
     return booking;
   } catch (err) {
-    if (isSlotConflict(err)) throw new AppError(409, "SLOT_TAKEN", "Someone just booked this time. Please choose another.");
+    if (isSlotConflict(err))
+      throw new AppError(409, "SLOT_TAKEN", "Someone just booked this time. Please choose another.");
     throw err;
   }
 }
@@ -187,7 +261,10 @@ export function newReference(): string {
 }
 
 async function ensureSession(tx: Tx | typeof db, bookingId: string) {
-  await tx.insert(sessions).values({ bookingId, roomName: `hc-${bookingId}` }).onConflictDoNothing();
+  await tx
+    .insert(sessions)
+    .values({ bookingId, roomName: `hc-${bookingId}` })
+    .onConflictDoNothing();
 }
 
 /**
@@ -199,7 +276,8 @@ export async function onPaymentSuccessful(bookingId: string, free = false): Prom
   const result = await db.transaction(async (tx) => {
     const [b] = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).for("update");
     if (!b) throw notFound();
-    const lateAfterExpiry = b.status === "CANCELLED" && b.cancelledBy === null && b.cancelReason === HOLD_EXPIRED_REASON;
+    const lateAfterExpiry =
+      b.status === "CANCELLED" && b.cancelledBy === null && b.cancelReason === HOLD_EXPIRED_REASON;
     if (b.status !== "HELD" && !lateAfterExpiry) {
       // Money arrived for a booking that is no longer payable (for example cancelled): refund it in full.
       const refundNeeded = ["CANCELLED", "REFUNDED", "NO_SHOW"].includes(b.status);
@@ -210,20 +288,53 @@ export async function onPaymentSuccessful(bookingId: string, free = false): Prom
     if (!slot) {
       try {
         await tx.transaction(async (sp) => {
-          await sp.insert(timeSlots).values({ professionalId: b.professionalId, startsAt: b.startsAt, endsAt: b.endsAt, bookingId: b.id });
+          await sp
+            .insert(timeSlots)
+            .values({
+              professionalId: b.professionalId,
+              startsAt: b.startsAt,
+              endsAt: b.endsAt,
+              bookingId: b.id,
+            });
         });
       } catch (err) {
         if (!isSlotConflict(err)) throw err;
-        const [u] = await tx.update(bookings).set({ status: "REFUNDED", cancelledAt: new Date(), cancelledBy: null, cancelReason: "Paid after the hold ended; time was taken" }).where(eq(bookings.id, b.id)).returning();
+        const [u] = await tx
+          .update(bookings)
+          .set({
+            status: "REFUNDED",
+            cancelledAt: new Date(),
+            cancelledBy: null,
+            cancelReason: "Paid after the hold ended; time was taken",
+          })
+          .where(eq(bookings.id, b.id))
+          .returning();
         return { booking: u!, changed: true, lostSlot: true };
       }
     }
-    const [pro] = await tx.select({ instantBooking: professionals.instantBooking }).from(professionals).where(eq(professionals.id, b.professionalId));
-    const instant = free || b.kind === "FOLLOW_UP" || b.kind === "PACKAGE" || !!b.createdByAgentId || (pro?.instantBooking ?? true);
-    const acceptDeadline = instant ? null : new Date(Math.min(Date.now() + MANUAL_ACCEPT_HOURS * 3_600_000, b.startsAt.getTime() - 30 * 60_000));
+    const [pro] = await tx
+      .select({ instantBooking: professionals.instantBooking })
+      .from(professionals)
+      .where(eq(professionals.id, b.professionalId));
+    const instant =
+      free ||
+      b.kind === "FOLLOW_UP" ||
+      b.kind === "PACKAGE" ||
+      !!b.createdByAgentId ||
+      (pro?.instantBooking ?? true);
+    const acceptDeadline = instant
+      ? null
+      : new Date(Math.min(Date.now() + MANUAL_ACCEPT_HOURS * 3_600_000, b.startsAt.getTime() - 30 * 60_000));
     const [u] = await tx
       .update(bookings)
-      .set({ status: instant ? "CONFIRMED" : "PENDING_ACCEPT", confirmedAt: instant ? new Date() : null, acceptDeadline, holdExpiresAt: null, cancelledAt: null, cancelReason: null })
+      .set({
+        status: instant ? "CONFIRMED" : "PENDING_ACCEPT",
+        confirmedAt: instant ? new Date() : null,
+        acceptDeadline,
+        holdExpiresAt: null,
+        cancelledAt: null,
+        cancelReason: null,
+      })
       .where(eq(bookings.id, b.id))
       .returning();
     await ensureSession(tx, b.id);
@@ -240,14 +351,21 @@ export async function onPaymentSuccessful(bookingId: string, free = false): Prom
     } else if (b.status === "PENDING_ACCEPT") {
       const proUser = await proUserId(b.professionalId);
       await notify(proUser, "booking_request", { at: b.startsAt }, `/pro/bookings`);
-      await enqueue("accept-deadline", { bookingId: b.id }, { runAt: b.acceptDeadline!, jobId: `accept-${b.id}` });
+      await enqueue(
+        "accept-deadline",
+        { bookingId: b.id },
+        { runAt: b.acceptDeadline!, jobId: `accept-${b.id}` },
+      );
     }
   }
   return b;
 }
 
 async function proUserId(professionalId: string): Promise<string> {
-  const [p] = await db.select({ userId: professionals.userId }).from(professionals).where(eq(professionals.id, professionalId));
+  const [p] = await db
+    .select({ userId: professionals.userId })
+    .from(professionals)
+    .where(eq(professionals.id, professionalId));
   return p!.userId;
 }
 async function clientUserId(clientId: string): Promise<string> {
@@ -270,9 +388,18 @@ export async function scheduleBookingJobs(b: Booking) {
     ["reminder_1h", t - 3_600_000],
     ["session_starting", t],
   ] as const) {
-    if (at > now) await enqueue("reminder", { bookingId: b.id, kind, startsAt: b.startsAt.toISOString() }, { runAt: new Date(at), jobId: `${kind}-${b.id}-${t}` });
+    if (at > now)
+      await enqueue(
+        "reminder",
+        { bookingId: b.id, kind, startsAt: b.startsAt.toISOString() },
+        { runAt: new Date(at), jobId: `${kind}-${b.id}-${t}` },
+      );
   }
-  await enqueue("complete-booking", { bookingId: b.id }, { runAt: new Date(b.endsAt.getTime() + 15 * 60_000), jobId: `complete-${b.id}-${t}` });
+  await enqueue(
+    "complete-booking",
+    { bookingId: b.id },
+    { runAt: new Date(b.endsAt.getTime() + 15 * 60_000), jobId: `complete-${b.id}-${t}` },
+  );
 }
 
 /** Job: release an unpaid hold after 15 minutes. */
@@ -281,7 +408,15 @@ export async function expireHold(bookingId: string): Promise<boolean> {
     const [b] = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).for("update");
     if (!b || b.status !== "HELD" || !b.holdExpiresAt || b.holdExpiresAt > new Date()) return false;
     await tx.delete(timeSlots).where(eq(timeSlots.bookingId, b.id));
-    await tx.update(bookings).set({ status: "CANCELLED", cancelledAt: new Date(), cancelledBy: null, cancelReason: HOLD_EXPIRED_REASON }).where(eq(bookings.id, b.id));
+    await tx
+      .update(bookings)
+      .set({
+        status: "CANCELLED",
+        cancelledAt: new Date(),
+        cancelledBy: null,
+        cancelReason: HOLD_EXPIRED_REASON,
+      })
+      .where(eq(bookings.id, b.id));
     await tx
       .update(paymentTransactions)
       .set({ status: "EXPIRED" })
@@ -304,20 +439,44 @@ export async function completeBooking(bookingId: string): Promise<boolean> {
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
   if (!b || b.status !== "CONFIRMED" || b.endsAt > new Date()) return false;
   await db.transaction(async (tx) => {
-    await tx.update(bookings).set({ status: "COMPLETED", completedAt: new Date() }).where(and(eq(bookings.id, b.id), eq(bookings.status, "CONFIRMED")));
-    await tx.delete(timeSlots).where(eq(timeSlots.bookingId, b.id)).catch(() => undefined);
-    await tx.update(sessions).set({ status: "ENDED", endedAt: sql`coalesce(${sessions.endedAt}, now())` }).where(eq(sessions.bookingId, b.id));
+    await tx
+      .update(bookings)
+      .set({ status: "COMPLETED", completedAt: new Date() })
+      .where(and(eq(bookings.id, b.id), eq(bookings.status, "CONFIRMED")));
+    await tx
+      .delete(timeSlots)
+      .where(eq(timeSlots.bookingId, b.id))
+      .catch(() => undefined);
+    await tx
+      .update(sessions)
+      .set({ status: "ENDED", endedAt: sql`coalesce(${sessions.endedAt}, now())` })
+      .where(eq(sessions.bookingId, b.id));
     if (b.price > 0) {
       await tx
         .insert(earningEntries)
-        .values({ professionalId: b.professionalId, bookingId: b.id, type: "SESSION_EARNING", amount: professionalShare(b.price, b.commissionPercent), currency: b.currency, description: "Session earning" })
+        .values({
+          professionalId: b.professionalId,
+          bookingId: b.id,
+          type: "SESSION_EARNING",
+          amount: professionalShare(b.price, b.commissionPercent),
+          currency: b.currency,
+          description: "Session earning",
+        })
         .onConflictDoNothing();
     }
   });
   // Keep time slot history out of the exclusion table once done (only active claims live there).
-  const [pro] = await db.select({ days: professionals.freeFollowUpDays }).from(professionals).where(eq(professionals.id, b.professionalId));
+  const [pro] = await db
+    .select({ days: professionals.freeFollowUpDays })
+    .from(professionals)
+    .where(eq(professionals.id, b.professionalId));
   if (pro && pro.days > 0 && b.kind !== "FOLLOW_UP") {
-    await notify(await clientUserId(b.clientId), "follow_up_due", { date: new Date(Date.now() + pro.days * 86400_000) }, `/bookings`);
+    await notify(
+      await clientUserId(b.clientId),
+      "follow_up_due",
+      { date: new Date(Date.now() + pro.days * 86400_000) },
+      `/bookings`,
+    );
   }
   return true;
 }
@@ -336,50 +495,88 @@ async function refundBookingPayment(b: Booking, percent: number, reason: string,
 }
 
 /** Cancel by client, professional (decline/cancel), system or admin. Releases the slot and refunds per policy. */
-export async function cancelBooking(bookingId: string, actorUserId: string | null, by: CancelledBy, reason?: string) {
+export async function cancelBooking(
+  bookingId: string,
+  actorUserId: string | null,
+  by: CancelledBy,
+  reason?: string,
+) {
   const policy = await getCancellationPolicy();
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
   if (!b) throw notFound();
-  if (!ACTIVE_STATUSES.includes(b.status as (typeof ACTIVE_STATUSES)[number])) throw badRequest("This booking can no longer be cancelled", "NOT_CANCELLABLE");
-  if (by === "CLIENT" && b.startsAt <= new Date()) throw badRequest("This session has already started", "NOT_CANCELLABLE");
+  if (!ACTIVE_STATUSES.includes(b.status as (typeof ACTIVE_STATUSES)[number]))
+    throw badRequest("This booking can no longer be cancelled", "NOT_CANCELLABLE");
+  if (by === "CLIENT" && b.startsAt <= new Date())
+    throw badRequest("This session has already started", "NOT_CANCELLABLE");
 
   const percent = b.status === "HELD" ? 0 : refundPercent(b.startsAt, new Date(), by, policy);
   const fullRefundStatus = by !== "CLIENT" && b.status !== "HELD" && b.price > 0;
-  const roleMap: Record<CancelledBy, Role | null> = { CLIENT: "CLIENT", PROFESSIONAL: "PROFESSIONAL", ADMIN: "ADMIN", SYSTEM: null };
+  const roleMap: Record<CancelledBy, Role | null> = {
+    CLIENT: "CLIENT",
+    PROFESSIONAL: "PROFESSIONAL",
+    ADMIN: "ADMIN",
+    SYSTEM: null,
+  };
   const updated = await db.transaction(async (tx) => {
     const [cur] = await tx.select().from(bookings).where(eq(bookings.id, b.id)).for("update");
-    if (!cur || !ACTIVE_STATUSES.includes(cur.status as (typeof ACTIVE_STATUSES)[number])) throw badRequest("This booking can no longer be cancelled", "NOT_CANCELLABLE");
+    if (!cur || !ACTIVE_STATUSES.includes(cur.status as (typeof ACTIVE_STATUSES)[number]))
+      throw badRequest("This booking can no longer be cancelled", "NOT_CANCELLABLE");
     await tx.delete(timeSlots).where(eq(timeSlots.bookingId, b.id));
-    if (cur.clientPackageId) await tx.update(clientPackages).set({ sessionsRemaining: sql`${clientPackages.sessionsRemaining} + 1` }).where(eq(clientPackages.id, cur.clientPackageId));
+    if (cur.clientPackageId)
+      await tx
+        .update(clientPackages)
+        .set({ sessionsRemaining: sql`${clientPackages.sessionsRemaining} + 1` })
+        .where(eq(clientPackages.id, cur.clientPackageId));
     await tx
       .update(paymentTransactions)
       .set({ status: "CANCELLED" })
       .where(and(eq(paymentTransactions.bookingId, b.id), eq(paymentTransactions.status, "PENDING")));
     const [u] = await tx
       .update(bookings)
-      .set({ status: fullRefundStatus ? "REFUNDED" : "CANCELLED", cancelledAt: new Date(), cancelledBy: roleMap[by], cancelReason: reason ?? null, holdExpiresAt: null })
+      .set({
+        status: fullRefundStatus ? "REFUNDED" : "CANCELLED",
+        cancelledAt: new Date(),
+        cancelledBy: roleMap[by],
+        cancelReason: reason ?? null,
+        holdExpiresAt: null,
+      })
       .where(eq(bookings.id, b.id))
       .returning();
     return u!;
   });
   await cancelJob(`hold-${b.id}`);
   await cancelJob(`accept-${b.id}`);
-  const refunded = b.status === "HELD" ? 0 : await refundBookingPayment(b, percent, reason ?? "Booking cancelled", actorUserId);
+  const refunded =
+    b.status === "HELD"
+      ? 0
+      : await refundBookingPayment(b, percent, reason ?? "Booking cancelled", actorUserId);
 
   if (b.status !== "HELD") {
     const clientUser = await clientUserId(b.clientId);
-    if (by === "PROFESSIONAL" || by === "SYSTEM") await notify(clientUser, b.status === "PENDING_ACCEPT" ? "declined" : "cancelled", { date: b.startsAt }, `/bookings`);
-    else if (by === "CLIENT") await notify(await proUserId(b.professionalId), "cancelled", { date: b.startsAt }, `/pro/bookings`);
+    if (by === "PROFESSIONAL" || by === "SYSTEM")
+      await notify(
+        clientUser,
+        b.status === "PENDING_ACCEPT" ? "declined" : "cancelled",
+        { date: b.startsAt },
+        `/bookings`,
+      );
+    else if (by === "CLIENT")
+      await notify(await proUserId(b.professionalId), "cancelled", { date: b.startsAt }, `/pro/bookings`);
     else await notify(clientUser, "cancelled", { date: b.startsAt }, `/bookings`);
   }
   return { booking: updated, refundPercent: percent, refundedAmount: refunded };
 }
 
-export async function rescheduleBooking(bookingId: string, newStart: Date, by: "CLIENT" | "PROFESSIONAL" | "ADMIN") {
+export async function rescheduleBooking(
+  bookingId: string,
+  newStart: Date,
+  by: "CLIENT" | "PROFESSIONAL" | "ADMIN",
+) {
   const policy = await getCancellationPolicy();
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
   if (!b) throw notFound();
-  if (!["CONFIRMED", "PENDING_ACCEPT"].includes(b.status)) throw badRequest("Only confirmed bookings can be moved", "NOT_RESCHEDULABLE");
+  if (!["CONFIRMED", "PENDING_ACCEPT"].includes(b.status))
+    throw badRequest("Only confirmed bookings can be moved", "NOT_RESCHEDULABLE");
   if (by === "CLIENT" && !canReschedule(b.startsAt, new Date(), b.rescheduleCount, policy)) {
     throw badRequest("You can change the time up to 24 hours before, at most twice", "NOT_RESCHEDULABLE");
   }
@@ -387,10 +584,17 @@ export async function rescheduleBooking(bookingId: string, newStart: Date, by: "
   const newEnd = new Date(newStart.getTime() + b.durationMinutes * 60_000);
   try {
     const updated = await db.transaction(async (tx) => {
-      await tx.update(timeSlots).set({ startsAt: newStart, endsAt: newEnd }).where(eq(timeSlots.bookingId, b.id));
+      await tx
+        .update(timeSlots)
+        .set({ startsAt: newStart, endsAt: newEnd })
+        .where(eq(timeSlots.bookingId, b.id));
       const [u] = await tx
         .update(bookings)
-        .set({ startsAt: newStart, endsAt: newEnd, rescheduleCount: by === "CLIENT" ? b.rescheduleCount + 1 : b.rescheduleCount })
+        .set({
+          startsAt: newStart,
+          endsAt: newEnd,
+          rescheduleCount: by === "CLIENT" ? b.rescheduleCount + 1 : b.rescheduleCount,
+        })
         .where(eq(bookings.id, b.id))
         .returning();
       return u!;
@@ -400,13 +604,17 @@ export async function rescheduleBooking(bookingId: string, newStart: Date, by: "
     if (updated.status === "CONFIRMED") await scheduleBookingJobs(updated);
     return updated;
   } catch (err) {
-    if (isSlotConflict(err)) throw new AppError(409, "SLOT_TAKEN", "Someone just booked this time. Please choose another.");
+    if (isSlotConflict(err))
+      throw new AppError(409, "SLOT_TAKEN", "Someone just booked this time. Please choose another.");
     throw err;
   }
 }
 
 export async function acceptBooking(bookingId: string, professionalId: string) {
-  const [b] = await db.select().from(bookings).where(and(eq(bookings.id, bookingId), eq(bookings.professionalId, professionalId)));
+  const [b] = await db
+    .select()
+    .from(bookings)
+    .where(and(eq(bookings.id, bookingId), eq(bookings.professionalId, professionalId)));
   if (!b) throw notFound();
   if (b.status !== "PENDING_ACCEPT") throw conflict("This booking is not waiting for you", "NOT_PENDING");
   const [u] = await db
@@ -421,7 +629,10 @@ export async function acceptBooking(bookingId: string, professionalId: string) {
 }
 
 export async function markNoShow(bookingId: string, professionalId: string) {
-  const [b] = await db.select().from(bookings).where(and(eq(bookings.id, bookingId), eq(bookings.professionalId, professionalId)));
+  const [b] = await db
+    .select()
+    .from(bookings)
+    .where(and(eq(bookings.id, bookingId), eq(bookings.professionalId, professionalId)));
   if (!b) throw notFound();
   if (b.status !== "CONFIRMED" || b.startsAt.getTime() + 10 * 60_000 > Date.now()) {
     throw badRequest("You can mark a missed session 10 minutes after the start time", "TOO_EARLY");
@@ -433,7 +644,14 @@ export async function markNoShow(bookingId: string, professionalId: string) {
     if (b.price > 0) {
       await tx
         .insert(earningEntries)
-        .values({ professionalId: b.professionalId, bookingId: b.id, type: "SESSION_EARNING", amount: professionalShare(b.price, b.commissionPercent), currency: b.currency, description: "Missed session" })
+        .values({
+          professionalId: b.professionalId,
+          bookingId: b.id,
+          type: "SESSION_EARNING",
+          amount: professionalShare(b.price, b.commissionPercent),
+          currency: b.currency,
+          description: "Missed session",
+        })
         .onConflictDoNothing();
     }
   });
@@ -441,11 +659,23 @@ export async function markNoShow(bookingId: string, professionalId: string) {
 
 /** Safety net run every 30 seconds by the worker. */
 export async function sweep(now = new Date()) {
-  const expired = await db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.status, "HELD"), lt(bookings.holdExpiresAt, now))).limit(200);
+  const expired = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(and(eq(bookings.status, "HELD"), lt(bookings.holdExpiresAt, now)))
+    .limit(200);
   for (const b of expired) await expireHold(b.id);
-  const late = await db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.status, "PENDING_ACCEPT"), lt(bookings.acceptDeadline, now))).limit(200);
+  const late = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(and(eq(bookings.status, "PENDING_ACCEPT"), lt(bookings.acceptDeadline, now)))
+    .limit(200);
   for (const b of late) await acceptDeadlinePassed(b.id);
-  const done = await db.select({ id: bookings.id }).from(bookings).where(and(eq(bookings.status, "CONFIRMED"), lt(bookings.endsAt, new Date(now.getTime() - 15 * 60_000)))).limit(200);
+  const done = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(and(eq(bookings.status, "CONFIRMED"), lt(bookings.endsAt, new Date(now.getTime() - 15 * 60_000))))
+    .limit(200);
   for (const b of done) await completeBooking(b.id);
 }
 

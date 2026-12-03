@@ -10,7 +10,22 @@ import {
   formatEthiopian,
   formatMoney,
 } from "@healconnect/shared";
-import { Alert, Avatar, Button, Card, Checkbox, ErrorState, Field, RadioGroup, Select, Skeleton, Spinner, Stepper, Textarea, TimeSlotPicker } from "@healconnect/ui";
+import {
+  Alert,
+  Avatar,
+  Button,
+  Card,
+  Checkbox,
+  ErrorState,
+  Field,
+  RadioGroup,
+  Select,
+  Skeleton,
+  Spinner,
+  Stepper,
+  Textarea,
+  TimeSlotPicker,
+} from "@healconnect/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Clock, Info, ShieldCheck } from "lucide-react";
 import * as React from "react";
@@ -32,8 +47,15 @@ export default function BookingPage() {
   const defaultCurrency = useCurrency();
   const followUp = params.get("followUp") === "1";
 
-  const pro = useQuery({ queryKey: ["professional", slug, i18n.language], queryFn: () => api.get<ProfessionalProfileDto>(`/professionals/${slug}`) });
-  const family = useQuery({ queryKey: ["family"], queryFn: () => api.get<{ id: string; name: string }[]>("/me/family"), enabled: user?.role === "CLIENT" });
+  const pro = useQuery({
+    queryKey: ["professional", slug, i18n.language],
+    queryFn: () => api.get<ProfessionalProfileDto>(`/professionals/${slug}`),
+  });
+  const family = useQuery({
+    queryKey: ["family"],
+    queryFn: () => api.get<{ id: string; name: string }[]>("/me/family"),
+    enabled: user?.role === "CLIENT",
+  });
 
   const [step, setStep] = React.useState(0);
   const [sessionType, setSessionType] = React.useState<SessionType | null>(null);
@@ -44,6 +66,7 @@ export default function BookingPage() {
   const [forWhom, setForWhom] = React.useState("me");
   const [shareName, setShareName] = React.useState(!!user?.client?.shareRealNameByDefault);
   const [note, setNote] = React.useState("");
+  const [secondOpinion, setSecondOpinion] = React.useState(false);
   const [error, setError] = React.useState<string>();
   const [paying, setPaying] = React.useState(false);
 
@@ -63,12 +86,25 @@ export default function BookingPage() {
 
   const slots = useSlotDays(p?.id, duration ?? 50);
   React.useEffect(() => {
-    if (!date && slots.days.length) setDate((slot && slots.days.find((d) => d.slots.some((s) => s.startsAt === slot))?.date) || slots.days.find((d) => d.slots.length)?.date || slots.days[0]!.date);
+    if (!date && slots.days.length)
+      setDate(
+        (slot && slots.days.find((d) => d.slots.some((s) => s.startsAt === slot))?.date) ||
+          slots.days.find((d) => d.slots.length)?.date ||
+          slots.days[0]!.date,
+      );
   }, [slots.days, date, slot]);
 
-  if (ready && !user) return <Navigate to={`/login?from=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  if (ready && !user)
+    return <Navigate to={`/login?from=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (user && user.role !== "CLIENT") return <Navigate to="/" replace />;
-  if (pro.isError) return <ErrorState title={t("common.errorTitle")} retryLabel={t("common.retry")} onRetry={() => pro.refetch()} />;
+  if (pro.isError)
+    return (
+      <ErrorState
+        title={t("common.errorTitle")}
+        retryLabel={t("common.retry")}
+        onRetry={() => pro.refetch()}
+      />
+    );
   if (!p || !user) return <Spinner label={t("common.loading")} className="py-24" />;
 
   const offered = SESSION_TYPES.filter((s) => p.fees.some((f) => f.sessionType === s));
@@ -94,6 +130,7 @@ export default function BookingPage() {
         shareRealName: shareName,
         isFollowUp: followUp,
         clientNote: note || undefined,
+        secondOpinion: !followUp && secondOpinion,
       });
       if (b.status !== "HELD") {
         navigate(`/bookings/${b.id}/confirmed`, { replace: true });
@@ -119,7 +156,9 @@ export default function BookingPage() {
       <div className="flex items-center gap-3">
         <Avatar name={p.fullName} src={p.photoUrl} size={48} />
         <div>
-          <h1 className="text-xl font-bold text-navy">{followUp ? t("booking.followUp") : t("booking.title")}</h1>
+          <h1 className="text-xl font-bold text-navy">
+            {followUp ? t("booking.followUp") : t("booking.title")}
+          </h1>
           <p className="text-sm text-ink-muted">
             {[p.title, p.fullName].filter(Boolean).join(" ")} · {t(`types.${p.type}`)}
           </p>
@@ -149,13 +188,24 @@ export default function BookingPage() {
                 setSlot(null);
               }}
               options={offered.map((s) => {
-                const min = Math.min(...p.fees.filter((f) => f.sessionType === s).map((f) => (currency === "USD" ? f.priceUsd : f.priceEtb)));
-                return { value: s, label: `${t(`sessionTypes.${s}`)} · ${followUp ? t("common.free") : `${t("common.from")} ${formatMoney(min, currency)}`}`, description: t(`sessionTypeHints.${s}`) };
+                const min = Math.min(
+                  ...p.fees
+                    .filter((f) => f.sessionType === s)
+                    .map((f) => (currency === "USD" ? f.priceUsd : f.priceEtb)),
+                );
+                return {
+                  value: s,
+                  label: `${t(`sessionTypes.${s}`)} · ${followUp ? t("common.free") : `${t("common.from")} ${formatMoney(min, currency)}`}`,
+                  description: t(`sessionTypeHints.${s}`),
+                };
               })}
             />
             {durations.length > 1 && (
               <Field label={t("booking.chooseDuration")}>
-                <Select value={duration ?? ""} onChange={(e) => (setDuration(Number(e.target.value)), setSlot(null))}>
+                <Select
+                  value={duration ?? ""}
+                  onChange={(e) => (setDuration(Number(e.target.value)), setSlot(null))}
+                >
                   {durations.map((d) => (
                     <option key={d} value={d}>
                       {t("common.minutes", { count: d })}
@@ -178,13 +228,27 @@ export default function BookingPage() {
         {step === 1 && (
           <>
             <h2 className="text-lg font-semibold text-navy">{t("booking.chooseTime")}</h2>
-            {isAbroad() && <p className="text-sm text-ink-muted">{t("common.yourTime")}: {tz}</p>}
+            {isAbroad() && (
+              <p className="text-sm text-ink-muted">
+                {t("common.yourTime")}: {tz}
+              </p>
+            )}
             {slots.isLoading ? (
               <Skeleton className="h-40" />
             ) : slots.days.every((d) => d.slots.length === 0) ? (
-              <p className="rounded-card bg-page p-6 text-center text-ink-muted">{t("booking.noSlotsAtAll")}</p>
+              <p className="rounded-card bg-page p-6 text-center text-ink-muted">
+                {t("booking.noSlotsAtAll")}
+              </p>
             ) : (
-              <TimeSlotPicker label={t("booking.chooseTime")} days={slots.days} selectedDate={date} onSelectDate={setDate} selectedSlot={slot} onSelectSlot={setSlot} emptyLabel={t("booking.noSlots")} />
+              <TimeSlotPicker
+                label={t("booking.chooseTime")}
+                days={slots.days}
+                selectedDate={date}
+                onSelectDate={setDate}
+                selectedSlot={slot}
+                onSelectSlot={setSlot}
+                emptyLabel={t("booking.noSlots")}
+              />
             )}
           </>
         )}
@@ -193,7 +257,10 @@ export default function BookingPage() {
           <>
             <h2 className="text-lg font-semibold text-navy">{t("booking.review")}</h2>
             <dl className="divide-y divide-line rounded-card border border-line">
-              <Row label={t("booking.professional")} value={[p.title, p.fullName].filter(Boolean).join(" ")} />
+              <Row
+                label={t("booking.professional")}
+                value={[p.title, p.fullName].filter(Boolean).join(" ")}
+              />
               <Row
                 label={t("booking.when")}
                 value={
@@ -210,8 +277,18 @@ export default function BookingPage() {
                   </>
                 }
               />
-              <Row label={t("booking.sessionType")} value={`${t(`sessionTypes.${sessionType}`)} · ${t("common.minutes", { count: duration })}`} />
-              <Row label={t("booking.price")} value={<span className="text-lg font-bold">{price === 0 ? t("common.free") : formatMoney(price, currency)}</span>} />
+              <Row
+                label={t("booking.sessionType")}
+                value={`${t(`sessionTypes.${sessionType}`)} · ${t("common.minutes", { count: duration })}`}
+              />
+              <Row
+                label={t("booking.price")}
+                value={
+                  <span className="text-lg font-bold">
+                    {price === 0 ? t("common.free") : formatMoney(price, currency)}
+                  </span>
+                }
+              />
             </dl>
             {family.data && family.data.length > 0 && (
               <Field label={t("booking.forWhom")}>
@@ -225,14 +302,38 @@ export default function BookingPage() {
                 </Select>
               </Field>
             )}
-            {user.client?.fullName && <Checkbox checked={shareName} onCheckedChange={(v) => setShareName(v === true)} label={t("booking.shareRealName")} />}
+            {user.client?.fullName && (
+              <Checkbox
+                checked={shareName}
+                onCheckedChange={(v) => setShareName(v === true)}
+                label={t("booking.shareRealName")}
+              />
+            )}
+            {!followUp && (
+              <div>
+                <Checkbox
+                  checked={secondOpinion}
+                  onCheckedChange={(v) => setSecondOpinion(v === true)}
+                  label={t("docs.secondOpinion")}
+                />
+                <p className="ms-8 text-sm text-ink-muted">{t("docs.secondOpinionHint")}</p>
+              </div>
+            )}
             <Field label={t("booking.note")} optionalLabel={t("common.optional")}>
-              <Textarea rows={3} maxLength={500} placeholder={t("booking.notePlaceholder")} value={note} onChange={(e) => setNote(e.target.value)} />
+              <Textarea
+                rows={3}
+                maxLength={500}
+                placeholder={t("booking.notePlaceholder")}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
             </Field>
             <Alert tone="info" icon={Info} title={t("booking.policyTitle")}>
               {t("booking.policyBody")}
             </Alert>
-            {!p.instantBooking && !followUp && <p className="text-sm text-ink-muted">{t("booking.pendingAccept")}</p>}
+            {!p.instantBooking && !followUp && (
+              <p className="text-sm text-ink-muted">{t("booking.pendingAccept")}</p>
+            )}
           </>
         )}
         {step === 3 && (
@@ -249,7 +350,12 @@ export default function BookingPage() {
           </Button>
         )}
         {step === 0 && (
-          <Button size="lg" className="flex-1" disabled={!sessionType || !duration} onClick={() => setStep(1)}>
+          <Button
+            size="lg"
+            className="flex-1"
+            disabled={!sessionType || !duration}
+            onClick={() => setStep(1)}
+          >
             {t("common.continue")}
           </Button>
         )}
@@ -260,7 +366,9 @@ export default function BookingPage() {
         )}
         {step === 2 && (
           <Button size="lg" className="flex-1" loading={paying} onClick={pay}>
-            {price === 0 ? t("booking.confirmFree") : t("booking.pay", { amount: formatMoney(price, currency) })}
+            {price === 0
+              ? t("booking.confirmFree")
+              : t("booking.pay", { amount: formatMoney(price, currency) })}
           </Button>
         )}
       </div>

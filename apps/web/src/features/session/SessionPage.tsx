@@ -1,6 +1,6 @@
 // Session screen: waiting room -> call or chat -> end screen. Very simple and calm (Prompt 9).
 import type { ApiError, SessionJoinDto } from "@healconnect/shared";
-import { Button, Card, Dialog, Drawer, RadioGroup, Spinner, Textarea, useToast } from "@healconnect/ui";
+import { Button, Card, Dialog, Drawer, RadioGroup, Spinner, useToast } from "@healconnect/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Clock, FileText, Flag, Lock, MessageCircle, X } from "lucide-react";
 import * as React from "react";
@@ -13,8 +13,9 @@ import { useAuth } from "../auth/auth-context";
 import { ReviewDialog } from "../reviews/ReviewDialog";
 import { CallView } from "./CallView";
 import { ChatPanel } from "./ChatPanel";
+import { ProToolsDrawer } from "./ProToolsDrawer";
 
-type Join = SessionJoinDto & { status: string };
+type Join = SessionJoinDto & { status: string; clientId?: string; canPrescribe?: boolean };
 
 export default function SessionPage() {
   const { bookingId } = useParams();
@@ -22,7 +23,12 @@ export default function SessionPage() {
   const { user } = useAuth();
   const toast = useToast();
   const openCrisis = useCrisis();
-  const join = useQuery({ queryKey: ["join", bookingId], queryFn: () => api.get<Join>(`/sessions/by-booking/${bookingId}/join`), retry: false, refetchOnWindowFocus: false });
+  const join = useQuery({
+    queryKey: ["join", bookingId],
+    queryFn: () => api.get<Join>(`/sessions/by-booking/${bookingId}/join`),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
   const socket = useSocket(!!join.data);
   const [status, setStatus] = React.useState<string>("WAITING");
   const [presence, setPresence] = React.useState({ client: false, professional: false });
@@ -66,7 +72,10 @@ export default function SessionPage() {
     }
   }, [minutesLeft, status, toast, t]);
 
-  const start = useMutation({ mutationFn: () => api.post(`/sessions/${j!.sessionId}/start`), onSuccess: () => setStatus("LIVE") });
+  const start = useMutation({
+    mutationFn: () => api.post(`/sessions/${j!.sessionId}/start`),
+    onSuccess: () => setStatus("LIVE"),
+  });
   const leave = async () => {
     if (j?.role === "professional") await api.post(`/sessions/${j.sessionId}/end`).catch(() => undefined);
     setEnded(true);
@@ -78,7 +87,13 @@ export default function SessionPage() {
     return (
       <Centered>
         <Clock className="mx-auto h-12 w-12 text-teal" aria-hidden />
-        <h1 className="mt-4 text-xl font-bold text-navy">{e.code === "TOO_EARLY" ? t("session.tooEarly") : e.code === "SESSION_OVER" ? t("session.ended") : e.message}</h1>
+        <h1 className="mt-4 text-xl font-bold text-navy">
+          {e.code === "TOO_EARLY"
+            ? t("session.tooEarly")
+            : e.code === "SESSION_OVER"
+              ? t("session.ended")
+              : e.message}
+        </h1>
         <Button asChild className="mt-6">
           <Link to={user?.role === "PROFESSIONAL" ? "/pro/bookings" : "/bookings"}>{t("common.back")}</Link>
         </Button>
@@ -98,23 +113,42 @@ export default function SessionPage() {
         <div className="min-w-0">
           <p className="truncate font-semibold text-navy">{j.otherName}</p>
           <p className="flex items-center gap-1.5 whitespace-nowrap text-xs text-ink-muted">
-            {live && minutesLeft > 0 && <span className="font-semibold text-navy">{t("session.timeLeft", { minutes: minutesLeft })}</span>}
+            {live && minutesLeft > 0 && (
+              <span className="font-semibold text-navy">
+                {t("session.timeLeft", { minutes: minutesLeft })}
+              </span>
+            )}
             <Lock className="h-3 w-3 shrink-0" aria-hidden />
             <span className={live ? "sr-only sm:not-sr-only" : ""}>{t("session.noRecording")}</span>
           </p>
         </div>
         <div className="flex items-center gap-1">
           {j.type !== "CHAT" && (
-            <Button variant="ghost" size="icon" aria-label={t("session.chat")} onClick={() => setChatOpen(true)}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("session.chat")}
+              onClick={() => setChatOpen(true)}
+            >
               <MessageCircle className="h-5 w-5" />
             </Button>
           )}
           {isPro && (
-            <Button variant="ghost" size="icon" aria-label={t("session.notes")} onClick={() => setNotesOpen(true)}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("session.notes")}
+              onClick={() => setNotesOpen(true)}
+            >
               <FileText className="h-5 w-5" />
             </Button>
           )}
-          <Button variant="ghost" size="icon" aria-label={t("session.report")} onClick={() => setReportOpen(true)}>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("session.report")}
+            onClick={() => setReportOpen(true)}
+          >
             <Flag className="h-5 w-5" />
           </Button>
           {!isPro && (
@@ -137,7 +171,9 @@ export default function SessionPage() {
           </span>
           {isPro ? (
             <>
-              <h1 className="mt-6 text-2xl font-bold text-navy">{otherHere ? t("session.clientWaiting", { name: j.otherName }) : j.otherName}</h1>
+              <h1 className="mt-6 text-2xl font-bold text-navy">
+                {otherHere ? t("session.clientWaiting", { name: j.otherName }) : j.otherName}
+              </h1>
               <Button size="lg" className="mt-6" loading={start.isPending} onClick={() => start.mutate()}>
                 {t("session.startSession")}
               </Button>
@@ -152,13 +188,38 @@ export default function SessionPage() {
       ) : j.type === "CHAT" ? (
         <ChatPanel sessionId={j.sessionId} socket={socket} otherName={j.otherName} className="flex-1" />
       ) : (
-        <CallView url={j.livekitUrl} token={j.token} voiceOnly={j.type === "VOICE"} otherName={j.otherName} onLeave={leave} />
+        <CallView
+          url={j.livekitUrl}
+          token={j.token}
+          voiceOnly={j.type === "VOICE"}
+          otherName={j.otherName}
+          onLeave={leave}
+        />
       )}
 
-      <Drawer open={chatOpen} onOpenChange={setChatOpen} title={t("session.chat")} closeLabel={t("common.close")} side="right">
-        <ChatPanel sessionId={j.sessionId} socket={socket} otherName={j.otherName} className="-mx-5 -my-4 h-[calc(100vh-4rem)]" />
+      <Drawer
+        open={chatOpen}
+        onOpenChange={setChatOpen}
+        title={t("session.chat")}
+        closeLabel={t("common.close")}
+        side="right"
+      >
+        <ChatPanel
+          sessionId={j.sessionId}
+          socket={socket}
+          otherName={j.otherName}
+          className="-mx-5 -my-4 h-[calc(100vh-4rem)]"
+        />
       </Drawer>
-      {isPro && <NotesDrawer open={notesOpen} onOpenChange={setNotesOpen} sessionId={j.sessionId} />}
+      {isPro && (
+        <ProToolsDrawer
+          open={notesOpen}
+          onOpenChange={setNotesOpen}
+          sessionId={j.sessionId}
+          clientId={j.clientId}
+          canPrescribe={j.canPrescribe}
+        />
+      )}
       <ReportDialog open={reportOpen} onOpenChange={setReportOpen} sessionId={j.sessionId} />
     </div>
   );
@@ -202,38 +263,15 @@ function EndScreen({ j }: { j: Join }) {
   );
 }
 
-function NotesDrawer({ open, onOpenChange, sessionId }: { open: boolean; onOpenChange: (o: boolean) => void; sessionId: string }) {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const q = useQuery({ queryKey: ["notes", sessionId], queryFn: () => api.get<{ body: string }>(`/sessions/${sessionId}/notes`), enabled: open });
-  const [body, setBody] = React.useState("");
-  React.useEffect(() => {
-    if (q.data) setBody(q.data.body);
-  }, [q.data]);
-  const save = useMutation({ mutationFn: () => api.put(`/sessions/${sessionId}/notes`, { body }), onSuccess: () => toast({ title: t("common.saved"), tone: "success" }) });
-  return (
-    <Drawer
-      open={open}
-      onOpenChange={onOpenChange}
-      title={t("session.notes")}
-      closeLabel={t("common.close")}
-      side="right"
-      footer={
-        <Button block onClick={() => save.mutate()} loading={save.isPending} disabled={!body.trim()}>
-          {t("common.save")}
-        </Button>
-      }
-    >
-      <p className="mb-3 flex items-center gap-2 text-sm text-ink-muted">
-        <Lock className="h-4 w-4" aria-hidden />
-        {t("session.notesHint")}
-      </p>
-      <Textarea rows={16} value={body} onChange={(e) => setBody(e.target.value)} aria-label={t("session.notes")} />
-    </Drawer>
-  );
-}
-
-function ReportDialog({ open, onOpenChange, sessionId }: { open: boolean; onOpenChange: (o: boolean) => void; sessionId: string }) {
+function ReportDialog({
+  open,
+  onOpenChange,
+  sessionId,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  sessionId: string;
+}) {
   const { t } = useTranslation();
   const toast = useToast();
   const [reason, setReason] = React.useState("connection");
@@ -246,12 +284,21 @@ function ReportDialog({ open, onOpenChange, sessionId }: { open: boolean; onOpen
   });
   const reasons = ["audio", "video", "connection", "behavior", "other"];
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t("session.reportTitle")} closeLabel={t("common.close")}>
-      <RadioGroup value={reason} onValueChange={setReason} options={reasons.map((r) => ({ value: r, label: t(`session.reasons.${r}`) }))} aria-label={t("session.reportTitle")} />
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t("session.reportTitle")}
+      closeLabel={t("common.close")}
+    >
+      <RadioGroup
+        value={reason}
+        onValueChange={setReason}
+        options={reasons.map((r) => ({ value: r, label: t(`session.reasons.${r}`) }))}
+        aria-label={t("session.reportTitle")}
+      />
       <Button block className="mt-4" loading={send.isPending} onClick={() => send.mutate()}>
         {t("common.submit")}
       </Button>
     </Dialog>
   );
 }
-
