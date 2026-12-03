@@ -1,0 +1,32 @@
+import type { ErrorRequestHandler, RequestHandler } from "express";
+import { AppError } from "../lib/errors";
+import { logger } from "../lib/logger";
+
+interface PgError {
+  code?: string;
+  constraint?: string;
+}
+
+export const notFoundHandler: RequestHandler = (_req, res) => {
+  res.status(404).json({ error: { code: "NOT_FOUND", message: "Route not found" } });
+};
+
+export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next) => {
+  if (err instanceof AppError) {
+    res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
+    return;
+  }
+  // Postgres constraint errors -> friendly 409
+  const pg = (err as { cause?: PgError }).cause ?? (err as PgError);
+  if (pg?.code === "23P01" || pg?.code === "23505") {
+    res.status(409).json({ error: { code: "CONFLICT", message: "This was just taken. Please choose another option." } });
+    return;
+  }
+  if ((err as { type?: string }).type === "entity.too.large") {
+    res.status(413).json({ error: { code: "TOO_LARGE", message: "The request is too large" } });
+    return;
+  }
+  // Log only the message and route, never the request body (may contain health data).
+  logger.error({ err: { message: (err as Error).message, stack: (err as Error).stack }, path: req.path }, "Unhandled error");
+  res.status(500).json({ error: { code: "INTERNAL", message: "Something went wrong. Please try again." } });
+};

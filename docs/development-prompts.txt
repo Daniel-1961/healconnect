@@ -1,0 +1,297 @@
+HealConnect Development Prompts
+Dec 3, 2026 · @admasu
+Copy these prompts into your AI coding tool, one at a time, to build HealConnect from SRS v2.0 with a modern, simple UI and every feature.
+How to use these prompts
+Paste Prompt 0 first in every new session, then run the numbered prompts in order, and finish each step before moving to the next.
+1.  Use an AI coding agent that can read and write files and run commands (for example Claude Code, Cursor or Windsurf).
+2.  Put the SRS v2.0 PDF in the project folder as docs/SRS-v2.pdf so the agent can read it.
+3.  Start every new session with Prompt 0. It gives the agent the full context and the design rules.
+4.  Run one numbered prompt at a time. Test the result in the browser before the next prompt.
+5.  Commit to Git after each prompt that works, so you can go back if something breaks.
+6.  If the agent makes a mistake, reply with the exact error message and what you expected.
+Tech stack used in all prompts (based on SRS section 7, made modern):
+Layer
+Choice
+Web frontend
+React + TypeScript + Vite, Tailwind CSS, shadcn/ui, React Query
+Backend
+Node.js + Express + TypeScript, REST API, Zod validation
+Database
+PostgreSQL + Prisma ORM
+Real-time
+Socket.IO (chat, live status)
+Video and voice
+LiveKit (open source WebRTC; can switch to Agora)
+Mobile
+React Native with Expo
+Payments
+Chapa (Telebirr, CBE Birr, cards), ArifPay as second option
+Files
+AWS S3 (encrypted)
+Hosting
+AWS (or Docker on any VPS to start)
+If you want a different stack, change it only in Prompt 0 and the table above.
+Prompt 0: Master context and design rules
+Paste this at the start of every session; it keeps the agent consistent on product, stack and UI style.
+You are a senior full-stack engineer and product designer. We are building HealConnect, a mental-health-only platform for Ethiopia and the Ethiopian diaspora. The full requirements are in docs/SRS-v2.pdf (Software Requirements Specification v2.0). Read it before writing code and follow it exactly. Requirement IDs (FR-01 to FR-27) must appear in code comments and commit messages where relevant.
+
+PRODUCT IN ONE LINE
+People find a verified mental health professional (psychiatrist, psychologist, counselor, psychiatric nurse, social worker), book a time slot, pay with Telebirr/CBE Birr/card, and meet by video, voice, chat, masked phone call, or in person. Privately, and in Amharic, Afaan Oromo or English.
+
+ROLES
+Guest, Client (named or anonymous), Professional, Support agent (call center), Administrator.
+
+TECH STACK (do not change without asking me)
+- Monorepo with pnpm workspaces: apps/web, apps/admin, apps/api, apps/mobile, packages/ui, packages/shared
+- Web: React + TypeScript + Vite, Tailwind CSS, shadcn/ui, React Router, React Query, React Hook Form + Zod
+- API: Node.js + Express + TypeScript, Prisma + PostgreSQL, Zod validation, JWT access + refresh tokens
+- Real-time: Socket.IO. Video/voice: LiveKit. Files: S3-compatible storage. Payments: Chapa first, ArifPay second
+- Mobile: React Native + Expo, sharing types and API client from packages/shared
+- i18n: i18next with en, am (Amharic), om (Afaan Oromo)
+
+UI/UX DESIGN RULES (very important)
+1. Modern, calm, simple. The user may be anxious; every screen must feel safe and quiet.
+2. Colors: deep navy #0F2A44 (primary text/brand), teal #1B7F79 (primary actions), soft teal #EAF4F3 (backgrounds), white cards, gray #5B6770 for secondary text. Red only for errors and the crisis button.
+3. Font: Inter for Latin, Noto Sans Ethiopic for Amharic. Base size 16px, line height 1.5. Large touch targets (min 44px).
+4. Layout: mobile-first, generous white space, rounded corners (12px), soft shadows, max 2 main actions per screen.
+5. One clear primary button per screen. Plain words, no medical jargon. Short sentences.
+6. Every list has empty, loading (skeleton) and error states. Every form shows inline validation.
+7. Accessibility: WCAG 2.1 AA contrast, keyboard navigation, screen reader labels, focus rings.
+8. Respectful, non-stigmatizing language. Never show the words "mental illness" in notifications.
+9. A small red "Need help now?" button is visible on every client page (FR-25).
+10. Must work on slow 3G and cheap Android phones: lazy-load, compress images, avoid heavy libraries.
+
+CODING RULES
+- TypeScript strict mode. No 'any'.
+- Clean folder structure by feature (features/booking, features/payments, ...).
+- Validate every API input with Zod. Return consistent JSON errors: { error: { code, message } }.
+- Never log passwords, tokens, health data or card data.
+- Write unit tests for business logic and at least one integration test per API route.
+- After each task: list the files you changed, how to run and test it, and any open questions.
+
+WORK STYLE
+- Before coding a big task, show me a short plan (max 10 bullets) and wait for my OK.
+- Ask me if a requirement is unclear; do not guess on payments, privacy or medical rules.
+- Keep the app always runnable. Commit after each working step with a clear message.
+MVP prompts 1 to 6: foundation
+These six prompts build the base: project, database, design system, login, public site and the professional portal.
+Prompt 1: Project setup
+Set up the HealConnect monorepo exactly as described in Prompt 0.
+- pnpm workspaces with apps/web, apps/admin, apps/api, apps/mobile (empty Expo app for now), packages/ui, packages/shared.
+- ESLint, Prettier, TypeScript strict, Husky pre-commit hook.
+- docker-compose.yml with PostgreSQL 16, Redis, MinIO (S3-compatible) and a LiveKit dev server.
+- .env.example for every app with clear comments. Never commit real secrets.
+- apps/api: Express server with health route GET /health, error handler, request logger (without sensitive data), CORS, Helmet, rate limiting.
+- apps/web and apps/admin: Vite + React + Tailwind + shadcn/ui, a blank home page using the brand colors from Prompt 0.
+- A root README with one command to start everything locally.
+Show me the plan first.
+Prompt 2: Database schema
+Read SRS sections 3, 4, 5 and 7. Create the full Prisma schema for all MVP, Phase 2 and Phase 3 entities, so we never need big migrations later.
+Include at least: User (with role), Client, FamilyMember, Professional, ProfessionalType, Qualification, License, Specialization, Language, Availability (weekly hours), TimeOff, TimeSlot, ConsultationFee (per session type and duration, ETB and USD), Booking, Session, SessionMessage, SessionNote, Prescription, Document, DocumentPermission, MatchingAnswer, Review, Notification, PaymentTransaction, PaymentMethod, PaymentProvider, RefundRequest, TransactionLog, Payout, ContactAccessRecord, VerificationRecord, SupportAgent, SupportTicket, PartnerFacility, ContentArticle, AuditLog.
+Rules:
+- Enums for booking status, payment status (Pending, Successful, Failed, Cancelled, Expired, Refunded, PartiallyRefunded as in SRS 12.5), session type (VIDEO, VOICE, CHAT, PHONE, IN_PERSON), professional type.
+- Client has isAnonymous and nickname fields (FR-16).
+- Sensitive fields (session notes, documents, prescriptions) are marked for encryption at rest.
+- Indexes for search: specialization, city, language, fee, professional type, rating.
+- A seed script with 30 realistic Ethiopian professionals (names, Addis Ababa and regional cities, Amharic/Oromo/English languages, fees in ETB and USD), 10 clients, and sample bookings.
+Show me an entity-relationship summary before writing the schema.
+Prompt 3: Design system and shared UI
+Build packages/ui, a small, beautiful design system used by web, admin (and later mobile styles).
+- Tokens: colors, spacing, radius, shadows and typography from Prompt 0, as Tailwind config + CSS variables, with a dark mode.
+- Components (built on shadcn/ui, restyled to our brand): Button (primary, secondary, ghost, danger), Input, Select, Textarea, Checkbox, Radio, Switch, DatePicker, TimeSlotPicker, Card, Badge (incl. "Verified"), Avatar, Rating stars, Tabs, Dialog, Drawer, Toast, Skeleton, EmptyState, ErrorState, Stepper, SearchBar, FilterChips, PriceTag (ETB/USD), LanguageSwitcher, CrisisButton, ProfessionalCard.
+- Every component: accessible, keyboard friendly, mobile-first, works in Amharic text (test long Amharic strings).
+- A /design page in apps/web that shows every component so I can review the look.
+Keep it simple and calm. No bright gradients, no clutter.
+Prompt 4: Authentication and accounts (FR-08, FR-12, FR-16)
+Implement authentication and accounts for all roles.
+- Client sign-up and login by phone number + OTP (SMS), email + password, or Google. OTP via a pluggable SMS provider interface (mock provider in dev).
+- Anonymous mode: a client can sign up with a nickname only; real name optional and hidden by default (FR-16).
+- Professional sign-up (application) and login; account stays PENDING until admin approves (FR-21).
+- Admin and support agent login with email + password + mandatory two-factor (TOTP).
+- JWT access token (15 min) + refresh token (httpOnly cookie), logout, logout all devices, password reset.
+- Role-based access middleware on the API.
+- Client profile: nickname or name, language, city, family members (add/edit/remove), delete account and data.
+- Screens: Welcome, Sign up, Login, OTP, Profile, Family members. Simple, one action per screen, progress stepper for sign-up.
+Add tests for login, OTP, refresh and role checks.
+Prompt 5: Public website, discovery and search (FR-01 to FR-05, FR-07)
+Build the public web app (apps/web).
+Pages:
+1. Home: calm hero with one sentence ("Find the right mental health professional, privately."), search bar, "Get matched" button, "How it works" in 4 steps (Find or get matched, Book a time, Pay, Meet online or in person), specializations grid, trust section (verified professionals, privacy), call center number, footer with privacy policy.
+2. Find professionals: search by name, condition or specialization; filters for professional type, specialization, city, session type (video, voice, chat, phone, in-person), language, gender, fee range with ETB/USD toggle, available today, rating, accepts clients abroad. Filters as chips on mobile and a sidebar on desktop. Sort by best match, price, rating, next available.
+3. Professional profile: photo, name, title, Verified badge, professional type (clearly show who can prescribe), specializations, languages, experience, education, bio, fees per session type, next free slots, location (city only for privacy), reviews summary, big "Book a session" button.
+4. Specializations page and How it works page.
+- API: GET /professionals (with all filters, pagination, fast queries), GET /professionals/:id, GET /specializations.
+- Only show professionals who are APPROVED and ACTIVE.
+- SEO: meta tags, clean URLs, server-friendly rendering of profile pages if possible.
+- Must load fast on 3G: image optimization, lazy loading, skeletons.
+Prompt 6: Professional portal, onboarding and verification (FR-10, FR-11, FR-21)
+Build the professional portal (inside apps/web under /pro, or a separate app if cleaner; explain your choice).
+- Onboarding wizard (Stepper, can save and continue later): personal info, professional type, education and qualifications, license number and upload (PDF/photo), ID upload, specializations, languages, experience, bio, photo, fees per session type and duration (ETB and USD), session types offered, weekly working hours, free follow-up policy (number of days), allow personal contact unlock yes/no.
+- After submit: status PENDING_REVIEW with a friendly waiting screen.
+- Dashboard after approval: today's sessions, upcoming bookings, earnings this month, latest reviews, profile completeness.
+- Calendar: set weekly hours, block days off, see bookings; choose instant booking or manual accept.
+- Settings: edit profile, fees, availability; every change to license or type goes back to admin review.
+Keep the portal clean and fast; professionals are busy.
+MVP prompts 7 to 12: core features
+These six prompts add the heart of the product: booking, payment, sessions, reminders, admin and languages.
+Prompt 7: Booking and scheduling (FR-13)
+Implement booking.
+- Generate free time slots from each professional's weekly hours, time off and existing bookings, in Africa/Addis_Ababa time. Show both Ethiopian and Gregorian date on the slot picker.
+- Booking flow (max 4 screens): choose session type and duration -> choose date and slot -> review (professional, time, price, cancellation policy) -> pay.
+- When the client clicks Pay, hold the slot for 15 minutes (status HELD). Release automatically if not paid (background job with BullMQ + Redis).
+- Prevent double booking with a database transaction and unique constraint.
+- Instant booking vs manual accept (professional setting). Manual accept: professional has 12 hours, otherwise auto-refund.
+- Client: My bookings (upcoming, past), reschedule and cancel within policy, one-tap rebook.
+- Professional: accept/decline, reschedule request, mark no-show.
+- Booking statuses: HELD, PENDING_ACCEPT, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW, REFUNDED.
+Write tests for slot generation, holds, expiry and double booking.
+Prompt 8: Payments and contact access (FR-05, FR-06, SRS section 12)
+Implement payments following SRS section 12 and the v2.0 rules in section 5.
+- Payment provider interface with Chapa as the first provider (Telebirr, CBE Birr, cards via Chapa) and a mock provider for dev. Make ArifPay easy to add later.
+- Flow: create PaymentTransaction (Pending, unique reference) -> redirect to provider -> verify by webhook AND server-side verify call -> mark Successful -> booking CONFIRMED -> notify both sides.
+- Verify webhook signatures, validate amount and currency, idempotency (never process the same payment twice).
+- Handle Failed, Cancelled, Expired, Refunded, Partially Refunded.
+- Package prices (e.g. 4 sessions) and free follow-up bookings with price 0 (no payment step).
+- Professional earnings: platform commission (configurable %), earnings balance, payout requests to bank or Telebirr, admin approves payouts.
+- Contact access rules: in-app and masked phone sessions never reveal personal phone/email; in-person shows clinic address and clinic phone after payment; personal contact unlock only if the professional enabled it and payment is Successful; record every unlock in ContactAccessRecord.
+- Discreet payment description: "HealConnect appointment" only.
+- Never store card numbers, PINs or passwords.
+Write tests for webhook verification, idempotency and every status change.
+Prompt 9: Telehealth sessions: video, voice, chat (FR-14)
+Implement in-platform sessions.
+- Video and voice with LiveKit: server creates a room per confirmed session and short-lived join tokens only for that client and professional, valid from 10 minutes before start until the end.
+- Waiting room: client joins and sees "Your professional will join soon"; professional sees who is waiting and starts the session.
+- Adaptive quality; automatic suggestion to switch to voice-only when the network is poor. Simple controls: mute, camera on/off, switch to voice, end call, report a problem.
+- No recording, ever, unless both sides accept in the call (default off).
+- Secure chat sessions with Socket.IO: text and voice messages, typing indicator, read status, encrypted at rest. Chat history visible only to the two people in the session.
+- Session timer, 5-minute warning, end-of-session screen with "Book follow-up" and "Rate your session".
+- Professional: private session notes (encrypted, only visible to them).
+The call screen must be very simple and calm: big buttons, minimal text, works on small phones.
+Prompt 10: Notifications and reminders (FR-22)
+Implement notifications.
+- Channels: SMS (pluggable provider), email (SMTP/SES), web push, mobile push (Expo), and in-app notification center.
+- Events: booking confirmed, held slot expiring, reminder 24 h and 1 h before session, session starting now, rescheduled, cancelled, refund done, prescription ready, follow-up due, professional application approved/rejected, payout paid.
+- Discreet templates in en, am, om. Never mention mental health, diagnosis or the professional's specialty. Example: "Your HealConnect appointment is at 3:00 PM today."
+- User settings: choose channels, quiet hours.
+- Use a queue (BullMQ) with retries and a log of sent messages (without message content for SMS).
+Prompt 11: Admin dashboard (FR-09, FR-10, SRS 12.7)
+Build apps/admin.
+- Login with 2FA. Roles: super admin, admin, support agent (limited).
+- Dashboard cards and charts: total professionals, active, pending review, telehealth-capable, average fee, bookings today/week, sessions completed, revenue, failed/pending payments, new clients, open support tickets.
+- Professional verification queue: view application and documents side by side, approve, reject with reason, request more info. Log every decision in VerificationRecord and AuditLog.
+- Professional management: search by name, email, specialty; edit, activate/deactivate, delete where allowed; update fees and specializations.
+- Payments: all transactions, search by reference, filter by date/status/method, refunds review, payouts approval, revenue report export (CSV).
+- Bookings, clients (respect anonymity: show nickname only), reviews moderation, content, partners, support agents.
+- Audit log page: who viewed or changed what.
+Clean, data-dense but readable; tables with search, filters and pagination.
+Prompt 12: Languages, privacy and crisis help (FR-16, FR-17, FR-25)
+Finish the MVP privacy and language features.
+- i18next in web, admin and mobile with en, am, om. Language switcher in header and on first visit. Store choice per user. Extract every string; no hard-coded text. Use Noto Sans Ethiopic for Amharic. Check that layouts do not break with long translations.
+- Professional languages filter and badge.
+- Anonymous mode everywhere: show nickname to professionals unless the client shares the real name.
+- Mobile app: optional PIN/biometric lock and neutral app name/icon.
+- "Need help now?" crisis button on every client page: opens a calm dialog with emergency numbers and crisis lines (admin-editable list), a clear note that HealConnect is not an emergency service, and a "Call support" button.
+- 24/7 support: in-app chat with support agents (Socket.IO) and the call center number.
+- Privacy page and consent screen at sign-up (plain language, in all 3 languages). Data export and account deletion.
+Phase 2 prompts 13 to 17
+Run these after the MVP is live and stable; they add matching, the call center, documents and prescriptions, reviews and diaspora support.
+Prompt 13: Matching questionnaire (FR-15)
+Build the "Get matched" flow.
+- 6 to 8 short questions, one per screen, with big tap-friendly options and a progress bar: main concern (anxiety, depression, stress, relationship, trauma, grief, addiction, sleep, other), how long it has lasted, preferred language, professional gender preference, budget (ETB or USD), session type, city, open to medication yes/no/not sure.
+- Matching score in the API: specialization match, language, budget, session type, city (for in-person), availability in the next 7 days, rating. Explain the score weights in code comments; make weights configurable by admin.
+- Results: top 3 to 5 professionals with "Why this match" in one line each, plus "Browse all".
+- Safety rule: answers that suggest a serious case recommend a psychiatrist; any answer that suggests risk of harm shows the crisis dialog first (FR-25). Never block access to booking.
+- Save answers (MatchingAnswer) so the client can redo or edit them.
+Prompt 14: Call center and masked phone sessions (FR-18)
+Build the call center tools.
+- Support agent console in apps/admin: search caller by phone, create client (anonymous allowed), search professionals with the same filters as the website, book a slot for the caller, send a payment link by SMS, see booking status live.
+- Support tickets: create, assign, status, notes, escalate to admin; crisis tickets flagged red at the top.
+- Masked phone sessions: integrate a voice/IVR provider through an interface (mock in dev). At session time, the system calls both sides and bridges them, or gives each a temporary proxy number. Real numbers are never shown.
+- Call logs without call content.
+Prompt 15: Documents, follow-up and digital prescriptions (FR-19, FR-20)
+Build health documents and prescriptions.
+- Clients upload PDF or photos (max 10 MB, virus scan, encrypted in S3, private signed URLs that expire in 5 minutes).
+- Per-document permission: the client chooses which professional can see it, and can remove access any time.
+- "Second opinion" booking type: professional reviews shared documents and replies in a session or in writing.
+- Free follow-up: if the professional's policy allows, the client sees "Book free follow-up" for N days after a session; price 0, no payment.
+- Digital prescriptions (psychiatrists only): form with medicine, dose, frequency, duration, notes; generates a PDF with the doctor's name, license number, date, QR code that links to a verification page; the client gets a notification and can download it. Prescriptions cannot be edited after issue, only cancelled with a reason.
+- Add a feature flag so prescriptions can be turned off until the telemedicine license is confirmed.
+Prompt 16: Reviews and ratings (FR-24)
+Build reviews.
+- Only clients with a COMPLETED session can review that professional, once per session.
+- 1 to 5 stars, optional short text, optional tags (good listener, on time, explains clearly, made me feel safe), option to post anonymously.
+- Reviews wait for admin moderation before showing.
+- Professional profile: average rating, number of reviews, tag counts, latest reviews. Professionals can reply once, politely.
+- Report a review button.
+Prompt 17: Diaspora access (FR-26)
+Add diaspora support.
+- Sign-up with international phone numbers (libphonenumber validation) and email.
+- USD payments by international card (through Chapa or another provider that supports it; keep the provider interface).
+- All times shown in the client's local time zone AND the professional's Addis Ababa time on booking screens and reminders.
+- Professional setting and search filter: "Accepts clients abroad".
+- Landing section for the diaspora: "Talk to someone who speaks your language and understands your culture."
+Phase 3 prompts 18 to 21
+These add partners, self-help, sponsored sessions and the full mobile app; the mobile prompt can start earlier if you have a second developer.
+Prompt 18: Hospital and clinic partnerships (FR-23)
+Build partner facilities.
+- PartnerFacility pages: name, logo, address, map, mental health staff list, services, opening hours.
+- Link professionals to one or more facilities; in-person bookings at a facility show its address and phone after payment.
+- Facility admin role: manage their staff list and OPD schedule, see bookings at their facility.
+- Hospitals can offer video follow-ups through HealConnect.
+- International partner hospitals for second opinions: separate booking type, USD pricing, document sharing required.
+Prompt 19: Self-help content and self-checks (FR-27)
+Build the self-help area.
+- Admin CMS for articles and short videos in en, am, om: title, cover image, body (rich text), category (anxiety, depression, stress, sleep, relationships, grief), reading time, reviewed-by professional.
+- Public pages with categories and search; light and fast.
+- Self-check quizzes using validated short screening tools (for example PHQ-9 and GAD-7, with proper attribution). Show the result in kind, simple words, never as a diagnosis, and suggest booking or the matching flow when scores are high. Any answer about self-harm shows the crisis dialog first.
+- Guided breathing and relaxation exercises with a simple animation and audio.
+Prompt 20: Sponsored and reduced-fee sessions
+Build sponsored sessions (SRS future enhancement, now Phase 3).
+- Sponsor accounts (NGOs, companies, donors) that fund a balance.
+- Programs with rules: who is eligible, max sessions per client, which professionals take part.
+- Clients apply with a short form; admin or sponsor approves; approved clients see a sponsored price (0 or reduced) at checkout.
+- Discount codes and promo codes with limits and expiry.
+- Reports for sponsors: sessions funded, money used. No client names in sponsor reports.
+Prompt 21: Mobile app for clients and professionals
+Build apps/mobile with React Native + Expo, reusing packages/shared (types, API client, validation, i18n).
+- Android first, then iOS. Target cheap Android phones: small bundle, fast start, works on slow networks.
+- Client app: all client features from the web (search, matching, booking, payment through in-app browser, video/voice/chat sessions with LiveKit React Native SDK, documents, prescriptions, reviews, notifications, crisis button, languages).
+- Professional mode in the same app after login with a professional account: today's sessions, calendar, accept/decline, start session, notes, earnings.
+- Push notifications with Expo, discreet text only.
+- PIN/biometric lock, neutral app name option, no sensitive data in notifications or screenshots of the session screen (FLAG_SECURE on Android).
+- Same calm design as the web: follow the tokens in packages/ui.
+Quality prompts 22 to 25
+Run these at the end of the MVP and again before each phase goes live.
+Prompt 22: UI/UX review and polish
+Act as a senior UX designer reviewing HealConnect for anxious first-time users on cheap Android phones in Ethiopia.
+Go through every client screen and the professional portal, in en, am and om, at 360px, 768px and 1440px width. For each screen check:
+- Is there exactly one clear primary action? Can a first-time user finish the task without help?
+- Text: plain, short, kind, non-stigmatizing? Any jargon?
+- Spacing, alignment, font sizes, contrast (WCAG AA), touch targets (min 44px).
+- Empty, loading, error and success states present and friendly?
+- Does the Amharic or Oromo text break the layout?
+- Can the booking flow be done in 4 screens or fewer?
+Give me a list of problems ranked by impact, then fix them one by one. Show before/after screenshots if you can.
+Prompt 23: Testing
+Add full test coverage for the critical paths.
+- Unit tests: slot generation, matching score, payment status changes, refund rules, contact access rules, permissions.
+- API integration tests for every route, including role checks and anonymous mode.
+- End-to-end tests with Playwright: sign up with OTP, search and filter, get matched, book and pay (mock provider), join a video session, chat, receive reminder, leave review, professional onboarding and admin approval, refund.
+- Load test (k6) for search and booking: 500 concurrent users.
+- Add all tests to CI (GitHub Actions) so every pull request runs them.
+Report coverage and any bugs found, then fix the bugs.
+Prompt 24: Security and privacy audit
+Act as a security engineer. Audit the whole codebase against OWASP Top 10 and SRS sections 5.1, 5.2 and 12.8.
+Check: auth and session handling, role checks on every route, IDOR (can a client see another client's booking, chat or document?), input validation, SQL injection, XSS, CSRF, file upload safety, rate limiting, webhook signature checks, payment idempotency, secrets in code, logs containing health or payment data, encryption at rest for notes/documents/prescriptions, signed URL expiry, LiveKit token scope, audit log coverage.
+Also check compliance with Ethiopia's Personal Data Protection Proclamation: consent, data minimization, data export, deletion.
+List findings by severity with the file and line, then fix them all, starting with critical.
+Prompt 25: Deployment and monitoring
+Prepare HealConnect for production on AWS.
+- Dockerfiles for api, web, admin; docker-compose for staging.
+- Infrastructure as code (Terraform): VPC, RDS PostgreSQL with daily backups and encryption, ElastiCache Redis, S3 with encryption and private access, CloudFront for web, ECS Fargate or a simple EC2 setup for the API, LiveKit server (or LiveKit Cloud), Secrets Manager.
+- HTTPS everywhere, security headers, WAF basic rules.
+- CI/CD with GitHub Actions: test -> build -> deploy to staging -> manual approve -> production. Database migrations run safely.
+- Monitoring: Sentry for errors (with health and payment data scrubbed), uptime checks (target 99.5%), logs in CloudWatch, alerts to email/Telegram for payment failures and server errors.
+- A one-page runbook: how to deploy, roll back, restore a backup, and rotate secrets.
+Explain the monthly cost estimate and a cheaper option for the first months.
+Tip: if a prompt is too big for your tool, add "Do only the backend part first" or "Do only the screens first" to the end, then run it again for the other part.

@@ -1,0 +1,97 @@
+// Shared enums and constants. Values match the Prisma enums in apps/api/prisma/schema.prisma.
+
+export const ROLES = ["CLIENT", "PROFESSIONAL", "SUPPORT_AGENT", "ADMIN", "SUPER_ADMIN", "FACILITY_ADMIN"] as const;
+export type Role = (typeof ROLES)[number];
+
+// SRS section 3: professional types. Only psychiatrists can prescribe.
+export const PROFESSIONAL_TYPES = [
+  "PSYCHIATRIST",
+  "CLINICAL_PSYCHOLOGIST",
+  "COUNSELOR",
+  "PSYCHIATRIC_NURSE",
+  "SOCIAL_WORKER",
+] as const;
+export type ProfessionalType = (typeof PROFESSIONAL_TYPES)[number];
+export const canPrescribe = (t: ProfessionalType): boolean => t === "PSYCHIATRIST";
+
+// FR-13: session types
+export const SESSION_TYPES = ["VIDEO", "VOICE", "CHAT", "PHONE", "IN_PERSON"] as const;
+export type SessionType = (typeof SESSION_TYPES)[number];
+
+export const BOOKING_STATUSES = [
+  "HELD",
+  "PENDING_ACCEPT",
+  "CONFIRMED",
+  "COMPLETED",
+  "CANCELLED",
+  "NO_SHOW",
+  "REFUNDED",
+] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+// SRS 12.5 payment statuses
+export const PAYMENT_STATUSES = [
+  "PENDING",
+  "SUCCESSFUL",
+  "FAILED",
+  "CANCELLED",
+  "EXPIRED",
+  "REFUNDED",
+  "PARTIALLY_REFUNDED",
+] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export const PROFESSIONAL_STATUSES = ["DRAFT", "PENDING_REVIEW", "NEEDS_INFO", "APPROVED", "REJECTED", "SUSPENDED"] as const;
+export type ProfessionalStatus = (typeof PROFESSIONAL_STATUSES)[number];
+
+export const CURRENCIES = ["ETB", "USD"] as const;
+export type Currency = (typeof CURRENCIES)[number];
+
+export const LANGUAGES = [
+  { code: "am", name: "Amharic", native: "አማርኛ" },
+  { code: "om", name: "Afaan Oromo", native: "Afaan Oromoo" },
+  { code: "en", name: "English", native: "English" },
+  { code: "ti", name: "Tigrinya", native: "ትግርኛ" },
+  { code: "so", name: "Somali", native: "Soomaali" },
+] as const;
+
+export const UI_LOCALES = ["en", "am", "om"] as const;
+export type UiLocale = (typeof UI_LOCALES)[number];
+
+export const CITIES = [
+  "Addis Ababa",
+  "Adama",
+  "Bahir Dar",
+  "Hawassa",
+  "Mekelle",
+  "Dire Dawa",
+  "Gondar",
+  "Jimma",
+  "Dessie",
+  "Harar",
+  "Bishoftu",
+  "Arba Minch",
+] as const;
+
+export const GENDERS = ["FEMALE", "MALE"] as const;
+export type Gender = (typeof GENDERS)[number];
+
+export const MAIN_CONCERNS = [
+  "anxiety",
+  "depression",
+  "stress",
+  "relationship",
+  "trauma",
+  "grief",
+  "addiction",
+  "sleep",
+  "other",
+] as const;
+export type MainConcern = (typeof MAIN_CONCERNS)[number];
+
+export const TIMEZONE_ADDIS = "Africa/Addis_Ababa";
+export const SLOT_HOLD_MINUTES = 15; // FR-13
+export const MANUAL_ACCEPT_HOURS = 12; // Prompt 7
+export const DISCREET_PAYMENT_DESCRIPTION = "HealConnect appointment"; // FR-16
+
+export const REVIEW_TAGS = ["good_listener", "on_time", "explains_clearly", "made_me_feel_safe"] as const;

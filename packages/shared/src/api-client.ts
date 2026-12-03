@@ -1,0 +1,109 @@
+// Small fetch-based API client used by web, admin and mobile.
+// Access token lives in memory; refresh token is an httpOnly cookie (web) or secure storage (mobile).
+import type { ApiErrorBody } from "./types";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string,
+    message: string,
+    public details?: unknown,
+  ) {
+    super(message);
+  }
+}
+
+export interface ApiClientOptions {
+  baseUrl: string;
+  getAccessToken: () => string | null;
+  setAccessToken: (token: string | null) => void;
+  onUnauthorized?: () => void;
+  getLanguage?: () => string;
+  /** Mobile: send the refresh token in the body because there are no cookies. */
+  getRefreshToken?: () => Promise<string | null>;
+}
+
+type Query = Record<string, string | number | boolean | undefined | null | string[]>;
+
+export function createApiClient(opts: ApiClientOptions) {
+  let refreshing: Promise<boolean> | null = null;
+
+  async function refresh(): Promise<boolean> {
+    if (!refreshing) {
+      refreshing = (async () => {
+        try {
+          const refreshToken = opts.getRefreshToken ? await opts.getRefreshToken() : null;
+          const res = await fetch(`${opts.baseUrl}/auth/refresh`, {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(refreshToken ? { refreshToken } : {}),
+          });
+          if (!res.ok) return false;
+          const data = (await res.json()) as { accessToken: string };
+          opts.setAccessToken(data.accessToken);
+          return true;
+        } catch {
+          return false;
+        } finally {
+          setTimeout(() => (refreshing = null), 0);
+        }
+      })();
+    }
+    return refreshing;
+  }
+
+  function buildUrl(path: string, query?: Query): string {
+    const url = `${opts.baseUrl}${path}`;
+    if (!query) return url;
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(query)) {
+      if (v === undefined || v === null || v === "") continue;
+      params.set(k, Array.isArray(v) ? v.join(",") : String(v));
+    }
+    const qs = params.toString();
+    return qs ? `${url}?${qs}` : url;
+  }
+
+  async function request<T>(method: string, path: string, body?: unknown, query?: Query, retry = true): Promise<T> {
+    const headers: Record<string, string> = {};
+    const token = opts.getAccessToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+    if (opts.getLanguage) headers["Accept-Language"] = opts.getLanguage();
+    const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+    if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
+
+    const res = await fetch(buildUrl(path, query), {
+      method,
+      headers,
+      credentials: "include",
+      body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+    });
+
+    if (res.status === 401 && retry && !path.startsWith("/auth/")) {
+      if (await refresh()) return request<T>(method, path, body, query, false);
+      opts.setAccessToken(null);
+      opts.onUnauthorized?.();
+    }
+    if (res.status === 204) return undefined as T;
+    const text = await res.text();
+    const data: unknown = text ? JSON.parse(text) : undefined;
+    if (!res.ok) {
+      const err = (data as ApiErrorBody | undefined)?.error;
+      throw new ApiError(res.status, err?.code ?? "UNKNOWN", err?.message ?? "Something went wrong", err?.details);
+    }
+    return data as T;
+  }
+
+  return {
+    get: <T>(path: string, query?: Query) => request<T>("GET", path, undefined, query),
+    post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
+    put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body ?? {}),
+    patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body ?? {}),
+    delete: <T>(path: string) => request<T>("DELETE", path),
+    upload: <T>(path: string, form: FormData) => request<T>("POST", path, form),
+    refresh,
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

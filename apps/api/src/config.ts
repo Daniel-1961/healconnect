@@ -1,0 +1,51 @@
+// Environment config, validated once at startup. Fails fast with a clear message.
+import { z } from "zod";
+
+const bool = z
+  .enum(["true", "false", "1", "0", ""])
+  .optional()
+  .transform((v) => v === "true" || v === "1");
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().default(4000),
+  CORS_ORIGINS: z.string().default("http://localhost:5173,http://localhost:5174"),
+  WEB_URL: z.string().url().default("http://localhost:5173"),
+  API_URL: z.string().url().default("http://localhost:4000"),
+  DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().default("redis://localhost:6379"),
+  JWT_ACCESS_SECRET: z.string().min(8),
+  JWT_REFRESH_SECRET: z.string().min(8),
+  DATA_ENCRYPTION_KEY: z.string().optional().default(""),
+  SMS_PROVIDER: z.enum(["mock"]).default("mock"),
+  VOICE_PROVIDER: z.enum(["mock"]).default("mock"),
+  SMTP_URL: z.string().optional().default(""),
+  EMAIL_FROM: z.string().default("HealConnect <no-reply@healconnect.et>"),
+  GOOGLE_CLIENT_ID: z.string().optional().default(""),
+  PAYMENT_PROVIDER: z.enum(["mock", "chapa"]).default("mock"),
+  CHAPA_SECRET_KEY: z.string().optional().default(""),
+  CHAPA_WEBHOOK_SECRET: z.string().optional().default(""),
+  CHAPA_BASE_URL: z.string().url().default("https://api.chapa.co/v1"),
+  PLATFORM_COMMISSION_PERCENT: z.coerce.number().min(0).max(100).default(15),
+  LIVEKIT_URL: z.string().default("ws://localhost:7880"),
+  LIVEKIT_API_KEY: z.string().default("devkey"),
+  LIVEKIT_API_SECRET: z.string().default("secret"),
+  STORAGE_DRIVER: z.enum(["local", "s3"]).default("local"),
+  S3_ENDPOINT: z.string().optional().default(""),
+  S3_REGION: z.string().default("us-east-1"),
+  S3_BUCKET: z.string().default("healconnect-private"),
+  S3_ACCESS_KEY: z.string().optional().default(""),
+  S3_SECRET_KEY: z.string().optional().default(""),
+  FEATURE_PRESCRIPTIONS: bool,
+  DISABLE_QUEUES: bool, // tests run jobs inline
+});
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  console.error("Invalid environment variables:", parsed.error.flatten().fieldErrors);
+  throw new Error("Invalid environment. See apps/api/.env.example");
+}
+
+export const config = parsed.data;
+export const isProd = config.NODE_ENV === "production";
+export const isTest = config.NODE_ENV === "test";

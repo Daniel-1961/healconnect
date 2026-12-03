@@ -1,0 +1,177 @@
+// Response types (DTOs) returned by the API. Shared by web, admin and mobile.
+import type {
+  BookingStatus,
+  Currency,
+  Gender,
+  PaymentStatus,
+  ProfessionalStatus,
+  ProfessionalType,
+  Role,
+  SessionType,
+  UiLocale,
+} from "./constants";
+
+export interface ApiErrorBody {
+  error: { code: string; message: string; details?: unknown };
+}
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface MeDto {
+  id: string;
+  role: Role;
+  email: string | null;
+  phone: string | null;
+  language: UiLocale;
+  twoFactorEnabled: boolean;
+  client?: {
+    id: string;
+    nickname: string;
+    fullName: string | null;
+    isAnonymous: boolean;
+    city: string | null;
+    timezone: string;
+    shareRealNameByDefault: boolean;
+  } | null;
+  professional?: { id: string; status: ProfessionalStatus; fullName: string; slug: string } | null;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  user: MeDto;
+}
+
+export interface FeeDto {
+  id: string;
+  sessionType: SessionType;
+  durationMinutes: number;
+  priceEtb: number;
+  priceUsd: number;
+}
+
+export interface ProfessionalCardDto {
+  id: string;
+  slug: string;
+  fullName: string;
+  title: string | null;
+  type: ProfessionalType;
+  photoUrl: string | null;
+  gender: Gender;
+  city: string;
+  verified: boolean;
+  specializations: { slug: string; name: string }[];
+  languages: string[];
+  sessionTypes: SessionType[];
+  yearsExperience: number;
+  rating: number;
+  reviewCount: number;
+  fromPriceEtb: number | null;
+  fromPriceUsd: number | null;
+  nextAvailableAt: string | null;
+  acceptsAbroad: boolean;
+}
+
+export interface ProfessionalProfileDto extends ProfessionalCardDto {
+  bio: string | null;
+  qualifications: { degree: string; institution: string; year: number }[];
+  fees: FeeDto[];
+  freeFollowUpDays: number;
+  instantBooking: boolean;
+  allowContactUnlock: boolean;
+  facilities: { id: string; name: string; city: string }[];
+  reviewSummary: { average: number; count: number; tags: Record<string, number> };
+  latestReviews: ReviewDto[];
+}
+
+export interface ReviewDto {
+  id: string;
+  rating: number;
+  text: string | null;
+  tags: string[];
+  authorName: string;
+  createdAt: string;
+  reply: string | null;
+}
+
+export interface SlotDto {
+  startsAt: string;
+  endsAt: string;
+}
+
+export interface SlotDayDto {
+  date: string; // YYYY-MM-DD in Addis Ababa
+  ethiopianDate: string;
+  slots: SlotDto[];
+}
+
+export interface BookingDto {
+  id: string;
+  status: BookingStatus;
+  sessionType: SessionType;
+  durationMinutes: number;
+  startsAt: string;
+  endsAt: string;
+  holdExpiresAt: string | null;
+  acceptDeadline: string | null;
+  price: number;
+  currency: Currency;
+  isFollowUp: boolean;
+  professional: { id: string; slug: string; fullName: string; title: string | null; type: ProfessionalType; photoUrl: string | null };
+  client: { id: string; displayName: string };
+  payment: { id: string; status: PaymentStatus; reference: string } | null;
+  sessionId: string | null;
+  canCancel: boolean;
+  canReschedule: boolean;
+  refundPercent: number;
+  contact: ContactAccessDto | null;
+  createdAt: string;
+}
+
+export interface ContactAccessDto {
+  clinicAddress?: string | null;
+  clinicPhone?: string | null;
+  personalPhone?: string | null;
+  personalEmail?: string | null;
+}
+
+export interface PaymentStartDto {
+  paymentId: string;
+  reference: string;
+  checkoutUrl: string | null; // null when amount is 0 (free follow-up)
+  status: PaymentStatus;
+}
+
+export interface SessionJoinDto {
+  sessionId: string;
+  type: SessionType;
+  livekitUrl: string;
+  token: string;
+  roomName: string;
+  startsAt: string;
+  endsAt: string;
+  role: "client" | "professional";
+  otherName: string;
+}
+
+export interface NotificationDto {
+  id: string;
+  event: string;
+  title: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+  link: string | null;
+}
+
+export interface CrisisLineDto {
+  id: string;
+  name: string;
+  phone: string;
+  description: string | null;
+  available: string | null;
+}

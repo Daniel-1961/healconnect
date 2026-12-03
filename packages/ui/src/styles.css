@@ -1,0 +1,82 @@
+/* HealConnect design tokens (Prompt 0). Imported once by each app. */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --hc-navy: 15 42 68; /* #0F2A44 brand, primary text */
+    --hc-teal: 27 127 121; /* #1B7F79 primary actions */
+    --hc-teal-dark: 20 99 94; /* hover/pressed */
+    --hc-teal-soft: 234 244 243; /* #EAF4F3 backgrounds */
+    --hc-surface: 255 255 255; /* cards */
+    --hc-page: 247 250 250; /* page background */
+    --hc-ink: 15 42 68;
+    --hc-ink-muted: 91 103 112; /* #5B6770 secondary text (5.7:1 on white) */
+    --hc-line: 221 230 232;
+    --hc-danger: 190 38 38; /* errors and crisis only */
+    --hc-danger-soft: 253 236 236;
+    --hc-success: 22 128 74;
+    --hc-warning: 168 102 0;
+    color-scheme: light;
+  }
+
+  .dark {
+    --hc-navy: 226 236 245;
+    --hc-teal: 77 182 172;
+    --hc-teal-dark: 104 199 190;
+    --hc-teal-soft: 20 44 48;
+    --hc-surface: 22 33 44;
+    --hc-page: 13 22 31;
+    --hc-ink: 230 238 243;
+    --hc-ink-muted: 160 175 186;
+    --hc-line: 45 60 72;
+    --hc-danger: 248 113 113;
+    --hc-danger-soft: 60 24 24;
+    --hc-success: 74 222 128;
+    --hc-warning: 251 191 36;
+    color-scheme: dark;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    font-size: 16px;
+  }
+  body {
+    @apply bg-page text-ink antialiased;
+    line-height: 1.5;
+  }
+  /* Amharic and Tigrinya: Noto Sans Ethiopic first, slightly taller lines for the script */
+  :lang(am),
+  :lang(ti) {
+    font-family: "Noto Sans Ethiopic", Inter, system-ui, sans-serif;
+    line-height: 1.65;
+  }
+  /* Visible focus ring for keyboard users (WCAG 2.1 AA) */
+  :focus-visible {
+    @apply outline-none ring-2 ring-teal ring-offset-2 ring-offset-page;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .hc-container {
+    @apply mx-auto w-full max-w-6xl px-4 sm:px-6;
+  }
+  .hc-card {
+    @apply rounded-card border border-line bg-surface shadow-soft;
+  }
+  .hc-label {
+    @apply mb-1.5 block text-sm font-medium text-ink;
+  }
+  .hc-skeleton {
+    @apply animate-pulse rounded-lg bg-line/70;
+  }
+}
