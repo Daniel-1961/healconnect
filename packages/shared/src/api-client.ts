@@ -21,6 +21,10 @@ export interface ApiClientOptions {
   getLanguage?: () => string;
   /** Mobile: send the refresh token in the body because there are no cookies. */
   getRefreshToken?: () => Promise<string | null>;
+  /** Mobile: refresh tokens rotate; save the new one in secure storage. */
+  setRefreshToken?: (token: string | null) => Promise<void>;
+  /** Mobile: "mobile" makes the API return refresh tokens in the body. */
+  client?: "web" | "mobile";
 }
 
 type Query = Record<string, string | number | boolean | undefined | null | string[]>;
@@ -36,12 +40,16 @@ export function createApiClient(opts: ApiClientOptions) {
           const res = await fetch(`${opts.baseUrl}/auth/refresh`, {
             method: "POST",
             credentials: "include",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              ...(opts.client === "mobile" ? { "X-Client": "mobile" } : {}),
+            },
             body: JSON.stringify(refreshToken ? { refreshToken } : {}),
           });
           if (!res.ok) return false;
-          const data = (await res.json()) as { accessToken: string };
+          const data = (await res.json()) as { accessToken: string; refreshToken?: string };
           opts.setAccessToken(data.accessToken);
+          if (data.refreshToken && opts.setRefreshToken) await opts.setRefreshToken(data.refreshToken);
           return true;
         } catch {
           return false;
@@ -65,11 +73,18 @@ export function createApiClient(opts: ApiClientOptions) {
     return qs ? `${url}?${qs}` : url;
   }
 
-  async function request<T>(method: string, path: string, body?: unknown, query?: Query, retry = true): Promise<T> {
+  async function request<T>(
+    method: string,
+    path: string,
+    body?: unknown,
+    query?: Query,
+    retry = true,
+  ): Promise<T> {
     const headers: Record<string, string> = {};
     const token = opts.getAccessToken();
     if (token) headers.Authorization = `Bearer ${token}`;
     if (opts.getLanguage) headers["Accept-Language"] = opts.getLanguage();
+    if (opts.client === "mobile") headers["X-Client"] = "mobile";
     const isForm = typeof FormData !== "undefined" && body instanceof FormData;
     if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
 
@@ -90,7 +105,12 @@ export function createApiClient(opts: ApiClientOptions) {
     const data: unknown = text ? JSON.parse(text) : undefined;
     if (!res.ok) {
       const err = (data as ApiErrorBody | undefined)?.error;
-      throw new ApiError(res.status, err?.code ?? "UNKNOWN", err?.message ?? "Something went wrong", err?.details);
+      throw new ApiError(
+        res.status,
+        err?.code ?? "UNKNOWN",
+        err?.message ?? "Something went wrong",
+        err?.details,
+      );
     }
     return data as T;
   }
