@@ -5,7 +5,14 @@ import { formatEthiopian } from "@healconnect/shared";
 import { translate } from "@healconnect/shared/i18n";
 import { eq } from "drizzle-orm";
 import { db } from "../../db";
-import { clients, notificationDeliveries, notificationPreferences, notifications, pushTokens, users } from "../../db/schema";
+import {
+  clients,
+  notificationDeliveries,
+  notificationPreferences,
+  notifications,
+  pushTokens,
+  users,
+} from "../../db/schema";
 import { enqueue } from "../../lib/queue";
 import { logger } from "../../lib/logger";
 import { config } from "../../config";
@@ -32,7 +39,9 @@ export type NotifyEvent =
   | "application_needs_info"
   | "payout_paid"
   | "review_received"
-  | "support_reply";
+  | "support_reply"
+  | "sponsorship_approved"
+  | "sponsorship_rejected";
 
 // Sent even in quiet hours, because they are about a session happening now.
 const URGENT: NotifyEvent[] = ["reminder_1h", "session_starting", "hold_expiring"];
@@ -52,11 +61,27 @@ export function formatVars(vars: NotifyVars, language: string, timezone: string)
   const tag = localeTag(language);
   const d = vars.at ?? vars.date;
   if (d) {
-    out.time = new Intl.DateTimeFormat(tag, { timeZone: timezone, hour: "numeric", minute: "2-digit" }).format(d);
-    const greg = new Intl.DateTimeFormat(tag, { timeZone: timezone, weekday: "short", month: "short", day: "numeric" }).format(d);
-    out.date = timezone === "Africa/Addis_Ababa" ? `${greg} (${formatEthiopian(d, language as "en" | "am" | "om")})` : greg;
+    out.time = new Intl.DateTimeFormat(tag, {
+      timeZone: timezone,
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(d);
+    const greg = new Intl.DateTimeFormat(tag, {
+      timeZone: timezone,
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    }).format(d);
+    out.date =
+      timezone === "Africa/Addis_Ababa"
+        ? `${greg} (${formatEthiopian(d, language as "en" | "am" | "om")})`
+        : greg;
     if (timezone !== "Africa/Addis_Ababa" && vars.at) {
-      const addis = new Intl.DateTimeFormat(tag, { timeZone: "Africa/Addis_Ababa", hour: "numeric", minute: "2-digit" }).format(d);
+      const addis = new Intl.DateTimeFormat(tag, {
+        timeZone: "Africa/Addis_Ababa",
+        hour: "numeric",
+        minute: "2-digit",
+      }).format(d);
       out.time = `${out.time} (${addis} Addis)`;
     }
   }
@@ -65,12 +90,25 @@ export function formatVars(vars: NotifyVars, language: string, timezone: string)
 }
 
 export function render(event: NotifyEvent, language: string, vars: Record<string, string>) {
-  return { title: translate(language, `notify.${event}.title`, vars), body: translate(language, `notify.${event}.body`, vars) };
+  return {
+    title: translate(language, `notify.${event}.title`, vars),
+    body: translate(language, `notify.${event}.body`, vars),
+  };
 }
 
-function inQuietHours(timezone: string, start?: string | null, end?: string | null, now = new Date()): Date | null {
+function inQuietHours(
+  timezone: string,
+  start?: string | null,
+  end?: string | null,
+  now = new Date(),
+): Date | null {
   if (!start || !end) return null;
-  const hm = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
+  const hm = new Intl.DateTimeFormat("en-GB", {
+    timeZone: timezone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(now);
   const inside = start < end ? hm >= start && hm < end : hm >= start || hm < end;
   if (!inside) return null;
   // Minutes until quiet hours end
@@ -80,10 +118,22 @@ function inQuietHours(timezone: string, start?: string | null, end?: string | nu
   return new Date(now.getTime() + diff * 60_000);
 }
 
-export async function notify(userId: string, event: NotifyEvent, vars: NotifyVars = {}, link?: string): Promise<void> {
+export async function notify(
+  userId: string,
+  event: NotifyEvent,
+  vars: NotifyVars = {},
+  link?: string,
+): Promise<void> {
   try {
     const [u] = await db
-      .select({ id: users.id, language: users.language, phone: users.phone, email: users.email, timezone: clients.timezone, isActive: users.isActive })
+      .select({
+        id: users.id,
+        language: users.language,
+        phone: users.phone,
+        email: users.email,
+        timezone: clients.timezone,
+        isActive: users.isActive,
+      })
       .from(users)
       .leftJoin(clients, eq(clients.userId, users.id))
       .where(eq(users.id, userId));
@@ -92,7 +142,10 @@ export async function notify(userId: string, event: NotifyEvent, vars: NotifyVar
     const { title, body } = render(event, u.language, formatVars(vars, u.language, tz));
     await db.insert(notifications).values({ userId, event, title, body, link: link ?? null });
 
-    const [prefs] = await db.select().from(notificationPreferences).where(eq(notificationPreferences.userId, userId));
+    const [prefs] = await db
+      .select()
+      .from(notificationPreferences)
+      .where(eq(notificationPreferences.userId, userId));
     const p = prefs ?? { sms: true, email: true, push: true, quietStart: null, quietEnd: null };
     const delayUntil = URGENT.includes(event) ? null : inQuietHours(tz, p.quietStart, p.quietEnd);
     const tokens = p.push ? await db.select().from(pushTokens).where(eq(pushTokens.userId, userId)) : [];
@@ -104,7 +157,10 @@ export async function notify(userId: string, event: NotifyEvent, vars: NotifyVar
     if (tokens.some((t) => t.platform === "web")) channels.push("WEB_PUSH");
 
     for (const channel of channels) {
-      const [row] = await db.insert(notificationDeliveries).values({ userId, channel, event, provider: channel === "SMS" ? getSmsProvider().name : null }).returning();
+      const [row] = await db
+        .insert(notificationDeliveries)
+        .values({ userId, channel, event, provider: channel === "SMS" ? getSmsProvider().name : null })
+        .returning();
       const job = { deliveryId: row!.id, userId, channel, title, body, link: link ?? null };
       if (config.DISABLE_QUEUES) await deliver(job);
       else await enqueue("deliver", job, { runAt: delayUntil ?? undefined, jobId: `deliver-${row!.id}` });
@@ -117,22 +173,48 @@ export async function notify(userId: string, event: NotifyEvent, vars: NotifyVar
 
 /** Job handler: send one message on one channel and log the result (no SMS content in the log). */
 export async function deliver(job: Record<string, unknown>): Promise<void> {
-  const { deliveryId, userId, channel, title, body, link } = job as { deliveryId: string; userId: string; channel: string; title: string; body: string; link: string | null };
-  const [u] = await db.select({ phone: users.phone, email: users.email }).from(users).where(eq(users.id, userId));
-  const [row] = await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.id, deliveryId));
+  const { deliveryId, userId, channel, title, body, link } = job as {
+    deliveryId: string;
+    userId: string;
+    channel: string;
+    title: string;
+    body: string;
+    link: string | null;
+  };
+  const [u] = await db
+    .select({ phone: users.phone, email: users.email })
+    .from(users)
+    .where(eq(users.id, userId));
+  const [row] = await db
+    .select()
+    .from(notificationDeliveries)
+    .where(eq(notificationDeliveries.id, deliveryId));
   if (!row || row.status === "SENT") return;
   try {
     if (channel === "SMS" && u?.phone) await getSmsProvider().send(u.phone, body);
-    else if (channel === "EMAIL" && u?.email) await sendEmail(u.email, title, `${body}\n\n${link ? config.WEB_URL + link : config.WEB_URL}\n\nHealConnect`);
+    else if (channel === "EMAIL" && u?.email)
+      await sendEmail(
+        u.email,
+        title,
+        `${body}\n\n${link ? config.WEB_URL + link : config.WEB_URL}\n\nHealConnect`,
+      );
     else if (channel === "MOBILE_PUSH") {
-      const tokens = (await db.select().from(pushTokens).where(eq(pushTokens.userId, userId))).filter((t) => t.platform === "expo").map((t) => t.token);
+      const tokens = (await db.select().from(pushTokens).where(eq(pushTokens.userId, userId)))
+        .filter((t) => t.platform === "expo")
+        .map((t) => t.token);
       await sendExpoPush(tokens, title, body, { link });
     } else if (channel === "WEB_PUSH") await sendWebPush([], title, body);
     else {
-      await db.update(notificationDeliveries).set({ status: "SKIPPED", attempts: row.attempts + 1 }).where(eq(notificationDeliveries.id, deliveryId));
+      await db
+        .update(notificationDeliveries)
+        .set({ status: "SKIPPED", attempts: row.attempts + 1 })
+        .where(eq(notificationDeliveries.id, deliveryId));
       return;
     }
-    await db.update(notificationDeliveries).set({ status: "SENT", attempts: row.attempts + 1 }).where(eq(notificationDeliveries.id, deliveryId));
+    await db
+      .update(notificationDeliveries)
+      .set({ status: "SENT", attempts: row.attempts + 1 })
+      .where(eq(notificationDeliveries.id, deliveryId));
   } catch (err) {
     await db
       .update(notificationDeliveries)

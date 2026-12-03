@@ -34,6 +34,7 @@ import { loadScheduleData } from "../scheduling/schedule-data";
 import { addDays, addisDateOf, isValidSlot } from "../scheduling/slots";
 import { type CancelledBy, canReschedule, professionalShare, refundAmount, refundPercent } from "./policy";
 import { processRefund } from "../payments/payment.service";
+import { fullFee, priceFunding, releaseFunding, reserveFunding } from "../sponsors/funding";
 
 export const ACTIVE_STATUSES = ["HELD", "PENDING_ACCEPT", "CONFIRMED"] as const;
 export const HOLD_EXPIRED_REASON = "Payment not completed in time";
@@ -110,6 +111,8 @@ export interface CreateBookingInput {
   clientNote?: string;
   createdByAgentId?: string;
   facilityId?: string;
+  sponsorshipId?: string; // Prompt 20: approved sponsorship application
+  discountCode?: string; // Prompt 20: promo code
 }
 
 /** Second opinion needs at least one document shared with this professional (FR-19). */
@@ -217,6 +220,11 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
     kind = "SECOND_OPINION";
   }
 
+  // Sponsored sessions and discount codes (Prompt 20). Only for normal paid bookings, never combined.
+  const funding = await priceFunding(clientId, pro.id, input, kind, price);
+  price = funding.price;
+  if (funding.sponsorshipId) kind = "SPONSORED";
+
   await assertValidSlot(pro.id, startsAt, input.durationMinutes, undefined, input.facilityId);
   const endsAt = new Date(startsAt.getTime() + input.durationMinutes * 60_000);
   const commission = await getCommissionPercent();
@@ -247,8 +255,13 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
           clientPackageId,
           facilityId: input.facilityId ?? null,
           createdByAgentId: input.createdByAgentId ?? null,
+          sponsorshipId: funding.sponsorshipId,
+          sponsorAmount: funding.sponsorAmount,
+          discountCodeId: funding.discountCodeId,
+          discountAmount: funding.discountAmount,
         })
         .returning();
+      await reserveFunding(tx, b!);
       // Database-level guard against double booking (EXCLUDE constraint on overlapping ranges)
       await tx.insert(timeSlots).values({ professionalId: pro.id, startsAt, endsAt, bookingId: b!.id });
       if (clientPackageId) {
@@ -318,6 +331,9 @@ export async function onPaymentSuccessful(bookingId: string, free = false): Prom
     if (!b) throw notFound();
     const lateAfterExpiry =
       b.status === "CANCELLED" && b.cancelledBy === null && b.cancelReason === HOLD_EXPIRED_REASON;
+    // Sponsor money and code uses were released when the hold ended; do not revive them. Refund instead.
+    if (lateAfterExpiry && (b.sponsorAmount > 0 || b.discountCodeId))
+      return { booking: b, changed: true, lostSlot: true };
     if (b.status !== "HELD" && !lateAfterExpiry) {
       // Money arrived for a booking that is no longer payable (for example cancelled): refund it in full.
       const refundNeeded = ["CANCELLED", "REFUNDED", "NO_SHOW"].includes(b.status);
@@ -462,6 +478,7 @@ export async function expireHold(bookingId: string): Promise<boolean> {
         cancelReason: HOLD_EXPIRED_REASON,
       })
       .where(eq(bookings.id, b.id));
+    await releaseFunding(tx, b);
     await tx
       .update(paymentTransactions)
       .set({ status: "EXPIRED" })
@@ -496,14 +513,14 @@ export async function completeBooking(bookingId: string): Promise<boolean> {
       .update(sessions)
       .set({ status: "ENDED", endedAt: sql`coalesce(${sessions.endedAt}, now())` })
       .where(eq(sessions.bookingId, b.id));
-    if (b.price > 0) {
+    if (fullFee(b) > 0) {
       await tx
         .insert(earningEntries)
         .values({
           professionalId: b.professionalId,
           bookingId: b.id,
           type: "SESSION_EARNING",
-          amount: professionalShare(b.price, b.commissionPercent),
+          amount: professionalShare(fullFee(b), b.commissionPercent),
           currency: b.currency,
           description: "Session earning",
         })
@@ -572,6 +589,7 @@ export async function cancelBooking(
         .update(clientPackages)
         .set({ sessionsRemaining: sql`${clientPackages.sessionsRemaining} + 1` })
         .where(eq(clientPackages.id, cur.clientPackageId));
+    await releaseFunding(tx, cur);
     await tx
       .update(paymentTransactions)
       .set({ status: "CANCELLED" })
@@ -686,14 +704,14 @@ export async function markNoShow(bookingId: string, professionalId: string) {
     await tx.update(bookings).set({ status: "NO_SHOW" }).where(eq(bookings.id, b.id));
     await tx.delete(timeSlots).where(eq(timeSlots.bookingId, b.id));
     // Client missed a paid session: the professional is still paid (no refund under the policy).
-    if (b.price > 0) {
+    if (fullFee(b) > 0) {
       await tx
         .insert(earningEntries)
         .values({
           professionalId: b.professionalId,
           bookingId: b.id,
           type: "SESSION_EARNING",
-          amount: professionalShare(b.price, b.commissionPercent),
+          amount: professionalShare(fullFee(b), b.commissionPercent),
           currency: b.currency,
           description: "Missed session",
         })

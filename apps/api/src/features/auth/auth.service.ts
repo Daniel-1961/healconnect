@@ -40,14 +40,12 @@ export async function requestOtp(
     return { resendInSeconds: Math.ceil((OTP_RESEND_MS - (Date.now() - last.createdAt.getTime())) / 1000) };
   }
   const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
-  await db
-    .insert(otpCodes)
-    .values({
-      phone,
-      codeHash: sha256(`${phone}:${code}`),
-      purpose,
-      expiresAt: new Date(Date.now() + OTP_TTL_MS),
-    });
+  await db.insert(otpCodes).values({
+    phone,
+    codeHash: sha256(`${phone}:${code}`),
+    purpose,
+    expiresAt: new Date(Date.now() + OTP_TTL_MS),
+  });
   // Discreet: no mention of mental health (FR-16)
   await getSmsProvider().send(
     phone,
@@ -313,4 +311,4 @@ export async function getMe(userId: string): Promise<MeDto> {
 
 /** Staff log in with email and mandatory two-step check. Facility admins see bookings, so they count as staff. */
 export const isStaffRole = (r: Role) =>
-  r === "ADMIN" || r === "SUPER_ADMIN" || r === "SUPPORT_AGENT" || r === "FACILITY_ADMIN";
+  r === "ADMIN" || r === "SUPER_ADMIN" || r === "SUPPORT_AGENT" || r === "FACILITY_ADMIN" || r === "SPONSOR";

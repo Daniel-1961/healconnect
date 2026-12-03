@@ -2,7 +2,7 @@
 // staff accounts, a partner facility, crisis lines and settings. Safe to re-run (it clears first).
 // Dev logins (password for all: Passw0rd!):
 //   admin@healconnect.et (2FA off in seed so you can try it; turn on in profile)
-//   agent@healconnect.et   facility@healconnect.et (Selam clinic admin)   pro1@healconnect.et ... pro30@healconnect.et   client1@example.com ... client10@example.com
+//   agent@healconnect.et   facility@healconnect.et (Selam clinic admin)   sponsor@healconnect.et (demo NGO)   pro1@healconnect.et ... pro30@healconnect.et   client1@example.com ... client10@example.com
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { sql } from "drizzle-orm";
@@ -851,6 +851,58 @@ async function main() {
       status: "PUBLISHED",
       publishedAt: new Date(),
     },
+  ]);
+
+  // ---- Sponsored sessions and discount codes (Prompt 20). Demo data only. ----
+  const [sponsorUser] = await db
+    .insert(s.users)
+    .values({ role: "SPONSOR", email: "sponsor@healconnect.et", passwordHash })
+    .returning();
+  const [sponsor] = await db
+    .insert(s.sponsors)
+    .values({
+      name: "Tesfa Youth Foundation (demo)",
+      kind: "NGO",
+      contactEmail: "programs@tesfa.example",
+      balanceEtb: 20000,
+      userId: sponsorUser!.id,
+    })
+    .returning();
+  await db
+    .insert(s.sponsorLedger)
+    .values({ sponsorId: sponsor!.id, amountEtb: 20000, kind: "TOP_UP", note: "Demo opening balance" });
+  const [program] = await db
+    .insert(s.sponsorPrograms)
+    .values({
+      sponsorId: sponsor!.id,
+      name: "Free counseling for university students",
+      description: "Up to 4 free sessions for students who cannot pay.",
+      eligibility: "Students at an Ethiopian university",
+      maxSessionsPerClient: 4,
+      subsidyPercent: 100,
+    })
+    .returning();
+  await db
+    .insert(s.sponsorProgramProfessionals)
+    .values(proIds.slice(0, 6).map((professionalId) => ({ programId: program!.id, professionalId })));
+  await db.insert(s.sponsorshipApplications).values([
+    {
+      programId: program!.id,
+      clientId: clientIds[0]!,
+      reason: "I am a second-year student and cannot afford sessions right now.",
+      status: "APPROVED",
+      decidedAt: new Date(),
+    },
+    {
+      programId: program!.id,
+      clientId: clientIds[2]!,
+      reason: "Final year student, exam stress and no income.",
+      status: "PENDING",
+    },
+  ]);
+  await db.insert(s.discountCodes).values([
+    { code: "WELCOME10", percentOff: 10, maxUses: 500 },
+    { code: "SAVE200", amountOffEtb: 200, maxUses: 100 },
   ]);
 
   // ---- Self-help articles (FR-27). Dev content; real articles must be written and reviewed by professionals. ----

@@ -222,6 +222,8 @@ export const createBookingSchema = z.object({
   secondOpinion: z.boolean().default(false), // FR-19: professional reviews shared documents
   packageId: z.string().uuid().optional(),
   facilityId: z.string().uuid().optional(), // FR-23: partner facility
+  sponsorshipId: z.string().uuid().optional(), // Prompt 20: approved sponsorship
+  discountCode: z.string().trim().min(3).max(40).optional(), // Prompt 20: promo code
   clientNote: z.string().max(500).optional(),
 });
 

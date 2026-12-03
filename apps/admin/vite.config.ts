@@ -3,10 +3,16 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
   plugins: [react()],
+  // Workspace packages are source code: never pre-bundle them, so edits show up at once in dev
+  optimizeDeps: { exclude: ["@healconnect/shared", "@healconnect/ui"] },
   server: {
     port: 5174,
     proxy: {
-      "/api": { target: "http://localhost:4000", changeOrigin: true, rewrite: (p) => p.replace(/^\/api/, "") },
+      "/api": {
+        target: "http://localhost:4000",
+        changeOrigin: true,
+        rewrite: (p) => p.replace(/^\/api/, ""),
+      },
       "/socket.io": { target: "http://localhost:4000", ws: true },
     },
   },

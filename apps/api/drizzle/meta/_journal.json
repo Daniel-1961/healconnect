@@ -15,6 +15,13 @@
       "when": 1796330379229,
       "tag": "0001_extensions_and_exclusion",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796337281484,
+      "tag": "0002_prompt20_sponsored",
+      "breakpoints": true
     }
   ]
 }

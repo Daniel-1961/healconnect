@@ -1,6 +1,14 @@
 // Shared enums and constants. Values match the Prisma enums in apps/api/prisma/schema.prisma.
 
-export const ROLES = ["CLIENT", "PROFESSIONAL", "SUPPORT_AGENT", "ADMIN", "SUPER_ADMIN", "FACILITY_ADMIN"] as const;
+export const ROLES = [
+  "CLIENT",
+  "PROFESSIONAL",
+  "SUPPORT_AGENT",
+  "ADMIN",
+  "SUPER_ADMIN",
+  "FACILITY_ADMIN",
+  "SPONSOR",
+] as const;
 export type Role = (typeof ROLES)[number];
 
 // SRS section 3: professional types. Only psychiatrists can prescribe.
@@ -41,7 +49,14 @@ export const PAYMENT_STATUSES = [
 ] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
-export const PROFESSIONAL_STATUSES = ["DRAFT", "PENDING_REVIEW", "NEEDS_INFO", "APPROVED", "REJECTED", "SUSPENDED"] as const;
+export const PROFESSIONAL_STATUSES = [
+  "DRAFT",
+  "PENDING_REVIEW",
+  "NEEDS_INFO",
+  "APPROVED",
+  "REJECTED",
+  "SUSPENDED",
+] as const;
 export type ProfessionalStatus = (typeof PROFESSIONAL_STATUSES)[number];
 
 export const CURRENCIES = ["ETB", "USD"] as const;

@@ -191,6 +191,11 @@ function Footer() {
             </Link>
           </li>
           <li>
+            <Link className="text-ink hover:text-teal" to="/sponsored">
+              {t("sponsor.title")}
+            </Link>
+          </li>
+          <li>
             <Link className="text-ink hover:text-teal" to="/facilities">
               {t("facility.title")}
             </Link>

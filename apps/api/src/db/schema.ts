@@ -66,7 +66,13 @@ export const bookingStatusEnum = pgEnum("booking_status", [
   "NO_SHOW",
   "REFUNDED",
 ]);
-export const bookingKindEnum = pgEnum("booking_kind", ["STANDARD", "FOLLOW_UP", "SECOND_OPINION", "PACKAGE", "SPONSORED"]);
+export const bookingKindEnum = pgEnum("booking_kind", [
+  "STANDARD",
+  "FOLLOW_UP",
+  "SECOND_OPINION",
+  "PACKAGE",
+  "SPONSORED",
+]);
 // SRS 12.5
 export const paymentStatusEnum = pgEnum("payment_status", [
   "PENDING",
@@ -78,7 +84,13 @@ export const paymentStatusEnum = pgEnum("payment_status", [
   "PARTIALLY_REFUNDED",
 ]);
 export const currencyEnum = pgEnum("currency", ["ETB", "USD"]);
-export const providerCodeEnum = pgEnum("payment_provider_code", ["CHAPA", "ARIFPAY", "MOCK", "SPONSOR", "FREE"]);
+export const providerCodeEnum = pgEnum("payment_provider_code", [
+  "CHAPA",
+  "ARIFPAY",
+  "MOCK",
+  "SPONSOR",
+  "FREE",
+]);
 export const otpPurposeEnum = pgEnum("otp_purpose", ["LOGIN", "SIGNUP"]);
 export const familyRelationshipEnum = pgEnum("family_relationship", [
   "CHILD",
@@ -103,10 +115,21 @@ export const documentKindEnum = pgEnum("document_kind", [
 export const scanStatusEnum = pgEnum("scan_status", ["PENDING", "CLEAN", "INFECTED"]);
 export const prescriptionStatusEnum = pgEnum("prescription_status", ["ISSUED", "CANCELLED"]);
 export const reviewStatusEnum = pgEnum("review_status", ["PENDING", "APPROVED", "REJECTED"]);
-export const notificationChannelEnum = pgEnum("notification_channel", ["SMS", "EMAIL", "WEB_PUSH", "MOBILE_PUSH", "IN_APP"]);
+export const notificationChannelEnum = pgEnum("notification_channel", [
+  "SMS",
+  "EMAIL",
+  "WEB_PUSH",
+  "MOBILE_PUSH",
+  "IN_APP",
+]);
 export const deliveryStatusEnum = pgEnum("delivery_status", ["QUEUED", "SENT", "FAILED", "SKIPPED"]);
 export const refundStatusEnum = pgEnum("refund_status", ["REQUESTED", "APPROVED", "REJECTED", "PROCESSED"]);
-export const ledgerTypeEnum = pgEnum("ledger_type", ["SESSION_EARNING", "PAYOUT", "ADJUSTMENT", "REFUND_REVERSAL"]);
+export const ledgerTypeEnum = pgEnum("ledger_type", [
+  "SESSION_EARNING",
+  "PAYOUT",
+  "ADJUSTMENT",
+  "REFUND_REVERSAL",
+]);
 export const payoutMethodEnum = pgEnum("payout_method", ["BANK", "TELEBIRR"]);
 export const payoutStatusEnum = pgEnum("payout_status", ["REQUESTED", "APPROVED", "PAID", "REJECTED"]);
 export const contactAccessKindEnum = pgEnum("contact_access_kind", ["CLINIC", "PERSONAL"]);
@@ -262,7 +285,10 @@ export const professionals = pgTable(
     yearsExperience: integer().notNull().default(0),
     photoUrl: text(),
     introVideoUrl: text(),
-    sessionTypes: sessionTypeEnum().array().notNull().default(sql`'{}'`),
+    sessionTypes: sessionTypeEnum()
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
     freeFollowUpDays: integer().notNull().default(0),
     allowContactUnlock: boolean().notNull().default(false),
     acceptsAbroad: boolean().notNull().default(false),
@@ -464,7 +490,10 @@ export const partnerFacilities = pgTable("partner_facilities", {
   latitude: doublePrecision(),
   longitude: doublePrecision(),
   phone: text().notNull(),
-  services: text().array().notNull().default(sql`'{}'`),
+  services: text()
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
   openingHours: jsonb().$type<Record<string, string>>(),
   isInternational: boolean().notNull().default(false),
   offersVideoFollowUp: boolean().notNull().default(false),
@@ -533,6 +562,24 @@ export const sponsorshipApplications = pgTable(
   (t) => [uniqueIndex().on(t.programId, t.clientId)],
 );
 
+/** Every change to a sponsor balance: top-ups, reservations for bookings and releases. */
+export const sponsorLedger = pgTable(
+  "sponsor_ledger",
+  {
+    id: id(),
+    sponsorId: uuid()
+      .notNull()
+      .references(() => sponsors.id, { onDelete: "cascade" }),
+    amountEtb: integer().notNull(), // + top-up or release, - reservation
+    kind: text().notNull(), // TOP_UP | RESERVE | RELEASE | ADJUST
+    bookingId: uuid(),
+    note: text(),
+    createdBy: uuid(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.sponsorId, t.createdAt)],
+);
+
 export const discountCodes = pgTable("discount_codes", {
   id: id(),
   code: text().notNull().unique(),
@@ -582,6 +629,10 @@ export const bookings = pgTable(
     facilityId: uuid().references(() => partnerFacilities.id),
     sponsorshipId: uuid().references(() => sponsorshipApplications.id),
     discountCodeId: uuid().references(() => discountCodes.id),
+    // Prompt 20: what the sponsor covers and what a discount code took off (ETB or the booking currency).
+    // Full fee = price (paid by the client) + sponsorAmount + discountAmount. Earnings use the full fee.
+    sponsorAmount: integer().notNull().default(0),
+    discountAmount: integer().notNull().default(0),
     createdByAgentId: uuid(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -732,7 +783,10 @@ export const matchingAnswers = pgTable(
     id: id(),
     clientId: uuid().references(() => clients.id, { onDelete: "cascade" }),
     answers: jsonb().notNull(),
-    resultIds: text().array().notNull().default(sql`'{}'`),
+    resultIds: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
     riskFlag: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
@@ -756,7 +810,10 @@ export const reviews = pgTable(
       .references(() => professionals.id, { onDelete: "cascade" }),
     rating: integer().notNull(),
     text: text(),
-    tags: text().array().notNull().default(sql`'{}'`),
+    tags: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
     isAnonymous: boolean().notNull().default(true),
     status: reviewStatusEnum().notNull().default("PENDING"),
     reply: text(),
@@ -854,7 +911,10 @@ export const paymentMethods = pgTable("payment_methods", {
     .notNull()
     .references(() => paymentProviders.code),
   isActive: boolean().notNull().default(true),
-  currencies: currencyEnum().array().notNull().default(sql`'{ETB}'`),
+  currencies: currencyEnum()
+    .array()
+    .notNull()
+    .default(sql`'{ETB}'`),
 });
 
 export const paymentTransactions = pgTable(
@@ -1013,7 +1073,11 @@ export const auditLogs = pgTable(
     metadata: jsonb(),
     createdAt: createdAt(),
   },
-  (t) => [index().on(t.entityType, t.entityId), index().on(t.actorUserId, t.createdAt), index().on(t.createdAt)],
+  (t) => [
+    index().on(t.entityType, t.entityId),
+    index().on(t.actorUserId, t.createdAt),
+    index().on(t.createdAt),
+  ],
 );
 
 export const appSettings = pgTable("app_settings", {
@@ -1040,7 +1104,10 @@ export const supportAgents = pgTable("support_agents", {
     .unique()
     .references(() => users.id, { onDelete: "cascade" }),
   displayName: text().notNull(),
-  languages: text().array().notNull().default(sql`'{}'`),
+  languages: text()
+    .array()
+    .notNull()
+    .default(sql`'{}'`),
   isOnline: boolean().notNull().default(false),
   createdAt: createdAt(),
 });
@@ -1204,15 +1271,24 @@ export const professionalSpecializationsRelations = relations(professionalSpecia
 }));
 
 export const professionalLanguagesRelations = relations(professionalLanguages, ({ one }) => ({
-  professional: one(professionals, { fields: [professionalLanguages.professionalId], references: [professionals.id] }),
+  professional: one(professionals, {
+    fields: [professionalLanguages.professionalId],
+    references: [professionals.id],
+  }),
   language: one(languages, { fields: [professionalLanguages.languageCode], references: [languages.code] }),
 }));
 
 export const consultationFeesRelations = relations(consultationFees, ({ one }) => ({
-  professional: one(professionals, { fields: [consultationFees.professionalId], references: [professionals.id] }),
+  professional: one(professionals, {
+    fields: [consultationFees.professionalId],
+    references: [professionals.id],
+  }),
 }));
 export const consultationPackagesRelations = relations(consultationPackages, ({ one }) => ({
-  professional: one(professionals, { fields: [consultationPackages.professionalId], references: [professionals.id] }),
+  professional: one(professionals, {
+    fields: [consultationPackages.professionalId],
+    references: [professionals.id],
+  }),
 }));
 export const availabilityRelations = relations(availability, ({ one }) => ({
   professional: one(professionals, { fields: [availability.professionalId], references: [professionals.id] }),
@@ -1221,7 +1297,10 @@ export const timeOffRelations = relations(timeOff, ({ one }) => ({
   professional: one(professionals, { fields: [timeOff.professionalId], references: [professionals.id] }),
 }));
 export const qualificationsRelations = relations(qualifications, ({ one }) => ({
-  professional: one(professionals, { fields: [qualifications.professionalId], references: [professionals.id] }),
+  professional: one(professionals, {
+    fields: [qualifications.professionalId],
+    references: [professionals.id],
+  }),
 }));
 export const licensesRelations = relations(licenses, ({ one }) => ({
   professional: one(professionals, { fields: [licenses.professionalId], references: [professionals.id] }),
@@ -1255,7 +1334,10 @@ export const paymentTransactionsRelations = relations(paymentTransactions, ({ on
   logs: many(transactionLogs),
 }));
 export const transactionLogsRelations = relations(transactionLogs, ({ one }) => ({
-  payment: one(paymentTransactions, { fields: [transactionLogs.paymentId], references: [paymentTransactions.id] }),
+  payment: one(paymentTransactions, {
+    fields: [transactionLogs.paymentId],
+    references: [paymentTransactions.id],
+  }),
 }));
 
 export const reviewsRelations = relations(reviews, ({ one }) => ({
@@ -1264,8 +1346,14 @@ export const reviewsRelations = relations(reviews, ({ one }) => ({
 }));
 
 export const facilityProfessionalsRelations = relations(facilityProfessionals, ({ one }) => ({
-  facility: one(partnerFacilities, { fields: [facilityProfessionals.facilityId], references: [partnerFacilities.id] }),
-  professional: one(professionals, { fields: [facilityProfessionals.professionalId], references: [professionals.id] }),
+  facility: one(partnerFacilities, {
+    fields: [facilityProfessionals.facilityId],
+    references: [partnerFacilities.id],
+  }),
+  professional: one(professionals, {
+    fields: [facilityProfessionals.professionalId],
+    references: [professionals.id],
+  }),
 }));
 export const partnerFacilitiesRelations = relations(partnerFacilities, ({ many }) => ({
   professionals: many(facilityProfessionals),

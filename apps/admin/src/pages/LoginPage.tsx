@@ -36,13 +36,19 @@ export default function LoginPage() {
     }
   };
   const finish = (r: AuthResponse) => {
-    if (!["ADMIN", "SUPER_ADMIN", "SUPPORT_AGENT", "FACILITY_ADMIN"].includes(r.user.role)) {
+    if (!["ADMIN", "SUPER_ADMIN", "SUPPORT_AGENT", "FACILITY_ADMIN", "SPONSOR"].includes(r.user.role)) {
       setError(t("auth.invalidCredentials"));
       return;
     }
     setSession(r);
     navigate(
-      r.user.role === "SUPPORT_AGENT" ? "/support" : r.user.role === "FACILITY_ADMIN" ? "/facility" : "/",
+      r.user.role === "SUPPORT_AGENT"
+        ? "/support"
+        : r.user.role === "FACILITY_ADMIN"
+          ? "/facility"
+          : r.user.role === "SPONSOR"
+            ? "/sponsor"
+            : "/",
       { replace: true },
     );
   };

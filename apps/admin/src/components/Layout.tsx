@@ -5,6 +5,7 @@ import {
   BookOpen,
   Building2,
   CalendarDays,
+  HeartHandshake,
   ClipboardList,
   CreditCard,
   Headphones,
@@ -16,7 +17,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
-import { isAdmin, isFacilityAdmin, useAuth } from "../lib/auth";
+import { isAdmin, isFacilityAdmin, isSponsor, useAuth } from "../lib/auth";
 
 export function Layout() {
   const { t, i18n } = useTranslation();
@@ -29,30 +30,35 @@ export function Layout() {
   if (isFacilityAdmin(user) && !location.pathname.startsWith("/facility"))
     return <Navigate to="/facility" replace />;
   if (user.role === "SUPPORT_AGENT" && location.pathname === "/") return <Navigate to="/support" replace />;
-  const links = isFacilityAdmin(user)
-    ? [{ to: "/facility", end: false, icon: Building2, label: t("facility.myFacility") }]
-    : [
-        ...(admin
-          ? [
-              { to: "/", end: true, icon: BarChart3, label: t("admin.dashboard") },
-              { to: "/verification", icon: BadgeCheck, label: t("admin.verification") },
-              { to: "/professionals", icon: Stethoscope, label: t("admin.professionals") },
-              { to: "/payments", icon: CreditCard, label: t("admin.payments") },
-              { to: "/bookings", icon: CalendarDays, label: t("admin.bookings") },
-              { to: "/clients", icon: Users, label: t("admin.clients") },
-              { to: "/reviews", icon: Star, label: t("admin.reviews") },
-              { to: "/facilities", icon: Building2, label: t("facility.title") },
-              { to: "/content", icon: BookOpen, label: t("cms.title") },
-            ]
-          : []),
-        { to: "/support", icon: Headphones, label: t("admin.callCenter") },
-        ...(admin
-          ? [
-              { to: "/settings", icon: Settings, label: t("admin.settings") },
-              { to: "/audit", icon: ClipboardList, label: t("admin.audit") },
-            ]
-          : []),
-      ];
+  // Sponsors only see their own portal
+  if (isSponsor(user) && location.pathname !== "/sponsor") return <Navigate to="/sponsor" replace />;
+  const links = isSponsor(user)
+    ? [{ to: "/sponsor", end: false, icon: HeartHandshake, label: t("sponsorAdmin.portal") }]
+    : isFacilityAdmin(user)
+      ? [{ to: "/facility", end: false, icon: Building2, label: t("facility.myFacility") }]
+      : [
+          ...(admin
+            ? [
+                { to: "/", end: true, icon: BarChart3, label: t("admin.dashboard") },
+                { to: "/verification", icon: BadgeCheck, label: t("admin.verification") },
+                { to: "/professionals", icon: Stethoscope, label: t("admin.professionals") },
+                { to: "/payments", icon: CreditCard, label: t("admin.payments") },
+                { to: "/bookings", icon: CalendarDays, label: t("admin.bookings") },
+                { to: "/clients", icon: Users, label: t("admin.clients") },
+                { to: "/reviews", icon: Star, label: t("admin.reviews") },
+                { to: "/facilities", icon: Building2, label: t("facility.title") },
+                { to: "/content", icon: BookOpen, label: t("cms.title") },
+                { to: "/sponsors", icon: HeartHandshake, label: t("sponsor.title") },
+              ]
+            : []),
+          { to: "/support", icon: Headphones, label: t("admin.callCenter") },
+          ...(admin
+            ? [
+                { to: "/settings", icon: Settings, label: t("admin.settings") },
+                { to: "/audit", icon: ClipboardList, label: t("admin.audit") },
+              ]
+            : []),
+        ];
   return (
     <div className="flex min-h-screen bg-page">
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-line bg-surface md:flex">

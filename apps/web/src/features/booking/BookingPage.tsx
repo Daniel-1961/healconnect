@@ -18,6 +18,7 @@ import {
   Checkbox,
   ErrorState,
   Field,
+  Input,
   RadioGroup,
   Select,
   Skeleton,
@@ -67,6 +68,28 @@ export default function BookingPage() {
   const [shareName, setShareName] = React.useState(!!user?.client?.shareRealNameByDefault);
   const [note, setNote] = React.useState("");
   const [secondOpinion, setSecondOpinion] = React.useState(false);
+  // Prompt 20: sponsored sessions and discount codes
+  const [sponsorshipId, setSponsorshipId] = React.useState("");
+  const [codeInput, setCodeInput] = React.useState("");
+  const [applied, setApplied] = React.useState<{ code: string; discount: number } | null>(null);
+  const [codeError, setCodeError] = React.useState<string>();
+  const sponsorships = useQuery({
+    queryKey: ["my-sponsorships"],
+    queryFn: () =>
+      api.get<
+        {
+          id: string;
+          status: string;
+          active: boolean;
+          programName: string;
+          subsidyPercent: number;
+          sessionsUsed: number;
+          maxSessions: number;
+          professionalIds: string[];
+        }[]
+      >("/me/sponsorships"),
+    enabled: user?.role === "CLIENT",
+  });
   const [error, setError] = React.useState<string>();
   const [paying, setPaying] = React.useState(false);
 
@@ -133,7 +156,36 @@ export default function BookingPage() {
   const offered = SESSION_TYPES.filter((s) => fees.some((f) => f.sessionType === s));
   const durations = fees.filter((f) => f.sessionType === sessionType).map((f) => f.durationMinutes);
   const fee = p.fees.find((f) => f.sessionType === sessionType && f.durationMinutes === duration);
-  const price = followUp ? 0 : fee ? (currency === "USD" ? fee.priceUsd : fee.priceEtb) : 0;
+  const basePrice = followUp ? 0 : fee ? (currency === "USD" ? fee.priceUsd : fee.priceEtb) : 0;
+  const canUseSpecial = !followUp && !facility && !secondOpinion && basePrice > 0;
+  const eligible = (sponsorships.data ?? []).filter(
+    (x) =>
+      x.status === "APPROVED" &&
+      x.active &&
+      x.sessionsUsed < x.maxSessions &&
+      x.professionalIds.includes(p.id),
+  );
+  const sponsorship =
+    canUseSpecial && currency === "ETB" ? eligible.find((x) => x.id === sponsorshipId) : undefined;
+  const sponsorCover = sponsorship ? Math.round((basePrice * sponsorship.subsidyPercent) / 100) : 0;
+  const discount = canUseSpecial && !sponsorship && applied ? applied.discount : 0;
+  const price = basePrice - sponsorCover - discount;
+  const applyCode = async () => {
+    setCodeError(undefined);
+    try {
+      const r = await api.post<{ code: string; discount: number }>("/discount-codes/check", {
+        code: codeInput,
+        professionalId: p.id,
+        sessionType,
+        durationMinutes: duration,
+        currency,
+      });
+      setApplied({ code: r.code, discount: r.discount });
+    } catch (e) {
+      setApplied(null);
+      setCodeError(apiErrorMessage(t, e));
+    }
+  };
   const tz = clientTimezone();
   const lng = i18n.language as "en" | "am" | "om";
   const steps = [t("booking.stepType"), t("booking.stepTime"), t("booking.stepReview"), t("booking.stepPay")];
@@ -155,6 +207,8 @@ export default function BookingPage() {
         clientNote: note || undefined,
         secondOpinion: !followUp && !facility && secondOpinion,
         facilityId: facility?.id,
+        sponsorshipId: sponsorship?.id,
+        discountCode: discount > 0 ? applied?.code : undefined,
       });
       if (b.status !== "HELD") {
         navigate(`/bookings/${b.id}/confirmed`, { replace: true });
@@ -319,7 +373,63 @@ export default function BookingPage() {
                   </span>
                 }
               />
+              {(sponsorCover > 0 || discount > 0) && (
+                <Row
+                  label={sponsorCover > 0 ? t("sponsor.covers") : t("sponsor.discount")}
+                  value={
+                    <span className="text-success">
+                      −{formatMoney(sponsorCover || discount, currency)}{" "}
+                      <s className="ms-1 whitespace-nowrap text-ink-muted">
+                        {formatMoney(basePrice, currency)}
+                      </s>
+                    </span>
+                  }
+                />
+              )}
             </dl>
+            {canUseSpecial && eligible.length > 0 && (
+              <Field
+                label={t("sponsor.useSponsorship")}
+                hint={currency !== "ETB" ? t("sponsor.etbOnly") : undefined}
+              >
+                <Select
+                  value={sponsorshipId}
+                  onChange={(e) => {
+                    setSponsorshipId(e.target.value);
+                    if (e.target.value) setCurrency("ETB");
+                  }}
+                >
+                  <option value="">{t("sponsor.noSponsorship")}</option>
+                  {eligible.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.programName} · {t("sponsor.left", { count: x.maxSessions - x.sessionsUsed })}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            {canUseSpecial && !sponsorship && (
+              <Field label={t("sponsor.code")} error={codeError}>
+                <div className="flex gap-2">
+                  <Input
+                    value={codeInput}
+                    onChange={(e) => {
+                      setCodeInput(e.target.value);
+                      setApplied(null);
+                    }}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                  />
+                  <Button
+                    variant="secondary"
+                    disabled={codeInput.trim().length < 3}
+                    onClick={() => void applyCode()}
+                  >
+                    {applied ? t("sponsor.applied") : t("sponsor.applyCode")}
+                  </Button>
+                </div>
+              </Field>
+            )}
             {family.data && family.data.length > 0 && (
               <Field label={t("booking.forWhom")}>
                 <Select value={forWhom} onChange={(e) => setForWhom(e.target.value)}>
@@ -347,7 +457,7 @@ export default function BookingPage() {
                 </Link>
               </Alert>
             )}
-            {!followUp && !facility && (
+            {!followUp && !facility && !sponsorship && discount === 0 && (
               <div>
                 <Checkbox
                   checked={secondOpinion}
@@ -405,7 +515,9 @@ export default function BookingPage() {
         {step === 2 && (
           <Button size="lg" className="flex-1" loading={paying} onClick={pay}>
             {price === 0
-              ? t("booking.confirmFree")
+              ? sponsorCover > 0
+                ? t("sponsor.confirmSponsored")
+                : t("booking.confirmFree")
               : t("booking.pay", { amount: formatMoney(price, currency) })}
           </Button>
         )}

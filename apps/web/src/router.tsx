@@ -46,6 +46,7 @@ export const router = createBrowserRouter([
           { path: "/", element: lazy(() => import("./pages/HomePage")) },
           { path: "/find", element: lazy(() => import("./features/discovery/FindPage")) },
           { path: "/professionals/:slug", element: lazy(() => import("./features/discovery/ProfilePage")) },
+          { path: "/sponsored", element: lazy(() => import("./features/sponsored/SponsoredPage")) },
           {
             path: "/self-help",
             element: lazy(() =>
