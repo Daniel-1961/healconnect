@@ -80,6 +80,7 @@ export interface ProfessionalProfileDto extends ProfessionalCardDto {
   bio: string | null;
   qualifications: { degree: string; institution: string; year: number }[];
   fees: FeeDto[];
+  packages: { id: string; name: string; sessionCount: number; sessionType: SessionType; durationMinutes: number; priceEtb: number; priceUsd: number }[];
   freeFollowUpDays: number;
   instantBooking: boolean;
   allowContactUnlock: boolean;

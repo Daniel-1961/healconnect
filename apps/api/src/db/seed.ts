@@ -249,7 +249,7 @@ async function main() {
         type,
         status,
         bio: `I have worked for ${years} years helping people with ${specs
-          .map((x) => SPECIALIZATIONS.find((sp) => sp[0] === x)?.[1].toLowerCase())
+          .map((x) => SPECIALIZATIONS.find((sp) => sp[0] === x)?.[1])
           .join(", ")}. I listen without judgment and we go at your pace. Sessions in ${langs
           .map((l) => ({ am: "Amharic", om: "Afaan Oromo", en: "English", ti: "Tigrinya", so: "Somali" })[l])
           .join(", ")}.`,

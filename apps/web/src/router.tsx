@@ -33,6 +33,11 @@ export const router = createBrowserRouter([
         element: <AppLayout />,
         children: [
           { path: "/", element: lazy(() => import("./pages/HomePage")) },
+          { path: "/find", element: lazy(() => import("./features/discovery/FindPage")) },
+          { path: "/professionals/:slug", element: lazy(() => import("./features/discovery/ProfilePage")) },
+          { path: "/specializations", element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.SpecializationsPage }))) },
+          { path: "/how-it-works", element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.HowItWorksPage }))) },
+          { path: "/privacy", element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.PrivacyPage }))) },
           { path: "/design", element: lazy(() => import("./pages/DesignPage")) },
           { path: "/login", element: lazy(() => import("./features/auth/LoginPage")) },
           { path: "/signup", element: lazy(() => import("./features/auth/SignupPage")) },
