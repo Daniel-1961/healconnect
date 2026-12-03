@@ -1,6 +1,8 @@
 // All API routers. Each feature lives in src/features/<name>.
 import { Router } from "express";
 import { meRouter } from "./features/account/me.routes";
+import { adminRouter } from "./features/admin/admin.routes";
+import { reviewsRouter } from "./features/reviews/reviews.routes";
 import { authRouter } from "./features/auth/auth.routes";
 import { discoveryRouter } from "./features/discovery/discovery.routes";
 import { filesRouter } from "./features/files/files.routes";
@@ -22,3 +24,5 @@ routes.use(bookingRouter);
 routes.use(paymentRouter);
 routes.use(sessionRouter);
 routes.use(notificationsRouter);
+routes.use(reviewsRouter);
+routes.use(adminRouter);
