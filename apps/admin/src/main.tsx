@@ -4,7 +4,7 @@ import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
 import "@fontsource/noto-sans-ethiopic/400.css";
 import "@healconnect/ui/styles.css";
-import "./i18n";
+import i18n from "./i18n";
 import { Spinner, ToastProvider } from "@healconnect/ui";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import * as React from "react";
@@ -16,7 +16,7 @@ import { AuthProvider } from "./lib/auth";
 const lazy = (load: () => Promise<{ default: React.ComponentType }>) => {
   const C = React.lazy(load);
   return (
-    <React.Suspense fallback={<Spinner label="Loading" className="py-24" />}>
+    <React.Suspense fallback={<Spinner label={i18n.t("common.loading")} className="py-24" />}>
       <C />
     </React.Suspense>
   );
@@ -49,7 +49,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={qc}>
       <AuthProvider>
-        <ToastProvider closeLabel="Close">
+        <ToastProvider closeLabel={i18n.t("common.close")}>
           <RouterProvider router={router} />
         </ToastProvider>
       </AuthProvider>

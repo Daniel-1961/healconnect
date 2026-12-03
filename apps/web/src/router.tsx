@@ -5,13 +5,14 @@ import { CrisisProvider } from "./components/crisis-context";
 import { AppLayout } from "./components/layout/AppLayout";
 import { RequireAuth } from "./features/auth/RequireAuth";
 import { ProLayout } from "./features/pro/ProLayout";
+import i18n from "./i18n";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
 // Pages are lazy-loaded to keep the first download small on 3G (Prompt 0 rule 10).
 const lazy = (load: () => Promise<{ default: React.ComponentType }>) => {
   const C = React.lazy(load);
   return (
-    <React.Suspense fallback={<Spinner label="Loading" className="py-24" />}>
+    <React.Suspense fallback={<Spinner label={i18n.t("common.loading")} className="py-24" />}>
       <C />
     </React.Suspense>
   );
@@ -68,6 +69,7 @@ export const router = createBrowserRouter([
           },
           { path: "/pay/return", element: <RequireAuth roles={["CLIENT"]}>{lazy(() => import("./features/booking/PaymentPages").then((m) => ({ default: m.PaymentReturnPage })))}</RequireAuth> },
           { path: "/pay/mock", element: lazy(() => import("./features/booking/PaymentPages").then((m) => ({ default: m.MockCheckoutPage }))) },
+          { path: "/support", element: lazy(() => import("./features/support/SupportPage")) },
           { path: "/notifications", element: <RequireAuth>{lazy(() => import("./features/notifications/NotificationsPage"))}</RequireAuth> },
           { path: "/design", element: lazy(() => import("./pages/DesignPage")) },
           { path: "/login", element: lazy(() => import("./features/auth/LoginPage")) },
