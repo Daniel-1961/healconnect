@@ -1,6 +1,12 @@
 // Prompt 7: My bookings (upcoming, past). Join, change time, cancel within policy, one-tap rebook, pay now,
 // rate, free follow-up, contact details (section 5).
-import { type BookingDto, type PaymentStartDto, dualTime, formatEthiopian, formatMoney } from "@healconnect/shared";
+import {
+  type BookingDto,
+  type PaymentStartDto,
+  dualTime,
+  formatEthiopian,
+  formatMoney,
+} from "@healconnect/shared";
 import {
   Alert,
   Avatar,
@@ -26,6 +32,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/forms";
+import { PhoneSessionPanel, inPhoneWindow } from "../session/PhoneSessionPanel";
 import { ReviewDialog } from "../reviews/ReviewDialog";
 import { clientTimezone, useSlotDays } from "./useSlots";
 
@@ -67,9 +74,23 @@ export default function MyBookingsPage() {
 
 function BookingList({ scope }: { scope: "upcoming" | "past" }) {
   const { t } = useTranslation();
-  const q = useQuery({ queryKey: ["bookings", scope], queryFn: () => api.get<BookingDto[]>("/bookings", { scope }), refetchInterval: scope === "upcoming" ? 60_000 : false });
-  if (q.isLoading) return <div className="space-y-3">{[0, 1].map((i) => <Skeleton key={i} className="h-40" />)}</div>;
-  if (q.isError) return <ErrorState title={t("common.errorTitle")} retryLabel={t("common.retry")} onRetry={() => q.refetch()} />;
+  const q = useQuery({
+    queryKey: ["bookings", scope],
+    queryFn: () => api.get<BookingDto[]>("/bookings", { scope }),
+    refetchInterval: scope === "upcoming" ? 60_000 : false,
+  });
+  if (q.isLoading)
+    return (
+      <div className="space-y-3">
+        {[0, 1].map((i) => (
+          <Skeleton key={i} className="h-40" />
+        ))}
+      </div>
+    );
+  if (q.isError)
+    return (
+      <ErrorState title={t("common.errorTitle")} retryLabel={t("common.retry")} onRetry={() => q.refetch()} />
+    );
   if (!q.data?.length)
     return (
       <EmptyState
@@ -106,8 +127,10 @@ function BookingCard({ b }: { b: BookingDto }) {
   const Icon = sessionTypeIcons[b.sessionType];
   const minutesToStart = (new Date(b.startsAt).getTime() - Date.now()) / 60_000;
   const online = ["VIDEO", "VOICE", "CHAT"].includes(b.sessionType);
-  const canJoin = b.status === "CONFIRMED" && online && minutesToStart <= 10 && new Date(b.endsAt).getTime() > Date.now();
-  const holdValid = b.status === "HELD" && b.holdExpiresAt && new Date(b.holdExpiresAt).getTime() > Date.now();
+  const canJoin =
+    b.status === "CONFIRMED" && online && minutesToStart <= 10 && new Date(b.endsAt).getTime() > Date.now();
+  const holdValid =
+    b.status === "HELD" && b.holdExpiresAt && new Date(b.holdExpiresAt).getTime() > Date.now();
   const refresh = () => qc.invalidateQueries({ queryKey: ["bookings"] });
 
   const cancel = useMutation({
@@ -123,7 +146,11 @@ function BookingCard({ b }: { b: BookingDto }) {
     onSuccess: (r) => r.checkoutUrl && window.location.assign(r.checkoutUrl),
     onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
   });
-  const unlock = useMutation({ mutationFn: () => api.post(`/bookings/${b.id}/unlock-contact`), onSuccess: () => void refresh(), onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }) });
+  const unlock = useMutation({
+    mutationFn: () => api.post(`/bookings/${b.id}/unlock-contact`),
+    onSuccess: () => void refresh(),
+    onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
+  });
 
   return (
     <Card>
@@ -132,7 +159,9 @@ function BookingCard({ b }: { b: BookingDto }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <p className="font-semibold text-navy">{[b.professional.title, b.professional.fullName].filter(Boolean).join(" ")}</p>
+              <p className="font-semibold text-navy">
+                {[b.professional.title, b.professional.fullName].filter(Boolean).join(" ")}
+              </p>
               <p className="text-sm text-ink-muted">{t(`types.${b.professional.type}`)}</p>
             </div>
             <Badge tone={TONE[b.status] ?? "neutral"}>{t(`bookings.status.${b.status}`)}</Badge>
@@ -149,14 +178,25 @@ function BookingCard({ b }: { b: BookingDto }) {
               <Icon className="h-3.5 w-3.5" aria-hidden />
               {t(`sessionTypes.${b.sessionType}`)}
             </span>{" "}
-            · {t("common.minutes", { count: b.durationMinutes })} · {b.price === 0 ? t("common.free") : formatMoney(b.price, b.currency)}
+            · {t("common.minutes", { count: b.durationMinutes })} ·{" "}
+            {b.price === 0 ? t("common.free") : formatMoney(b.price, b.currency)}
           </p>
-          {b.client.displayName && b.client.displayName.includes("(") && <p className="text-sm text-ink-muted">{b.client.displayName}</p>}
+          {b.client.displayName && b.client.displayName.includes("(") && (
+            <p className="text-sm text-ink-muted">{b.client.displayName}</p>
+          )}
         </div>
       </div>
 
-      {b.status === "PENDING_ACCEPT" && <Alert className="mt-4" tone="warning">{t("booking.pendingAccept")}</Alert>}
-      {holdValid && <Alert className="mt-4" tone="warning">{t("booking.holdNotice")}</Alert>}
+      {b.status === "PENDING_ACCEPT" && (
+        <Alert className="mt-4" tone="warning">
+          {t("booking.pendingAccept")}
+        </Alert>
+      )}
+      {holdValid && (
+        <Alert className="mt-4" tone="warning">
+          {t("booking.holdNotice")}
+        </Alert>
+      )}
       {b.contact && (
         <div className="mt-4 rounded-card bg-page p-4 text-sm">
           <p className="font-semibold text-navy">{t("bookings.contactTitle")}</p>
@@ -169,7 +209,10 @@ function BookingCard({ b }: { b: BookingDto }) {
           {(b.contact.clinicPhone || b.contact.personalPhone) && (
             <p className="mt-1 flex items-center gap-2">
               <Phone className="h-4 w-4 text-teal" aria-hidden />
-              <a href={`tel:${b.contact.clinicPhone ?? b.contact.personalPhone}`} className="text-teal underline">
+              <a
+                href={`tel:${b.contact.clinicPhone ?? b.contact.personalPhone}`}
+                className="text-teal underline"
+              >
                 {b.contact.clinicPhone ?? b.contact.personalPhone}
               </a>
             </p>
@@ -177,7 +220,13 @@ function BookingCard({ b }: { b: BookingDto }) {
           {b.contact.personalEmail && <p className="mt-1">{b.contact.personalEmail}</p>}
         </div>
       )}
-      {b.sessionType === "PHONE" && b.status === "CONFIRMED" && <p className="mt-3 text-sm text-ink-muted">{t("session.phoneSession")}</p>}
+      {b.sessionType === "PHONE" &&
+        b.status === "CONFIRMED" &&
+        (inPhoneWindow(b) ? (
+          <PhoneSessionPanel bookingId={b.id} />
+        ) : (
+          <p className="mt-3 text-sm text-ink-muted">{t("session.phoneSession")}</p>
+        ))}
 
       <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
         {canJoin && (
@@ -185,7 +234,9 @@ function BookingCard({ b }: { b: BookingDto }) {
             <Link to={`/session/${b.id}`}>{t("bookings.join")}</Link>
           </Button>
         )}
-        {b.status === "CONFIRMED" && online && !canJoin && minutesToStart > 10 && <span className="self-center text-sm text-ink-muted">{t("bookings.joinSoon")}</span>}
+        {b.status === "CONFIRMED" && online && !canJoin && minutesToStart > 10 && (
+          <span className="self-center text-sm text-ink-muted">{t("bookings.joinSoon")}</span>
+        )}
         {holdValid && (
           <Button onClick={() => payNow.mutate()} loading={payNow.isPending}>
             {t("bookings.payNow")}
@@ -227,7 +278,13 @@ function BookingCard({ b }: { b: BookingDto }) {
         open={cancelOpen}
         onOpenChange={setCancelOpen}
         title={t("bookings.cancelTitle")}
-        description={b.status === "HELD" ? undefined : b.refundPercent > 0 ? t("bookings.cancelRefund", { percent: b.refundPercent }) : t("bookings.cancelNoRefund")}
+        description={
+          b.status === "HELD"
+            ? undefined
+            : b.refundPercent > 0
+              ? t("bookings.cancelRefund", { percent: b.refundPercent })
+              : t("bookings.cancelNoRefund")
+        }
         closeLabel={t("common.close")}
       >
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -240,7 +297,9 @@ function BookingCard({ b }: { b: BookingDto }) {
         </div>
       </Dialog>
       {moveOpen && <RescheduleDialog b={b} onClose={() => (setMoveOpen(false), void refresh())} />}
-      {reviewOpen && b.sessionId && <ReviewDialog sessionId={b.sessionId} onClose={() => setReviewOpen(false)} />}
+      {reviewOpen && b.sessionId && (
+        <ReviewDialog sessionId={b.sessionId} onClose={() => setReviewOpen(false)} />
+      )}
     </Card>
   );
 }
@@ -260,13 +319,33 @@ function RescheduleDialog({ b, onClose }: { b: BookingDto; onClose: () => void }
     onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
   });
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={t("bookings.reschedule")} closeLabel={t("common.close")}>
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t("bookings.reschedule")}
+      closeLabel={t("common.close")}
+    >
       {slots.isLoading ? (
         <Skeleton className="h-40" />
       ) : (
-        <TimeSlotPicker label={t("booking.chooseTime")} days={slots.days} selectedDate={date ?? slots.days.find((d) => d.slots.length)?.date ?? null} onSelectDate={setDate} selectedSlot={slot} onSelectSlot={setSlot} emptyLabel={t("booking.noSlots")} />
+        <TimeSlotPicker
+          label={t("booking.chooseTime")}
+          days={slots.days}
+          selectedDate={date ?? slots.days.find((d) => d.slots.length)?.date ?? null}
+          onSelectDate={setDate}
+          selectedSlot={slot}
+          onSelectSlot={setSlot}
+          emptyLabel={t("booking.noSlots")}
+        />
       )}
-      <Button block size="lg" className="mt-4" disabled={!slot} loading={move.isPending} onClick={() => move.mutate()}>
+      <Button
+        block
+        size="lg"
+        className="mt-4"
+        disabled={!slot}
+        loading={move.isPending}
+        onClick={() => move.mutate()}
+      >
         {t("common.save")}
       </Button>
     </Dialog>

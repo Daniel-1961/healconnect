@@ -288,14 +288,12 @@ export async function onPaymentSuccessful(bookingId: string, free = false): Prom
     if (!slot) {
       try {
         await tx.transaction(async (sp) => {
-          await sp
-            .insert(timeSlots)
-            .values({
-              professionalId: b.professionalId,
-              startsAt: b.startsAt,
-              endsAt: b.endsAt,
-              bookingId: b.id,
-            });
+          await sp.insert(timeSlots).values({
+            professionalId: b.professionalId,
+            startsAt: b.startsAt,
+            endsAt: b.endsAt,
+            bookingId: b.id,
+          });
         });
       } catch (err) {
         if (!isSlotConflict(err)) throw err;
@@ -395,6 +393,13 @@ export async function scheduleBookingJobs(b: Booking) {
         { runAt: new Date(at), jobId: `${kind}-${b.id}-${t}` },
       );
   }
+  // Masked phone sessions: call both sides at the start time (FR-18)
+  if (b.sessionType === "PHONE" && t > now)
+    await enqueue(
+      "phone-bridge",
+      { bookingId: b.id, startsAt: b.startsAt.toISOString() },
+      { runAt: new Date(t), jobId: `phone-${b.id}-${t}` },
+    );
   await enqueue(
     "complete-booking",
     { bookingId: b.id },

@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { bookings, clients, professionals } from "./db/schema";
 import { acceptDeadlinePassed, completeBooking, expireHold, sweep } from "./features/booking/booking.service";
+import { autoBridge, releasePhone } from "./features/calls/phone.service";
 import { deliver, notify, type NotifyEvent } from "./features/notifications/notify";
 import type { Handlers } from "./lib/queue";
 
@@ -12,7 +13,10 @@ export async function sendReminder(data: Record<string, unknown>) {
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
   if (!b || b.status !== "CONFIRMED" || b.startsAt.toISOString() !== startsAt) return;
   const [c] = await db.select({ userId: clients.userId }).from(clients).where(eq(clients.id, b.clientId));
-  const [p] = await db.select({ userId: professionals.userId }).from(professionals).where(eq(professionals.id, b.professionalId));
+  const [p] = await db
+    .select({ userId: professionals.userId })
+    .from(professionals)
+    .where(eq(professionals.id, b.professionalId));
   const link = ["VIDEO", "VOICE", "CHAT"].includes(b.sessionType) ? `/session/${b.id}` : "/bookings";
   await notify(c!.userId, kind, { at: b.startsAt }, link);
   if (kind !== "reminder_24h") await notify(p!.userId, kind, { at: b.startsAt }, link);
@@ -21,7 +25,11 @@ export async function sendReminder(data: Record<string, unknown>) {
 export const handlers: Handlers = {
   "expire-hold": async (d) => void (await expireHold(d.bookingId as string)),
   "accept-deadline": async (d) => void (await acceptDeadlinePassed(d.bookingId as string)),
-  "complete-booking": async (d) => void (await completeBooking(d.bookingId as string)),
+  "complete-booking": async (d) => {
+    await completeBooking(d.bookingId as string);
+    await releasePhone(d.bookingId as string);
+  },
+  "phone-bridge": async (d) => autoBridge(d.bookingId as string, d.startsAt as string),
   reminder: sendReminder,
   deliver,
   sweep: async () => sweep(),

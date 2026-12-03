@@ -6,7 +6,8 @@ import IORedis from "ioredis";
 import { config } from "../config";
 import { logger } from "./logger";
 
-export type JobName = "expire-hold" | "accept-deadline" | "complete-booking" | "reminder" | "deliver" | "sweep";
+export type JobName =
+  "expire-hold" | "accept-deadline" | "complete-booking" | "reminder" | "deliver" | "sweep" | "phone-bridge";
 
 let connection: IORedis | null = null;
 let queue: Queue | null = null;
@@ -23,13 +24,24 @@ export function getQueue(): Queue | null {
 }
 
 /** Schedule a job. Same jobId = scheduled once (safe to call twice). */
-export async function enqueue(name: JobName, data: Record<string, unknown>, opts: JobsOptions & { runAt?: Date } = {}): Promise<void> {
+export async function enqueue(
+  name: JobName,
+  data: Record<string, unknown>,
+  opts: JobsOptions & { runAt?: Date } = {},
+): Promise<void> {
   const q = getQueue();
   if (!q) return;
   const { runAt, ...rest } = opts;
   const delay = runAt ? Math.max(0, runAt.getTime() - Date.now()) : rest.delay;
   try {
-    await q.add(name, data, { removeOnComplete: 1000, removeOnFail: 5000, attempts: 5, backoff: { type: "exponential", delay: 10_000 }, ...rest, delay });
+    await q.add(name, data, {
+      removeOnComplete: 1000,
+      removeOnFail: 5000,
+      attempts: 5,
+      backoff: { type: "exponential", delay: 10_000 },
+      ...rest,
+      delay,
+    });
   } catch (err) {
     // Queue down: the sweeper will still pick things up later. Never break the request.
     logger.error({ err: (err as Error).message, name }, "enqueue failed");
@@ -58,7 +70,9 @@ export async function startWorker(handlers: Handlers) {
     },
     { connection: getConnection(), concurrency: 5 },
   );
-  worker.on("failed", (job, err) => logger.warn({ job: job?.name, attempts: job?.attemptsMade, err: err.message }, "job failed"));
+  worker.on("failed", (job, err) =>
+    logger.warn({ job: job?.name, attempts: job?.attemptsMade, err: err.message }, "job failed"),
+  );
   logger.info("Background worker started");
   return worker;
 }

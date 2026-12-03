@@ -19,6 +19,7 @@ const schema = z.object({
   DATA_ENCRYPTION_KEY: z.string().optional().default(""),
   SMS_PROVIDER: z.enum(["mock"]).default("mock"),
   VOICE_PROVIDER: z.enum(["mock"]).default("mock"),
+  VOICE_WEBHOOK_SECRET: z.string().optional().default(""),
   SMTP_URL: z.string().optional().default(""),
   EMAIL_FROM: z.string().default("HealConnect <no-reply@healconnect.et>"),
   GOOGLE_CLIENT_ID: z.string().optional().default(""),

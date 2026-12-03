@@ -1,5 +1,11 @@
 // Professional bookings list (accept/decline, missed, start session) and earnings + payouts (Prompts 7, 8).
-import { type BookingDto, formatDate, formatEthiopian, formatTime, payoutRequestSchema } from "@healconnect/shared";
+import {
+  type BookingDto,
+  formatDate,
+  formatEthiopian,
+  formatTime,
+  payoutRequestSchema,
+} from "@healconnect/shared";
 import {
   Alert,
   Badge,
@@ -24,6 +30,7 @@ import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/forms";
+import { PhoneSessionPanel, inPhoneWindow } from "../session/PhoneSessionPanel";
 
 export function ProBookingsPage() {
   const { t } = useTranslation();
@@ -50,9 +57,13 @@ function ProBookingList({ scope }: { scope: "pending" | "upcoming" | "past" }) {
   const { t, i18n } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
-  const q = useQuery({ queryKey: ["pro-bookings", scope], queryFn: () => api.get<BookingDto[]>("/pro/bookings", { scope }) });
+  const q = useQuery({
+    queryKey: ["pro-bookings", scope],
+    queryFn: () => api.get<BookingDto[]>("/pro/bookings", { scope }),
+  });
   const act = useMutation({
-    mutationFn: ({ id, action }: { id: string; action: string }) => api.post(`/pro/bookings/${id}/${action}`, {}),
+    mutationFn: ({ id, action }: { id: string; action: string }) =>
+      api.post(`/pro/bookings/${id}/${action}`, {}),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["pro-bookings"] });
       void qc.invalidateQueries({ queryKey: ["pro-dashboard"] });
@@ -74,18 +85,33 @@ function ProBookingList({ scope }: { scope: "pending" | "upcoming" | "past" }) {
                   {formatTime(b.startsAt)} · {b.client.displayName}
                 </p>
                 <p className="text-sm text-ink-muted">
-                  {formatDate(b.startsAt)} ({formatEthiopian(new Date(b.startsAt), lng)}) · {t(`sessionTypes.${b.sessionType}`)} · {t("common.minutes", { count: b.durationMinutes })}
+                  {formatDate(b.startsAt)} ({formatEthiopian(new Date(b.startsAt), lng)}) ·{" "}
+                  {t(`sessionTypes.${b.sessionType}`)} · {t("common.minutes", { count: b.durationMinutes })}
                 </p>
                 {b.acceptDeadline && <p className="text-sm text-warning">{t("pro.manualHint")}</p>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Badge tone={b.status === "CONFIRMED" ? "success" : b.status === "PENDING_ACCEPT" ? "warning" : "neutral"}>{t(`bookings.status.${b.status}`)}</Badge>
+                <Badge
+                  tone={
+                    b.status === "CONFIRMED"
+                      ? "success"
+                      : b.status === "PENDING_ACCEPT"
+                        ? "warning"
+                        : "neutral"
+                  }
+                >
+                  {t(`bookings.status.${b.status}`)}
+                </Badge>
                 {b.status === "PENDING_ACCEPT" && (
                   <>
                     <Button size="sm" onClick={() => act.mutate({ id: b.id, action: "accept" })}>
                       {t("pro.accept")}
                     </Button>
-                    <Button size="sm" variant="secondary" onClick={() => act.mutate({ id: b.id, action: "decline" })}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => act.mutate({ id: b.id, action: "decline" })}
+                    >
                       {t("pro.decline")}
                     </Button>
                   </>
@@ -95,8 +121,15 @@ function ProBookingList({ scope }: { scope: "pending" | "upcoming" | "past" }) {
                     <Link to={`/session/${b.id}`}>{t("session.startSession")}</Link>
                   </Button>
                 )}
+                {b.status === "CONFIRMED" && b.sessionType === "PHONE" && inPhoneWindow(b) && (
+                  <PhoneSessionPanel bookingId={b.id} />
+                )}
                 {b.status === "CONFIRMED" && started && (
-                  <Button size="sm" variant="ghost" onClick={() => act.mutate({ id: b.id, action: "no-show" })}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => act.mutate({ id: b.id, action: "no-show" })}
+                  >
                     {t("pro.markNoShow")}
                   </Button>
                 )}
@@ -111,8 +144,23 @@ function ProBookingList({ scope }: { scope: "pending" | "upcoming" | "past" }) {
 
 interface Earnings {
   balance: { ETB: number; USD: number };
-  ledger: { id: string; type: string; amount: number; currency: string; description: string | null; createdAt: string }[];
-  payouts: { id: string; amount: number; currency: string; method: string; accountNumberMasked: string; status: string; createdAt: string }[];
+  ledger: {
+    id: string;
+    type: string;
+    amount: number;
+    currency: string;
+    description: string | null;
+    createdAt: string;
+  }[];
+  payouts: {
+    id: string;
+    amount: number;
+    currency: string;
+    method: string;
+    accountNumberMasked: string;
+    status: string;
+    createdAt: string;
+  }[];
 }
 
 export function ProEarningsPage() {
@@ -121,11 +169,21 @@ export function ProEarningsPage() {
   const toast = useToast();
   const q = useQuery({ queryKey: ["pro-earnings"], queryFn: () => api.get<Earnings>("/pro/earnings") });
   const [open, setOpen] = React.useState(false);
-  const [f, setF] = React.useState({ amountEtb: "", method: "TELEBIRR", accountName: "", accountNumber: "", bankName: "" });
+  const [f, setF] = React.useState({
+    amountEtb: "",
+    method: "TELEBIRR",
+    accountName: "",
+    accountNumber: "",
+    bankName: "",
+  });
   const [error, setError] = React.useState<string>();
   const request = useMutation({
     mutationFn: () => {
-      const parsed = payoutRequestSchema.parse({ ...f, amountEtb: Number(f.amountEtb), bankName: f.bankName || undefined });
+      const parsed = payoutRequestSchema.parse({
+        ...f,
+        amountEtb: Number(f.amountEtb),
+        bankName: f.bankName || undefined,
+      });
       return api.post("/pro/payouts", parsed);
     },
     onSuccess: () => {
@@ -161,9 +219,15 @@ export function ProEarningsPage() {
               <li key={p.id} className="flex items-center justify-between py-3">
                 <span>
                   {p.amount.toLocaleString()} {p.currency} · {p.method} {p.accountNumberMasked}
-                  <span className="block text-sm text-ink-muted">{new Date(p.createdAt).toLocaleDateString()}</span>
+                  <span className="block text-sm text-ink-muted">
+                    {new Date(p.createdAt).toLocaleDateString()}
+                  </span>
                 </span>
-                <Badge tone={p.status === "PAID" ? "success" : p.status === "REJECTED" ? "danger" : "warning"}>{p.status}</Badge>
+                <Badge
+                  tone={p.status === "PAID" ? "success" : p.status === "REJECTED" ? "danger" : "warning"}
+                >
+                  {p.status}
+                </Badge>
               </li>
             ))}
           </ul>
@@ -185,7 +249,12 @@ export function ProEarningsPage() {
           ))}
         </ul>
       </Card>
-      <Dialog open={open} onOpenChange={setOpen} title={t("pro.requestPayout")} closeLabel={t("common.close")}>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={t("pro.requestPayout")}
+        closeLabel={t("common.close")}
+      >
         <form
           className="space-y-4"
           onSubmit={(e) => {
@@ -200,7 +269,14 @@ export function ProEarningsPage() {
         >
           {error && <Alert tone="danger">{error}</Alert>}
           <Field label={`${t("booking.price")} (ETB)`}>
-            <Input type="number" inputMode="numeric" min={100} max={d.balance.ETB} value={f.amountEtb} onChange={(e) => setF({ ...f, amountEtb: e.target.value })} />
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={100}
+              max={d.balance.ETB}
+              value={f.amountEtb}
+              onChange={(e) => setF({ ...f, amountEtb: e.target.value })}
+            />
           </Field>
           <Field label={t("pro.payoutMethod")}>
             <Select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
