@@ -147,8 +147,8 @@ export function AppLayout() {
       </main>
 
       <Footer />
-      {/* FR-25: visible on every client page */}
-      <CrisisButton label={t("crisis.button")} onClick={openCrisis} />
+      {/* FR-25: visible on every client page (the professional portal has its own help link in support) */}
+      {!location.pathname.startsWith("/pro") && <CrisisButton label={t("crisis.button")} onClick={openCrisis} />}
       <LanguageFirstVisit />
     </div>
   );

@@ -1,9 +1,10 @@
 // Public discovery API (FR-01 to FR-05, FR-25). No login needed.
 import { type SlotDayDto, formatEthiopian, professionalSearchSchema, slotsQuerySchema } from "@healconnect/shared";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../../db";
-import { appSettings, crisisLines, professionals } from "../../db/schema";
+import { appSettings, crisisLines, documents, professionals } from "../../db/schema";
+import { getStorage } from "../../providers/storage";
 import { notFound } from "../../lib/errors";
 import { localeOf } from "../../lib/locale";
 import { ah, parse } from "../../lib/validate";
@@ -78,5 +79,22 @@ discoveryRouter.get(
     const get = (k: string) => rows.find((r) => r.key === k)?.value;
     res.setHeader("Cache-Control", "public, max-age=300");
     res.json({ callCenterNumber: get("call_center_number") ?? null, cancellationPolicy: get("cancellation_policy") ?? null });
+  }),
+);
+
+/** Public profile photo of an approved professional (stored encrypted, served decrypted with caching). */
+discoveryRouter.get(
+  "/photos/:professionalId",
+  ah(async (req, res) => {
+    const [row] = await db
+      .select({ key: documents.storageKey, mime: documents.mimeType, status: professionals.status })
+      .from(documents)
+      .innerJoin(professionals, eq(professionals.id, documents.ownerProfessionalId))
+      .where(and(eq(documents.ownerProfessionalId, req.params.professionalId!), eq(documents.kind, "PHOTO")))
+      .limit(1);
+    if (!row || row.status !== "APPROVED") throw notFound();
+    res.setHeader("Content-Type", row.mime);
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    res.send(await getStorage().get(row.key));
   }),
 );

@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
+import multer from "multer";
 import { AppError } from "../lib/errors";
 import { logger } from "../lib/logger";
 
@@ -20,6 +21,13 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next)
   const pg = (err as { cause?: PgError }).cause ?? (err as PgError);
   if (pg?.code === "23P01" || pg?.code === "23505") {
     res.status(409).json({ error: { code: "CONFLICT", message: "This was just taken. Please choose another option." } });
+    return;
+  }
+  if (err instanceof multer.MulterError) {
+    const tooBig = err.code === "LIMIT_FILE_SIZE";
+    res.status(tooBig ? 413 : 400).json({
+      error: { code: tooBig ? "FILE_TOO_LARGE" : "UPLOAD_ERROR", message: tooBig ? "The file is too large. The limit is 10 MB." : "We could not read this upload" },
+    });
     return;
   }
   if ((err as { type?: string }).type === "entity.too.large") {

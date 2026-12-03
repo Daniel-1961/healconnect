@@ -4,6 +4,7 @@ import { createBrowserRouter, Outlet, ScrollRestoration } from "react-router-dom
 import { CrisisProvider } from "./components/crisis-context";
 import { AppLayout } from "./components/layout/AppLayout";
 import { RequireAuth } from "./features/auth/RequireAuth";
+import { ProLayout } from "./features/pro/ProLayout";
 import { NotFoundPage } from "./pages/NotFoundPage";
 
 // Pages are lazy-loaded to keep the first download small on 3G (Prompt 0 rule 10).
@@ -38,6 +39,20 @@ export const router = createBrowserRouter([
           { path: "/specializations", element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.SpecializationsPage }))) },
           { path: "/how-it-works", element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.HowItWorksPage }))) },
           { path: "/privacy", element: lazy(() => import("./pages/InfoPages").then((m) => ({ default: m.PrivacyPage }))) },
+          { path: "/pro/apply", element: lazy(() => import("./features/pro/ProPages").then((m) => ({ default: m.ProApplyPage }))) },
+          {
+            path: "/pro",
+            element: (
+              <RequireAuth roles={["PROFESSIONAL"]}>
+                <ProLayout />
+              </RequireAuth>
+            ),
+            children: [
+              { index: true, element: lazy(() => import("./features/pro/ProPages").then((m) => ({ default: m.ProDashboardPage }))) },
+              { path: "onboarding", element: lazy(() => import("./features/pro/OnboardingPage")) },
+              { path: "calendar", element: lazy(() => import("./features/pro/ProPages").then((m) => ({ default: m.ProCalendarPage }))) },
+            ],
+          },
           { path: "/design", element: lazy(() => import("./pages/DesignPage")) },
           { path: "/login", element: lazy(() => import("./features/auth/LoginPage")) },
           { path: "/signup", element: lazy(() => import("./features/auth/SignupPage")) },
