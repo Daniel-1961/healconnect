@@ -1,0 +1,28 @@
+// Background job handlers (Prompt 7 hold expiry, Prompt 10 reminders and delivery).
+import { eq } from "drizzle-orm";
+import { db } from "./db";
+import { bookings, clients, professionals } from "./db/schema";
+import { acceptDeadlinePassed, completeBooking, expireHold, sweep } from "./features/booking/booking.service";
+import { deliver, notify, type NotifyEvent } from "./features/notifications/notify";
+import type { Handlers } from "./lib/queue";
+
+/** Reminder job: only sends if the booking is still confirmed at the same time (it may have moved). */
+export async function sendReminder(data: Record<string, unknown>) {
+  const { bookingId, kind, startsAt } = data as { bookingId: string; kind: NotifyEvent; startsAt: string };
+  const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
+  if (!b || b.status !== "CONFIRMED" || b.startsAt.toISOString() !== startsAt) return;
+  const [c] = await db.select({ userId: clients.userId }).from(clients).where(eq(clients.id, b.clientId));
+  const [p] = await db.select({ userId: professionals.userId }).from(professionals).where(eq(professionals.id, b.professionalId));
+  const link = ["VIDEO", "VOICE", "CHAT"].includes(b.sessionType) ? `/session/${b.id}` : "/bookings";
+  await notify(c!.userId, kind, { at: b.startsAt }, link);
+  if (kind !== "reminder_24h") await notify(p!.userId, kind, { at: b.startsAt }, link);
+}
+
+export const handlers: Handlers = {
+  "expire-hold": async (d) => void (await expireHold(d.bookingId as string)),
+  "accept-deadline": async (d) => void (await acceptDeadlinePassed(d.bookingId as string)),
+  "complete-booking": async (d) => void (await completeBooking(d.bookingId as string)),
+  reminder: sendReminder,
+  deliver,
+  sweep: async () => sweep(),
+};

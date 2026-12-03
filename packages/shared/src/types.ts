@@ -130,6 +130,7 @@ export interface BookingDto {
   canReschedule: boolean;
   refundPercent: number;
   contact: ContactAccessDto | null;
+  canUnlockContact: boolean;
   createdAt: string;
 }
 
