@@ -184,41 +184,47 @@ function Footer() {
           <Logo />
           <p className="mt-2 max-w-xs text-sm text-ink-muted">{t("footer.tagline")}</p>
         </div>
-        <ul className="space-y-2 text-sm">
+        <ul className="space-y-0.5 text-sm">
           <li>
-            <Link className="text-ink hover:text-teal" to="/how-it-works">
+            <Link
+              className="inline-flex min-h-touch items-center text-ink hover:text-teal"
+              to="/how-it-works"
+            >
               {t("nav.howItWorks")}
             </Link>
           </li>
           <li>
-            <Link className="text-ink hover:text-teal" to="/sponsored">
+            <Link className="inline-flex min-h-touch items-center text-ink hover:text-teal" to="/sponsored">
               {t("sponsor.title")}
             </Link>
           </li>
           <li>
-            <Link className="text-ink hover:text-teal" to="/facilities">
+            <Link className="inline-flex min-h-touch items-center text-ink hover:text-teal" to="/facilities">
               {t("facility.title")}
             </Link>
           </li>
           <li>
-            <Link className="text-ink hover:text-teal" to="/specializations">
+            <Link
+              className="inline-flex min-h-touch items-center text-ink hover:text-teal"
+              to="/specializations"
+            >
               {t("specsPage.title")}
             </Link>
           </li>
           <li>
-            <Link className="text-ink hover:text-teal" to="/pro/apply">
+            <Link className="inline-flex min-h-touch items-center text-ink hover:text-teal" to="/pro/apply">
               {t("nav.forProfessionals")}
             </Link>
           </li>
         </ul>
-        <ul className="space-y-2 text-sm">
+        <ul className="space-y-0.5 text-sm">
           <li>
-            <Link className="text-ink hover:text-teal" to="/privacy">
+            <Link className="inline-flex min-h-touch items-center text-ink hover:text-teal" to="/privacy">
               {t("footer.privacy")}
             </Link>
           </li>
           <li>
-            <Link className="text-ink hover:text-teal" to="/support">
+            <Link className="inline-flex min-h-touch items-center text-ink hover:text-teal" to="/support">
               {t("footer.contact")}
             </Link>
           </li>

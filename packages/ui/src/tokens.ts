@@ -12,7 +12,7 @@ export const colors = {
   danger: "#BE2626",
   dangerSoft: "#FDECEC",
   success: "#16804A",
-  warning: "#A86600",
+  warning: "#8A5300",
 } as const;
 
 export const radius = { card: 12, control: 10, pill: 999 } as const;

@@ -1,6 +1,17 @@
 // HealConnect-specific components: Stepper, SearchBar, FilterChips, LanguageSwitcher, CrisisButton,
 // TimeSlotPicker, ProfessionalCard. All text comes in through props (apps translate with i18next).
-import { Check, Globe, LifeBuoy, MapPin, Search, Video, Phone, MessageCircle, Mic, Building2 } from "lucide-react";
+import {
+  Check,
+  Globe,
+  LifeBuoy,
+  MapPin,
+  Search,
+  Video,
+  Phone,
+  MessageCircle,
+  Mic,
+  Building2,
+} from "lucide-react";
 import * as React from "react";
 import { cn } from "../lib/cn";
 import { Avatar, Badge, PriceTag, Rating, VerifiedBadge } from "./display";
@@ -17,22 +28,45 @@ export function Stepper({ steps, current, label }: { steps: string[]; current: n
             {current + 1} / {steps.length}
           </span>
         </div>
-        <div className="h-2 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuemin={1} aria-valuemax={steps.length} aria-valuenow={current + 1}>
-          <div className="h-full rounded-full bg-teal transition-all" style={{ width: `${((current + 1) / steps.length) * 100}%` }} />
+        <div
+          className="h-2 overflow-hidden rounded-full bg-line"
+          role="progressbar"
+          aria-label={label}
+          aria-valuetext={`${current + 1} / ${steps.length}: ${steps[current]}`}
+          aria-valuemin={1}
+          aria-valuemax={steps.length}
+          aria-valuenow={current + 1}
+        >
+          <div
+            className="h-full rounded-full bg-teal transition-all"
+            style={{ width: `${((current + 1) / steps.length) * 100}%` }}
+          />
         </div>
       </div>
       <ol className="hidden items-center gap-2 sm:flex">
         {steps.map((s, i) => (
-          <li key={s} className="flex flex-1 items-center gap-2" aria-current={i === current ? "step" : undefined}>
+          <li
+            key={s}
+            className="flex flex-1 items-center gap-2"
+            aria-current={i === current ? "step" : undefined}
+          >
             <span
               className={cn(
                 "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-                i < current ? "bg-teal text-white" : i === current ? "border-2 border-teal text-teal" : "border-2 border-line text-ink-muted",
+                i < current
+                  ? "bg-teal text-white"
+                  : i === current
+                    ? "border-2 border-teal text-teal"
+                    : "border-2 border-line text-ink-muted",
               )}
             >
               {i < current ? <Check className="h-4 w-4" aria-hidden /> : i + 1}
             </span>
-            <span className={cn("truncate text-sm", i === current ? "font-semibold text-navy" : "text-ink-muted")}>{s}</span>
+            <span
+              className={cn("truncate text-sm", i === current ? "font-semibold text-navy" : "text-ink-muted")}
+            >
+              {s}
+            </span>
             {i < steps.length - 1 && <span className="h-px flex-1 bg-line" aria-hidden />}
           </li>
         ))}
@@ -62,7 +96,10 @@ export function SearchBar({
   return (
     <form
       role="search"
-      className={cn("flex w-full items-center gap-2 rounded-[14px] border border-line bg-surface p-1.5 shadow-soft focus-within:border-teal", className)}
+      className={cn(
+        "flex w-full items-center gap-2 rounded-[14px] border border-line bg-surface p-1.5 shadow-soft focus-within:border-teal",
+        className,
+      )}
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit?.();
@@ -78,7 +115,10 @@ export function SearchBar({
         className="min-h-touch w-full min-w-0 bg-transparent px-1 text-base text-ink placeholder:text-ink-muted/80 focus:outline-none"
       />
       {buttonLabel && (
-        <button type="submit" className="min-h-touch shrink-0 rounded-[10px] bg-teal px-5 font-semibold text-white hover:bg-teal-dark">
+        <button
+          type="submit"
+          className="min-h-touch shrink-0 rounded-[10px] bg-teal px-5 font-semibold text-white hover:bg-teal-dark"
+        >
           {buttonLabel}
         </button>
       )}
@@ -113,7 +153,9 @@ export function FilterChips<T extends string>({
             onClick={() => onToggle(o.value)}
             className={cn(
               "inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors",
-              active ? "border-teal bg-teal text-white" : "border-line bg-surface text-ink hover:border-teal/60",
+              active
+                ? "border-teal bg-teal text-white"
+                : "border-line bg-surface text-ink hover:border-teal/60",
             )}
           >
             {active && <Check className="h-4 w-4" aria-hidden />}
@@ -166,7 +208,15 @@ export function LanguageSwitcher({
 }
 
 // ---------- CrisisButton (FR-25) ----------
-export function CrisisButton({ label, onClick, floating = true }: { label: string; onClick: () => void; floating?: boolean }) {
+export function CrisisButton({
+  label,
+  onClick,
+  floating = true,
+}: {
+  label: string;
+  onClick: () => void;
+  floating?: boolean;
+}) {
   return (
     <button
       type="button"
@@ -227,7 +277,9 @@ export function TimeSlotPicker({
                 active ? "border-teal bg-teal text-white" : "border-line bg-surface hover:border-teal/60",
               )}
             >
-              <span className={cn("text-xs font-medium", active ? "text-white/90" : "text-ink-muted")}>{d.weekdayLabel}</span>
+              <span className={cn("text-xs font-medium", active ? "text-white/90" : "text-ink-muted")}>
+                {d.weekdayLabel}
+              </span>
               <span className="text-base font-semibold">{d.dayLabel}</span>
               <span className={cn("text-[11px]", active ? "text-white/85" : "text-ink-muted")} lang="am">
                 {d.ethiopianLabel}
@@ -252,7 +304,9 @@ export function TimeSlotPicker({
                   onClick={() => onSelectSlot(s.startsAt)}
                   className={cn(
                     "min-h-touch rounded-[10px] border text-sm font-semibold transition-colors",
-                    active ? "border-teal bg-teal text-white" : "border-line bg-surface text-navy hover:border-teal",
+                    active
+                      ? "border-teal bg-teal text-white"
+                      : "border-line bg-surface text-navy hover:border-teal",
                   )}
                 >
                   {s.label}
@@ -309,7 +363,10 @@ export function ProfessionalCard(p: ProfessionalCardProps) {
         <Avatar name={p.name} src={p.photoUrl} size={64} />
         <div className="min-w-0 flex-1">
           <h3 className="text-lg font-semibold leading-snug text-navy">
-            <Link {...linkProps} className="after:absolute after:inset-0 after:rounded-card focus:outline-none">
+            <Link
+              {...linkProps}
+              className="after:absolute after:inset-0 after:rounded-card focus:outline-none"
+            >
               {fullName}
             </Link>
           </h3>
@@ -346,7 +403,10 @@ export function ProfessionalCard(p: ProfessionalCardProps) {
         {p.sessionTypes.map((st) => {
           const Icon = sessionTypeIcons[st];
           return (
-            <span key={st} className="inline-flex items-center gap-1 rounded-md bg-page px-2 py-1 text-xs font-medium text-ink-muted">
+            <span
+              key={st}
+              className="inline-flex items-center gap-1 rounded-md bg-page px-2 py-1 text-xs font-medium text-ink-muted"
+            >
               <Icon className="h-3.5 w-3.5" aria-hidden />
               {p.sessionTypeLabels[st]}
             </span>
@@ -355,7 +415,9 @@ export function ProfessionalCard(p: ProfessionalCardProps) {
       </div>
       <div className="mt-4 flex items-end justify-between gap-2 border-t border-line pt-3">
         <PriceTag amount={p.price} currency={p.currency} prefix={p.fromLabel} />
-        {p.nextAvailableLabel && <span className="text-right text-sm font-medium text-success">{p.nextAvailableLabel}</span>}
+        {p.nextAvailableLabel && (
+          <span className="text-right text-sm font-medium text-success">{p.nextAvailableLabel}</span>
+        )}
       </div>
     </article>
   );
