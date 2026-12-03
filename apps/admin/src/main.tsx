@@ -47,6 +47,7 @@ const router = createBrowserRouter([
       { path: "/clients", element: named(() => import("./pages/OperationsPages"), "ClientsPage") },
       { path: "/reviews", element: named(() => import("./pages/OperationsPages"), "ReviewsPage") },
       { path: "/support", element: lazy(() => import("./pages/SupportPage")) },
+      { path: "/content", element: lazy(() => import("./pages/ContentPage")) },
       { path: "/facilities", element: named(() => import("./pages/FacilityPages"), "FacilitiesAdminPage") },
       { path: "/facility", element: named(() => import("./pages/FacilityPages"), "FacilityPortalPage") },
       { path: "/settings", element: named(() => import("./pages/SettingsAuditPages"), "SettingsPage") },

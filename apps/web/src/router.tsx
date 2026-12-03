@@ -47,6 +47,30 @@ export const router = createBrowserRouter([
           { path: "/find", element: lazy(() => import("./features/discovery/FindPage")) },
           { path: "/professionals/:slug", element: lazy(() => import("./features/discovery/ProfilePage")) },
           {
+            path: "/self-help",
+            element: lazy(() =>
+              import("./features/selfhelp/SelfHelpPages").then((m) => ({ default: m.SelfHelpPage })),
+            ),
+          },
+          {
+            path: "/self-help/breathing",
+            element: lazy(() =>
+              import("./features/selfhelp/SelfHelpPages").then((m) => ({ default: m.BreathingPage })),
+            ),
+          },
+          {
+            path: "/self-help/check/:tool",
+            element: lazy(() =>
+              import("./features/selfhelp/SelfHelpPages").then((m) => ({ default: m.SelfCheckPage })),
+            ),
+          },
+          {
+            path: "/self-help/:slug",
+            element: lazy(() =>
+              import("./features/selfhelp/SelfHelpPages").then((m) => ({ default: m.ArticlePage })),
+            ),
+          },
+          {
             path: "/facilities",
             element: lazy(() =>
               import("./features/facilities/FacilitiesPages").then((m) => ({ default: m.FacilitiesPage })),

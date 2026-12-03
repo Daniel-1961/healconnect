@@ -3,6 +3,7 @@
 // Dev logins (password for all: Passw0rd!):
 //   admin@healconnect.et (2FA off in seed so you can try it; turn on in profile)
 //   agent@healconnect.et   facility@healconnect.et (Selam clinic admin)   pro1@healconnect.et ... pro30@healconnect.et   client1@example.com ... client10@example.com
+import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { sql } from "drizzle-orm";
 import { db, pool } from "./index";
@@ -660,17 +661,15 @@ async function main() {
     if (n <= 3 || (city === "Addis Ababa" && n % 5 === 0)) {
       await db.insert(s.facilityProfessionals).values({ facilityId: facility!.id, professionalId: p!.id });
       // OPD mornings at the clinic on Tuesday and Thursday
-      await db
-        .insert(s.opdSchedules)
-        .values(
-          [2, 4].map((weekday) => ({
-            facilityId: facility!.id,
-            professionalId: p!.id,
-            weekday,
-            startTime: "09:00",
-            endTime: "12:00",
-          })),
-        );
+      await db.insert(s.opdSchedules).values(
+        [2, 4].map((weekday) => ({
+          facilityId: facility!.id,
+          professionalId: p!.id,
+          weekday,
+          startTime: "09:00",
+          endTime: "12:00",
+        })),
+      );
     }
     if (n === 4 || n === 8)
       await db
@@ -762,14 +761,12 @@ async function main() {
       })
       .returning();
     if (b.status === "CONFIRMED") {
-      await db
-        .insert(s.timeSlots)
-        .values({
-          professionalId: proId,
-          startsAt: booking!.startsAt,
-          endsAt: booking!.endsAt,
-          bookingId: booking!.id,
-        });
+      await db.insert(s.timeSlots).values({
+        professionalId: proId,
+        startsAt: booking!.startsAt,
+        endsAt: booking!.endsAt,
+        bookingId: booking!.id,
+      });
     }
     const [pay] = await db
       .insert(s.paymentTransactions)
@@ -800,16 +797,14 @@ async function main() {
       .returning();
     if (b.status === "COMPLETED") {
       const share = Math.round(booking!.price * 0.85);
-      await db
-        .insert(s.earningEntries)
-        .values({
-          professionalId: proId,
-          bookingId: booking!.id,
-          type: "SESSION_EARNING",
-          amount: share,
-          currency: booking!.currency,
-          description: "Session earning",
-        });
+      await db.insert(s.earningEntries).values({
+        professionalId: proId,
+        bookingId: booking!.id,
+        type: "SESSION_EARNING",
+        amount: share,
+        currency: booking!.currency,
+        description: "Session earning",
+      });
       if (b.c !== 3) {
         await db.insert(s.reviews).values({
           sessionId: sess!.id,
@@ -855,6 +850,64 @@ async function main() {
       reviewedByProfessionalId: proIds[2],
       status: "PUBLISHED",
       publishedAt: new Date(),
+    },
+  ]);
+
+  // ---- Self-help articles (FR-27). Dev content; real articles must be written and reviewed by professionals. ----
+  const breathingGroup = crypto.randomUUID();
+  const publishedAt = new Date();
+  await db.insert(s.contentArticles).values([
+    {
+      translationGroup: breathingGroup,
+      locale: "en",
+      slug: "slow-breathing-for-worry",
+      title: "Slow breathing when worry takes over",
+      summary: "A simple exercise you can do anywhere in two minutes.",
+      category: "anxiety",
+      readingMinutes: 2,
+      reviewedByProfessionalId: proIds[0]!,
+      status: "PUBLISHED",
+      publishedAt,
+      body: "When we worry, we often breathe fast and shallow. Slowing the breath tells the body it is safe.\n\n## Try this\n\n1. Sit comfortably and relax your shoulders.\n2. Breathe in through your nose for 4 counts.\n3. Hold for 2 counts.\n4. Breathe out slowly through your mouth for 6 counts.\n5. Repeat for about two minutes.\n\nYou can also use our [guided breathing exercise](/self-help/breathing).\n\n## When to get help\n\nIf worry stops you from sleeping, working or enjoying things for more than two weeks, talking to a professional can help.",
+    },
+    {
+      translationGroup: breathingGroup,
+      locale: "am",
+      slug: "slow-breathing-for-worry-am",
+      title: "ጭንቀት ሲበዛ ቀስ ብሎ መተንፈስ",
+      summary: "በማንኛውም ቦታ በሁለት ደቂቃ ውስጥ ሊያደርጉት የሚችሉት ቀላል ልምምድ።",
+      category: "anxiety",
+      readingMinutes: 2,
+      reviewedByProfessionalId: proIds[0]!,
+      status: "PUBLISHED",
+      publishedAt,
+      body: "ስንጨነቅ ብዙ ጊዜ በፍጥነት እና በአጭሩ እንተነፍሳለን። አተነፋፈስን ማዝገም ለሰውነት ደህና መሆኑን ይነግረዋል።\n\n## ይህን ይሞክሩ\n\n1. በምቾት ይቀመጡ፣ ትከሻዎን ያላሉ።\n2. በአፍንጫዎ ለ4 ቆጠራ ወደ ውስጥ ይተንፍሱ።\n3. ለ2 ቆጠራ ይያዙ።\n4. በአፍዎ ለ6 ቆጠራ ቀስ ብለው ወደ ውጭ ይተንፍሱ።\n5. ለሁለት ደቂቃ ያህል ይድገሙ።\n\nየእኛን [የአተነፋፈስ ልምምድ](/self-help/breathing) መጠቀምም ይችላሉ።",
+    },
+    {
+      translationGroup: crypto.randomUUID(),
+      locale: "en",
+      slug: "better-sleep-small-steps",
+      title: "Better sleep in small steps",
+      summary: "Gentle habits that help your body rest.",
+      category: "sleep",
+      readingMinutes: 3,
+      reviewedByProfessionalId: proIds[1]!,
+      status: "PUBLISHED",
+      publishedAt,
+      body: "Poor sleep and low mood often go together. Small, steady changes help more than big ones.\n\n## Habits that help\n\n- Go to bed and wake up at the same time every day.\n- Put your phone away 30 minutes before sleep.\n- Avoid coffee and strong tea after midday.\n- If you cannot sleep after 20 minutes, get up and do something calm, then try again.\n\nIf sleep problems last more than a month, talk to a professional.",
+    },
+    {
+      translationGroup: crypto.randomUUID(),
+      locale: "en",
+      slug: "living-with-grief",
+      title: "Living with grief",
+      summary: "There is no right way to grieve. Here are a few things that can help.",
+      category: "grief",
+      readingMinutes: 3,
+      reviewedByProfessionalId: proIds[2]!,
+      status: "PUBLISHED",
+      publishedAt,
+      body: "Grief can come in waves: sadness, anger, guilt or feeling nothing at all. All of these are normal.\n\n## What can help\n\n- Talk about the person you lost with people who knew them.\n- Keep simple routines: meals, sleep, a short walk.\n- Let yourself have good moments without guilt.\n\nIf grief makes it hard to function for many months, or you have thoughts of not wanting to live, please reach out for help.",
     },
   ]);
 

@@ -2,6 +2,7 @@ import { LanguageSwitcher, Spinner } from "@healconnect/ui";
 import {
   BarChart3,
   BadgeCheck,
+  BookOpen,
   Building2,
   CalendarDays,
   ClipboardList,
@@ -41,6 +42,7 @@ export function Layout() {
               { to: "/clients", icon: Users, label: t("admin.clients") },
               { to: "/reviews", icon: Star, label: t("admin.reviews") },
               { to: "/facilities", icon: Building2, label: t("facility.title") },
+              { to: "/content", icon: BookOpen, label: t("cms.title") },
             ]
           : []),
         { to: "/support", icon: Headphones, label: t("admin.callCenter") },
