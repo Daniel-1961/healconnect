@@ -4,7 +4,14 @@ import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../../db";
-import { bookings, documentPermissions, documents, professionals } from "../../db/schema";
+import {
+  bookings,
+  documentPermissions,
+  documents,
+  facilityProfessionals,
+  partnerFacilities,
+  professionals,
+} from "../../db/schema";
 import { audit } from "../../lib/audit";
 import { badRequest, notFound } from "../../lib/errors";
 import { ah } from "../../lib/validate";
@@ -39,16 +46,14 @@ documentsRouter.post(
       .insert(documents)
       .values({ ownerClientId: clientId, kind, scanStatus: "CLEAN", ...stored })
       .returning();
-    res
-      .status(201)
-      .json({
-        id: doc!.id,
-        kind: doc!.kind,
-        fileName: doc!.fileName,
-        sizeBytes: doc!.sizeBytes,
-        createdAt: doc!.createdAt,
-        sharedWith: [],
-      });
+    res.status(201).json({
+      id: doc!.id,
+      kind: doc!.kind,
+      fileName: doc!.fileName,
+      sizeBytes: doc!.sizeBytes,
+      createdAt: doc!.createdAt,
+      sharedWith: [],
+    });
   }),
 );
 
@@ -93,6 +98,16 @@ documentsRouter.get(
           inArray(bookings.status, ["PENDING_ACCEPT", "CONFIRMED", "COMPLETED"]),
         ),
       );
+    // ?with=<id>: an international partner professional the client wants a second opinion from
+    const withId =
+      typeof req.query.with === "string" && /^[0-9a-f-]{36}$/.test(req.query.with) ? req.query.with : null;
+    if (withId && !pros.some((p) => p.id === withId) && (await isInternationalPartner(withId))) {
+      const [extra] = await db
+        .select({ id: professionals.id, fullName: professionals.fullName, title: professionals.title })
+        .from(professionals)
+        .where(eq(professionals.id, withId));
+      if (extra) pros.push(extra);
+    }
     res.json({
       documents: docs.map((d) => ({
         id: d.id,
@@ -108,6 +123,25 @@ documentsRouter.get(
     });
   }),
 );
+
+/** Staff of an active international partner hospital can receive documents for a second opinion (FR-23). */
+async function isInternationalPartner(professionalId: string) {
+  const [row] = await db
+    .select({ id: partnerFacilities.id })
+    .from(facilityProfessionals)
+    .innerJoin(partnerFacilities, eq(partnerFacilities.id, facilityProfessionals.facilityId))
+    .innerJoin(professionals, eq(professionals.id, facilityProfessionals.professionalId))
+    .where(
+      and(
+        eq(facilityProfessionals.professionalId, professionalId),
+        eq(partnerFacilities.isInternational, true),
+        eq(partnerFacilities.isActive, true),
+        eq(professionals.status, "APPROVED"),
+      ),
+    )
+    .limit(1);
+  return !!row;
+}
 
 async function ownDoc(clientId: string, id: string) {
   const [d] = await db
@@ -135,7 +169,8 @@ documentsRouter.put(
         ),
       )
       .limit(1);
-    if (!booked) throw badRequest("You can share documents with professionals you have booked", "NOT_BOOKED");
+    if (!booked && !(await isInternationalPartner(req.params.professionalId!)))
+      throw badRequest("You can share documents with professionals you have booked", "NOT_BOOKED");
     await db
       .insert(documentPermissions)
       .values({ documentId: d.id, professionalId: req.params.professionalId! })

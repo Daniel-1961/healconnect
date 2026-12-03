@@ -17,7 +17,9 @@ import {
   consultationFees,
   consultationPackages,
   earningEntries,
+  facilityProfessionals,
   familyMembers,
+  partnerFacilities,
   paymentTransactions,
   professionals,
   sessions,
@@ -48,9 +50,12 @@ async function assertValidSlot(
   startsAt: Date,
   durationMinutes: number,
   ignoreBookingId?: string,
+  facilityId?: string,
 ) {
   const date = addisDateOf(startsAt);
-  const data = (await loadScheduleData([professionalId], date, addDays(date, 1))).get(professionalId)!;
+  const data = (await loadScheduleData([professionalId], date, addDays(date, 1), { facilityId })).get(
+    professionalId,
+  )!;
   const busy = ignoreBookingId
     ? data.busy.filter((b) => (b as { bookingId?: string }).bookingId !== ignoreBookingId)
     : data.busy;
@@ -105,6 +110,18 @@ export interface CreateBookingInput {
   clientNote?: string;
   createdByAgentId?: string;
   facilityId?: string;
+}
+
+/** Second opinion needs at least one document shared with this professional (FR-19). */
+async function assertSharedDocument(professionalId: string, clientId: string) {
+  const shared = await db.execute<{ n: number }>(
+    sql`SELECT count(*)::int AS n FROM document_permissions dp JOIN documents d ON d.id = dp.document_id WHERE dp.professional_id = ${professionalId} AND d.owner_client_id = ${clientId} AND dp.revoked_at IS NULL AND d.deleted_at IS NULL`,
+  );
+  if ((shared.rows[0]?.n ?? 0) === 0)
+    throw badRequest(
+      "Please share at least one document with this professional first",
+      "NO_SHARED_DOCUMENTS",
+    );
 }
 
 export async function createBooking(clientId: string, input: CreateBookingInput): Promise<Booking> {
@@ -164,20 +181,43 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
     clientPackageId = cp.cp.id;
   }
 
-  if (input.secondOpinion && kind === "STANDARD") {
-    // Second opinion needs at least one document shared with this professional (FR-19)
-    const shared = await db.execute<{ n: number }>(
-      sql`SELECT count(*)::int AS n FROM document_permissions dp JOIN documents d ON d.id = dp.document_id WHERE dp.professional_id = ${pro.id} AND d.owner_client_id = ${clientId} AND dp.revoked_at IS NULL AND d.deleted_at IS NULL`,
-    );
-    if ((shared.rows[0]?.n ?? 0) === 0)
-      throw badRequest(
-        "Please share at least one document with this professional first",
-        "NO_SHARED_DOCUMENTS",
+  // Partner facility (FR-23): the professional must work there; rules depend on the facility
+  if (input.facilityId) {
+    const [f] = await db
+      .select()
+      .from(partnerFacilities)
+      .where(and(eq(partnerFacilities.id, input.facilityId), eq(partnerFacilities.isActive, true)));
+    if (!f) throw notFound("We could not find this facility");
+    const [link] = await db
+      .select()
+      .from(facilityProfessionals)
+      .where(
+        and(eq(facilityProfessionals.facilityId, f.id), eq(facilityProfessionals.professionalId, pro.id)),
       );
+    if (!link) throw badRequest("This professional does not work at this facility", "NOT_AT_FACILITY");
+    if (f.isInternational) {
+      // International partner hospitals: remote second opinions only, priced in USD, documents required
+      if (input.currency !== "USD")
+        throw badRequest("International second opinions are paid in USD", "USD_ONLY");
+      if (!["VIDEO", "VOICE", "CHAT"].includes(input.sessionType))
+        throw badRequest("International second opinions happen online", "ONLINE_ONLY");
+      if (kind !== "STANDARD") throw badRequest("Free follow-ups and packages do not apply here");
+      await assertSharedDocument(pro.id, clientId);
+      kind = "SECOND_OPINION";
+    } else if (
+      input.sessionType !== "IN_PERSON" &&
+      !(f.offersVideoFollowUp && ["VIDEO", "VOICE"].includes(input.sessionType))
+    ) {
+      throw badRequest("This facility offers in-person sessions only", "IN_PERSON_ONLY");
+    }
+  }
+
+  if (input.secondOpinion && kind === "STANDARD") {
+    await assertSharedDocument(pro.id, clientId);
     kind = "SECOND_OPINION";
   }
 
-  await assertValidSlot(pro.id, startsAt, input.durationMinutes);
+  await assertValidSlot(pro.id, startsAt, input.durationMinutes, undefined, input.facilityId);
   const endsAt = new Date(startsAt.getTime() + input.durationMinutes * 60_000);
   const commission = await getCommissionPercent();
   const free = price === 0;
@@ -585,7 +625,7 @@ export async function rescheduleBooking(
   if (by === "CLIENT" && !canReschedule(b.startsAt, new Date(), b.rescheduleCount, policy)) {
     throw badRequest("You can change the time up to 24 hours before, at most twice", "NOT_RESCHEDULABLE");
   }
-  await assertValidSlot(b.professionalId, newStart, b.durationMinutes, b.id);
+  await assertValidSlot(b.professionalId, newStart, b.durationMinutes, b.id, b.facilityId ?? undefined);
   const newEnd = new Date(newStart.getTime() + b.durationMinutes * 60_000);
   try {
     const updated = await db.transaction(async (tx) => {

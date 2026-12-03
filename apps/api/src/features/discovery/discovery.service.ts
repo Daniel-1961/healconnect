@@ -294,7 +294,14 @@ export async function getProfessionalProfile(
       .from(consultationPackages)
       .where(and(eq(consultationPackages.professionalId, p.id), eq(consultationPackages.isActive, true))),
     db
-      .select({ id: partnerFacilities.id, name: partnerFacilities.name, city: partnerFacilities.city })
+      .select({
+        id: partnerFacilities.id,
+        slug: partnerFacilities.slug,
+        name: partnerFacilities.name,
+        city: partnerFacilities.city,
+        isInternational: partnerFacilities.isInternational,
+        offersVideoFollowUp: partnerFacilities.offersVideoFollowUp,
+      })
       .from(facilityProfessionals)
       .innerJoin(partnerFacilities, eq(partnerFacilities.id, facilityProfessionals.facilityId))
       .where(and(eq(facilityProfessionals.professionalId, p.id), eq(partnerFacilities.isActive, true))),

@@ -207,6 +207,7 @@ export const slotsQuerySchema = z.object({
   from: z.string().date(),
   days: z.coerce.number().int().min(1).max(31).default(7),
   durationMinutes: z.coerce.number().int().default(50),
+  facilityId: z.string().uuid().optional(), // FR-23: use the facility's OPD hours
 });
 
 export const createBookingSchema = z.object({
@@ -220,6 +221,7 @@ export const createBookingSchema = z.object({
   isFollowUp: z.boolean().default(false),
   secondOpinion: z.boolean().default(false), // FR-19: professional reviews shared documents
   packageId: z.string().uuid().optional(),
+  facilityId: z.string().uuid().optional(), // FR-23: partner facility
   clientNote: z.string().max(500).optional(),
 });
 

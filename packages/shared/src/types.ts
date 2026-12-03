@@ -80,11 +80,26 @@ export interface ProfessionalProfileDto extends ProfessionalCardDto {
   bio: string | null;
   qualifications: { degree: string; institution: string; year: number }[];
   fees: FeeDto[];
-  packages: { id: string; name: string; sessionCount: number; sessionType: SessionType; durationMinutes: number; priceEtb: number; priceUsd: number }[];
+  packages: {
+    id: string;
+    name: string;
+    sessionCount: number;
+    sessionType: SessionType;
+    durationMinutes: number;
+    priceEtb: number;
+    priceUsd: number;
+  }[];
   freeFollowUpDays: number;
   instantBooking: boolean;
   allowContactUnlock: boolean;
-  facilities: { id: string; name: string; city: string }[];
+  facilities: {
+    id: string;
+    slug: string;
+    name: string;
+    city: string;
+    isInternational: boolean;
+    offersVideoFollowUp: boolean;
+  }[];
   reviewSummary: { average: number; count: number; tags: Record<string, number> };
   latestReviews: ReviewDto[];
 }
@@ -122,7 +137,14 @@ export interface BookingDto {
   price: number;
   currency: Currency;
   isFollowUp: boolean;
-  professional: { id: string; slug: string; fullName: string; title: string | null; type: ProfessionalType; photoUrl: string | null };
+  professional: {
+    id: string;
+    slug: string;
+    fullName: string;
+    title: string | null;
+    type: ProfessionalType;
+    photoUrl: string | null;
+  };
   client: { id: string; displayName: string };
   payment: { id: string; status: PaymentStatus; reference: string } | null;
   sessionId: string | null;
@@ -176,4 +198,34 @@ export interface CrisisLineDto {
   phone: string;
   description: string | null;
   available: string | null;
+}
+
+// ---------- Partner facilities (FR-23) ----------
+export interface FacilityCardDto {
+  id: string;
+  slug: string;
+  name: string;
+  logoUrl: string | null;
+  city: string;
+  services: string[];
+  isInternational: boolean;
+  offersVideoFollowUp: boolean;
+  staffCount: number;
+}
+
+export interface OpdHoursDto {
+  professionalId: string;
+  weekday: number; // 0 = Sunday
+  startTime: string;
+  endTime: string;
+}
+
+export interface FacilityDto extends FacilityCardDto {
+  address: string;
+  phone: string;
+  latitude: number | null;
+  longitude: number | null;
+  openingHours: Record<string, string> | null;
+  staff: ProfessionalCardDto[];
+  opd: OpdHoursDto[];
 }

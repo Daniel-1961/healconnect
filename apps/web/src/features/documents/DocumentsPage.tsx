@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileLock2, FileText, Pill, Trash2, Upload } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/forms";
 
@@ -73,9 +74,15 @@ function DocList() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
+  // ?share=<professionalId>: coming from an international second opinion booking (FR-23)
+  const [params] = useSearchParams();
+  const shareWith = params.get("share") ?? undefined;
   const q = useQuery({
-    queryKey: ["documents"],
-    queryFn: () => api.get<{ documents: Doc[]; professionals: { id: string; name: string }[] }>("/documents"),
+    queryKey: ["documents", shareWith],
+    queryFn: () =>
+      api.get<{ documents: Doc[]; professionals: { id: string; name: string }[] }>("/documents", {
+        with: shareWith,
+      }),
   });
   const [kind, setKind] = React.useState("LAB_RESULT");
   const [busy, setBusy] = React.useState(false);

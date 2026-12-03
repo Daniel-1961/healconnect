@@ -9,7 +9,7 @@ interface State {
   logout: () => Promise<void>;
 }
 const Ctx = React.createContext<State | null>(null);
-const STAFF = ["ADMIN", "SUPER_ADMIN", "SUPPORT_AGENT"];
+const STAFF = ["ADMIN", "SUPER_ADMIN", "SUPPORT_AGENT", "FACILITY_ADMIN"];
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = React.useState<MeDto | null>(null);
@@ -43,3 +43,4 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 }
 export const useAuth = () => React.useContext(Ctx)!;
 export const isAdmin = (u: MeDto | null) => !!u && (u.role === "ADMIN" || u.role === "SUPER_ADMIN");
+export const isFacilityAdmin = (u: MeDto | null) => u?.role === "FACILITY_ADMIN";

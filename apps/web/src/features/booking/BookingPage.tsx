@@ -27,7 +27,7 @@ import {
   TimeSlotPicker,
 } from "@healconnect/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Clock, Info, ShieldCheck } from "lucide-react";
+import { Building2, Clock, Info, ShieldCheck } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -71,20 +71,43 @@ export default function BookingPage() {
   const [paying, setPaying] = React.useState(false);
 
   const p = pro.data;
+  // Booking at a partner facility (FR-23): ?facility=<id>
+  const facility = p?.facilities.find((f) => f.id === params.get("facility"));
+  const allowedTypes = React.useMemo<SessionType[] | null>(
+    () =>
+      facility
+        ? facility.isInternational
+          ? ["VIDEO", "VOICE", "CHAT"]
+          : ["IN_PERSON", ...(facility.offersVideoFollowUp ? (["VIDEO", "VOICE"] as const) : [])]
+        : null,
+    [facility],
+  );
+  const fees = React.useMemo(
+    () => (p ? p.fees.filter((f) => !allowedTypes || allowedTypes.includes(f.sessionType)) : []),
+    [p, allowedTypes],
+  );
   React.useEffect(() => {
     if (!p || sessionType) return;
     // Pick sensible defaults: video 50 min if offered, else the first fee
-    const f = p.fees.find((x) => x.sessionType === "VIDEO" && x.durationMinutes === 50) ?? p.fees[0];
+    const f =
+      fees.find(
+        (x) =>
+          x.sessionType === (facility && !facility.isInternational ? "IN_PERSON" : "VIDEO") &&
+          x.durationMinutes === 50,
+      ) ?? fees[0];
     if (f) {
       setSessionType(f.sessionType);
       setDuration(f.durationMinutes);
     }
-  }, [p, sessionType]);
+  }, [p, sessionType, fees, facility]);
   React.useEffect(() => {
-    if (p && !p.acceptsAbroad && currency === "USD" && !isAbroad()) setCurrency("ETB");
-  }, [p, currency]);
+    // International partners are paid in USD
+    if (facility?.isInternational) {
+      if (currency !== "USD") setCurrency("USD");
+    } else if (p && !p.acceptsAbroad && currency === "USD" && !isAbroad()) setCurrency("ETB");
+  }, [p, currency, facility]);
 
-  const slots = useSlotDays(p?.id, duration ?? 50);
+  const slots = useSlotDays(p?.id, duration ?? 50, facility?.id);
   React.useEffect(() => {
     if (!date && slots.days.length)
       setDate(
@@ -107,8 +130,8 @@ export default function BookingPage() {
     );
   if (!p || !user) return <Spinner label={t("common.loading")} className="py-24" />;
 
-  const offered = SESSION_TYPES.filter((s) => p.fees.some((f) => f.sessionType === s));
-  const durations = p.fees.filter((f) => f.sessionType === sessionType).map((f) => f.durationMinutes);
+  const offered = SESSION_TYPES.filter((s) => fees.some((f) => f.sessionType === s));
+  const durations = fees.filter((f) => f.sessionType === sessionType).map((f) => f.durationMinutes);
   const fee = p.fees.find((f) => f.sessionType === sessionType && f.durationMinutes === duration);
   const price = followUp ? 0 : fee ? (currency === "USD" ? fee.priceUsd : fee.priceEtb) : 0;
   const tz = clientTimezone();
@@ -130,7 +153,8 @@ export default function BookingPage() {
         shareRealName: shareName,
         isFollowUp: followUp,
         clientNote: note || undefined,
-        secondOpinion: !followUp && secondOpinion,
+        secondOpinion: !followUp && !facility && secondOpinion,
+        facilityId: facility?.id,
       });
       if (b.status !== "HELD") {
         navigate(`/bookings/${b.id}/confirmed`, { replace: true });
@@ -162,6 +186,12 @@ export default function BookingPage() {
           <p className="text-sm text-ink-muted">
             {[p.title, p.fullName].filter(Boolean).join(" ")} · {t(`types.${p.type}`)}
           </p>
+          {facility && (
+            <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-teal">
+              <Building2 className="h-4 w-4" aria-hidden />
+              {t("booking.atFacility", { name: facility.name })}
+            </p>
+          )}
         </div>
       </div>
       <div className="mt-6">
@@ -214,7 +244,7 @@ export default function BookingPage() {
                 </Select>
               </Field>
             )}
-            {(p.acceptsAbroad || isAbroad()) && !followUp && (
+            {(p.acceptsAbroad || isAbroad()) && !followUp && !facility?.isInternational && (
               <Field label={t("booking.payCurrency")}>
                 <Select value={currency} onChange={(e) => setCurrency(e.target.value as "ETB" | "USD")}>
                   <option value="ETB">ETB</option>
@@ -309,7 +339,15 @@ export default function BookingPage() {
                 label={t("booking.shareRealName")}
               />
             )}
-            {!followUp && (
+            {facility?.isInternational && (
+              <Alert tone="info">
+                {t("booking.intlSecondOpinion")}{" "}
+                <Link className="font-medium text-teal underline" to={`/documents?share=${p.id}`}>
+                  {t("booking.shareDocsNow")}
+                </Link>
+              </Alert>
+            )}
+            {!followUp && !facility && (
               <div>
                 <Checkbox
                   checked={secondOpinion}

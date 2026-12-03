@@ -21,7 +21,8 @@ const lazy = (load: () => Promise<{ default: React.ComponentType }>) => {
     </React.Suspense>
   );
 };
-const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) => lazy(() => load().then((m) => ({ default: m[name] })));
+const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType>>, name: K) =>
+  lazy(() => load().then((m) => ({ default: m[name] })));
 
 const router = createBrowserRouter([
   { path: "/login", element: lazy(() => import("./pages/LoginPage")) },
@@ -29,21 +30,34 @@ const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { path: "/", element: lazy(() => import("./pages/DashboardPage")) },
-      { path: "/verification", element: named(() => import("./pages/ProfessionalsPages"), "VerificationPage") },
-      { path: "/professionals", element: named(() => import("./pages/ProfessionalsPages"), "ProfessionalsListPage") },
-      { path: "/professionals/:id", element: named(() => import("./pages/ProfessionalsPages"), "ProfessionalDetailPage") },
+      {
+        path: "/verification",
+        element: named(() => import("./pages/ProfessionalsPages"), "VerificationPage"),
+      },
+      {
+        path: "/professionals",
+        element: named(() => import("./pages/ProfessionalsPages"), "ProfessionalsListPage"),
+      },
+      {
+        path: "/professionals/:id",
+        element: named(() => import("./pages/ProfessionalsPages"), "ProfessionalDetailPage"),
+      },
       { path: "/payments", element: named(() => import("./pages/OperationsPages"), "PaymentsPage") },
       { path: "/bookings", element: named(() => import("./pages/OperationsPages"), "BookingsPage") },
       { path: "/clients", element: named(() => import("./pages/OperationsPages"), "ClientsPage") },
       { path: "/reviews", element: named(() => import("./pages/OperationsPages"), "ReviewsPage") },
       { path: "/support", element: lazy(() => import("./pages/SupportPage")) },
+      { path: "/facilities", element: named(() => import("./pages/FacilityPages"), "FacilitiesAdminPage") },
+      { path: "/facility", element: named(() => import("./pages/FacilityPages"), "FacilityPortalPage") },
       { path: "/settings", element: named(() => import("./pages/SettingsAuditPages"), "SettingsPage") },
       { path: "/audit", element: named(() => import("./pages/SettingsAuditPages"), "AuditPage") },
     ],
   },
 ]);
 
-const qc = new QueryClient({ defaultOptions: { queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false } } });
+const qc = new QueryClient({
+  defaultOptions: { queries: { staleTime: 15_000, retry: 1, refetchOnWindowFocus: false } },
+});
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

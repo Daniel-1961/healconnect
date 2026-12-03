@@ -1,5 +1,10 @@
 // Public discovery API (FR-01 to FR-05, FR-25). No login needed.
-import { type SlotDayDto, formatEthiopian, professionalSearchSchema, slotsQuerySchema } from "@healconnect/shared";
+import {
+  type SlotDayDto,
+  formatEthiopian,
+  professionalSearchSchema,
+  slotsQuerySchema,
+} from "@healconnect/shared";
 import { and, asc, eq } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../../db";
@@ -37,12 +42,20 @@ discoveryRouter.get(
   "/professionals/:id/slots",
   ah(async (req, res) => {
     const q = parse(slotsQuerySchema, req.query);
-    const [p] = await db.select({ id: professionals.id, status: professionals.status, isActive: professionals.isActive }).from(professionals).where(eq(professionals.id, req.params.id!));
+    const [p] = await db
+      .select({ id: professionals.id, status: professionals.status, isActive: professionals.isActive })
+      .from(professionals)
+      .where(eq(professionals.id, req.params.id!));
     if (!p || p.status !== "APPROVED" || !p.isActive) throw notFound("We could not find this professional");
     const to = addDays(q.from, q.days - 1);
-    const data = (await loadScheduleData([p.id], q.from, to)).get(p.id)!;
+    const data = (await loadScheduleData([p.id], q.from, to, { facilityId: q.facilityId })).get(p.id)!;
     const locale = localeOf(req);
-    const days: SlotDayDto[] = generateSlots({ ...data, durationMinutes: q.durationMinutes, fromDate: q.from, days: q.days }).map((d) => ({
+    const days: SlotDayDto[] = generateSlots({
+      ...data,
+      durationMinutes: q.durationMinutes,
+      fromDate: q.from,
+      days: q.days,
+    }).map((d) => ({
       date: d.date,
       ethiopianDate: formatEthiopian(new Date(`${d.date}T12:00:00+03:00`), locale),
       slots: d.slots.map((s) => ({ startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString() })),
@@ -63,10 +76,20 @@ discoveryRouter.get(
 discoveryRouter.get(
   "/crisis-lines",
   ah(async (_req, res) => {
-    const lines = await db.select().from(crisisLines).where(eq(crisisLines.isActive, true)).orderBy(asc(crisisLines.sortOrder));
+    const lines = await db
+      .select()
+      .from(crisisLines)
+      .where(eq(crisisLines.isActive, true))
+      .orderBy(asc(crisisLines.sortOrder));
     const [cc] = await db.select().from(appSettings).where(eq(appSettings.key, "call_center_number"));
     res.json({
-      lines: lines.map((l) => ({ id: l.id, name: l.name, phone: l.phone, description: l.description, available: l.available })),
+      lines: lines.map((l) => ({
+        id: l.id,
+        name: l.name,
+        phone: l.phone,
+        description: l.description,
+        available: l.available,
+      })),
       callCenter: (cc?.value as string | undefined) ?? null,
     });
   }),
@@ -78,7 +101,10 @@ discoveryRouter.get(
     const rows = await db.select().from(appSettings);
     const get = (k: string) => rows.find((r) => r.key === k)?.value;
     res.setHeader("Cache-Control", "public, max-age=300");
-    res.json({ callCenterNumber: get("call_center_number") ?? null, cancellationPolicy: get("cancellation_policy") ?? null });
+    res.json({
+      callCenterNumber: get("call_center_number") ?? null,
+      cancellationPolicy: get("cancellation_policy") ?? null,
+    });
   }),
 );
 

@@ -47,6 +47,18 @@ export const router = createBrowserRouter([
           { path: "/find", element: lazy(() => import("./features/discovery/FindPage")) },
           { path: "/professionals/:slug", element: lazy(() => import("./features/discovery/ProfilePage")) },
           {
+            path: "/facilities",
+            element: lazy(() =>
+              import("./features/facilities/FacilitiesPages").then((m) => ({ default: m.FacilitiesPage })),
+            ),
+          },
+          {
+            path: "/facilities/:slug",
+            element: lazy(() =>
+              import("./features/facilities/FacilitiesPages").then((m) => ({ default: m.FacilityPage })),
+            ),
+          },
+          {
             path: "/specializations",
             element: lazy(() =>
               import("./pages/InfoPages").then((m) => ({ default: m.SpecializationsPage })),

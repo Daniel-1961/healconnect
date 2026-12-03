@@ -1,8 +1,29 @@
 // Prompt 5: professional profile. Clearly shows who can prescribe. City only (privacy). One big "Book a session" button.
 import { type ProfessionalProfileDto, type SlotDayDto, canPrescribe, formatTime } from "@healconnect/shared";
-import { Avatar, Badge, Button, Card, ErrorState, PriceTag, Rating, Skeleton, VerifiedBadge, sessionTypeIcons } from "@healconnect/ui";
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  ErrorState,
+  PriceTag,
+  Rating,
+  Skeleton,
+  VerifiedBadge,
+  sessionTypeIcons,
+} from "@healconnect/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Building2, CalendarClock, GraduationCap, Heart, Info, MapPin, Pill, RotateCcw, Zap } from "lucide-react";
+import {
+  Building2,
+  CalendarClock,
+  GraduationCap,
+  Heart,
+  Info,
+  MapPin,
+  Pill,
+  RotateCcw,
+  Zap,
+} from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
@@ -22,16 +43,27 @@ export default function ProfilePage() {
     queryFn: () => api.get<ProfessionalProfileDto>(`/professionals/${slug}`),
   });
   const p = q.data;
-  useSeo(p ? `${[p.title, p.fullName].filter(Boolean).join(" ")} – ${t(`types.${p.type}`)}` : "", p?.bio ?? undefined);
+  useSeo(
+    p ? `${[p.title, p.fullName].filter(Boolean).join(" ")} – ${t(`types.${p.type}`)}` : "",
+    p?.bio ?? undefined,
+  );
 
   const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
   const slots = useQuery({
     queryKey: ["slots-preview", p?.id],
-    queryFn: () => api.get<{ days: SlotDayDto[] }>(`/professionals/${p!.id}/slots`, { from: today, days: 7, durationMinutes: 50 }),
+    queryFn: () =>
+      api.get<{ days: SlotDayDto[] }>(`/professionals/${p!.id}/slots`, {
+        from: today,
+        days: 7,
+        durationMinutes: 50,
+      }),
     enabled: !!p,
   });
   const [saved, setSaved] = React.useState(false);
-  const fav = useMutation({ mutationFn: () => (saved ? api.delete(`/me/favorites/${p!.id}`) : api.put(`/me/favorites/${p!.id}`)), onSuccess: () => setSaved((s) => !s) });
+  const fav = useMutation({
+    mutationFn: () => (saved ? api.delete(`/me/favorites/${p!.id}`) : api.put(`/me/favorites/${p!.id}`)),
+    onSuccess: () => setSaved((s) => !s),
+  });
 
   if (q.isError) {
     return (q.error as { status?: number }).status === 404 ? (
@@ -43,7 +75,9 @@ export default function ProfilePage() {
   if (!p) return <ProfileSkeleton />;
 
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const nextSlots = (slots.data?.days ?? []).flatMap((d) => d.slots.map((s) => ({ ...s, ethiopian: d.ethiopianDate }))).slice(0, 6);
+  const nextSlots = (slots.data?.days ?? [])
+    .flatMap((d) => d.slots.map((s) => ({ ...s, ethiopian: d.ethiopianDate })))
+    .slice(0, 6);
   const fullName = [p.title, p.fullName].filter(Boolean).join(" ");
   const bookHref = `/book/${p.slug}`;
 
@@ -58,7 +92,13 @@ export default function ProfilePage() {
                 <div className="flex items-start justify-between gap-3">
                   <h1 className="text-2xl font-bold text-navy">{fullName}</h1>
                   {user?.role === "CLIENT" && (
-                    <Button variant="ghost" size="icon" onClick={() => fav.mutate()} aria-pressed={saved} aria-label={saved ? t("profile.saved") : t("profile.save")}>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => fav.mutate()}
+                      aria-pressed={saved}
+                      aria-label={saved ? t("profile.saved") : t("profile.save")}
+                    >
                       <Heart className={saved ? "h-5 w-5 fill-danger text-danger" : "h-5 w-5"} aria-hidden />
                     </Button>
                   )}
@@ -71,7 +111,12 @@ export default function ProfilePage() {
                       {t("common.canPrescribe")}
                     </Badge>
                   )}
-                  <Rating value={p.rating} label={t("common.ratingLabel", { value: p.rating.toFixed(1) })} count={p.reviewCount} countLabel={t("common.reviews", { count: p.reviewCount })} />
+                  <Rating
+                    value={p.rating}
+                    label={t("common.ratingLabel", { value: p.rating.toFixed(1) })}
+                    count={p.reviewCount}
+                    countLabel={t("common.reviews", { count: p.reviewCount })}
+                  />
                 </div>
                 <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted">
                   <li className="inline-flex items-center gap-1">
@@ -134,7 +179,12 @@ export default function ProfilePage() {
                   {p.facilities.map((f) => (
                     <li key={f.id} className="flex items-center gap-2 text-ink">
                       <Building2 className="h-4 w-4 text-teal" aria-hidden />
-                      {f.name}, {f.city}
+                      <Link
+                        to={`/facilities/${f.slug}`}
+                        className="text-teal underline-offset-2 hover:underline"
+                      >
+                        {f.name}, {f.city}
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -164,7 +214,9 @@ export default function ProfilePage() {
                     <li key={r.id} className="py-4">
                       <div className="flex items-center justify-between">
                         <Rating value={r.rating} label={t("common.ratingLabel", { value: r.rating })} />
-                        <span className="text-sm text-ink-muted">{new Date(r.createdAt).toLocaleDateString()}</span>
+                        <span className="text-sm text-ink-muted">
+                          {new Date(r.createdAt).toLocaleDateString()}
+                        </span>
                       </div>
                       {r.text && <p className="mt-2 text-ink">{r.text}</p>}
                       {r.authorName && <p className="mt-1 text-sm text-ink-muted">— {r.authorName}</p>}
@@ -192,7 +244,8 @@ export default function ProfilePage() {
                   <li key={f.id} className="flex items-center justify-between gap-3 py-2.5">
                     <span className="inline-flex items-center gap-2 text-ink">
                       <Icon className="h-4 w-4 text-ink-muted" aria-hidden />
-                      {t(`sessionTypes.${f.sessionType}`)} · {t("common.minutes", { count: f.durationMinutes })}
+                      {t(`sessionTypes.${f.sessionType}`)} ·{" "}
+                      {t("common.minutes", { count: f.durationMinutes })}
                     </span>
                     <PriceTag amount={currency === "USD" ? f.priceUsd : f.priceEtb} currency={currency} />
                   </li>
@@ -241,7 +294,12 @@ export default function ProfilePage() {
                     >
                       <span className="block font-semibold text-navy">{formatTime(s.startsAt, tz)}</span>
                       <span className="block text-xs text-ink-muted">
-                        {new Date(s.startsAt).toLocaleDateString(undefined, { timeZone: tz, weekday: "short", day: "numeric", month: "short" })}
+                        {new Date(s.startsAt).toLocaleDateString(undefined, {
+                          timeZone: tz,
+                          weekday: "short",
+                          day: "numeric",
+                          month: "short",
+                        })}
                       </span>
                     </Link>
                   </li>

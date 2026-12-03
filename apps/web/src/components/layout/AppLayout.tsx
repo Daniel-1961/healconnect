@@ -13,7 +13,11 @@ import { LanguageFirstVisit } from "./LanguageFirstVisit";
 export function Logo() {
   const { t } = useTranslation();
   return (
-    <Link to="/" className="flex min-h-touch items-center gap-2 font-bold text-navy" aria-label={t("nav.home")}>
+    <Link
+      to="/"
+      className="flex min-h-touch items-center gap-2 font-bold text-navy"
+      aria-label={t("nav.home")}
+    >
       <span className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-teal">
         <Heart className="h-5 w-5 fill-white text-white" aria-hidden />
       </span>
@@ -55,7 +59,10 @@ export function AppLayout() {
 
   return (
     <div className="flex min-h-screen flex-col">
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:p-3">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-surface focus:p-3"
+      >
         {t("nav.skipToContent")}
       </a>
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
@@ -86,7 +93,9 @@ export function AppLayout() {
                   aria-label={t("nav.notifications")}
                 >
                   <Bell className="h-5 w-5 text-navy" aria-hidden />
-                  {unread > 0 && <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-teal" aria-hidden />}
+                  {unread > 0 && (
+                    <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-teal" aria-hidden />
+                  )}
                 </Link>
                 <Button asChild variant="secondary" size="sm" className="hidden sm:inline-flex">
                   <Link to={isPro ? "/pro" : "/bookings"}>
@@ -112,7 +121,13 @@ export function AppLayout() {
         </div>
       </header>
 
-      <Drawer open={menuOpen} onOpenChange={setMenuOpen} title={t("nav.menu")} closeLabel={t("common.close")} side="right">
+      <Drawer
+        open={menuOpen}
+        onOpenChange={setMenuOpen}
+        title={t("nav.menu")}
+        closeLabel={t("common.close")}
+        side="right"
+      >
         <nav className="flex flex-col gap-1" aria-label="Mobile">
           {[
             { to: "/", label: t("nav.home") },
@@ -132,7 +147,11 @@ export function AppLayout() {
             { to: "/support", label: t("nav.support") },
             { to: "/pro/apply", label: t("nav.forProfessionals") },
           ].map((l) => (
-            <NavLink key={l.to} to={l.to} className="flex min-h-[48px] items-center rounded-lg px-3 text-base font-medium text-ink hover:bg-page">
+            <NavLink
+              key={l.to}
+              to={l.to}
+              className="flex min-h-[48px] items-center rounded-lg px-3 text-base font-medium text-ink hover:bg-page"
+            >
               {l.label}
             </NavLink>
           ))}
@@ -148,7 +167,9 @@ export function AppLayout() {
 
       <Footer />
       {/* FR-25: visible on every client page (the professional portal has its own help link in support) */}
-      {!location.pathname.startsWith("/pro") && <CrisisButton label={t("crisis.button")} onClick={openCrisis} />}
+      {!location.pathname.startsWith("/pro") && (
+        <CrisisButton label={t("crisis.button")} onClick={openCrisis} />
+      )}
       <LanguageFirstVisit />
     </div>
   );
@@ -167,6 +188,11 @@ function Footer() {
           <li>
             <Link className="text-ink hover:text-teal" to="/how-it-works">
               {t("nav.howItWorks")}
+            </Link>
+          </li>
+          <li>
+            <Link className="text-ink hover:text-teal" to="/facilities">
+              {t("facility.title")}
             </Link>
           </li>
           <li>

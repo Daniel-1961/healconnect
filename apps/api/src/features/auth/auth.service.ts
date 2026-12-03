@@ -7,7 +7,14 @@ import { authenticator } from "otplib";
 import type { MeDto, Role, UiLocale } from "@healconnect/shared";
 import { config, isProd } from "../../config";
 import { db } from "../../db";
-import { clients, notificationPreferences, otpCodes, professionals, refreshTokens, users } from "../../db/schema";
+import {
+  clients,
+  notificationPreferences,
+  otpCodes,
+  professionals,
+  refreshTokens,
+  users,
+} from "../../db/schema";
 import { decrypt, encrypt, randomToken, sha256 } from "../../lib/crypto";
 import { badRequest, unauthorized } from "../../lib/errors";
 import { type AccessClaims, REFRESH_TTL_DAYS, signAccessToken } from "../../lib/jwt";
@@ -19,15 +26,33 @@ export const OTP_RESEND_MS = 60_000;
 export const REFRESH_COOKIE = "hc_rt";
 
 // ---------- OTP ----------
-export async function requestOtp(phone: string, purpose: "LOGIN" | "SIGNUP"): Promise<{ resendInSeconds: number }> {
-  const [last] = await db.select().from(otpCodes).where(eq(otpCodes.phone, phone)).orderBy(desc(otpCodes.createdAt)).limit(1);
+export async function requestOtp(
+  phone: string,
+  purpose: "LOGIN" | "SIGNUP",
+): Promise<{ resendInSeconds: number }> {
+  const [last] = await db
+    .select()
+    .from(otpCodes)
+    .where(eq(otpCodes.phone, phone))
+    .orderBy(desc(otpCodes.createdAt))
+    .limit(1);
   if (last && Date.now() - last.createdAt.getTime() < OTP_RESEND_MS) {
     return { resendInSeconds: Math.ceil((OTP_RESEND_MS - (Date.now() - last.createdAt.getTime())) / 1000) };
   }
   const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
-  await db.insert(otpCodes).values({ phone, codeHash: sha256(`${phone}:${code}`), purpose, expiresAt: new Date(Date.now() + OTP_TTL_MS) });
+  await db
+    .insert(otpCodes)
+    .values({
+      phone,
+      codeHash: sha256(`${phone}:${code}`),
+      purpose,
+      expiresAt: new Date(Date.now() + OTP_TTL_MS),
+    });
   // Discreet: no mention of mental health (FR-16)
-  await getSmsProvider().send(phone, `Your HealConnect code is ${code}. It expires in 5 minutes. Do not share it.`);
+  await getSmsProvider().send(
+    phone,
+    `Your HealConnect code is ${code}. It expires in 5 minutes. Do not share it.`,
+  );
   return { resendInSeconds: OTP_RESEND_MS / 1000 };
 }
 
@@ -39,10 +64,14 @@ export async function verifyOtp(phone: string, code: string): Promise<void> {
     .orderBy(desc(otpCodes.createdAt))
     .limit(1);
   if (!otp) throw badRequest("The code has expired. Please ask for a new one.", "OTP_EXPIRED");
-  if (otp.attempts >= OTP_MAX_ATTEMPTS) throw badRequest("Too many tries. Please ask for a new code.", "OTP_LOCKED");
+  if (otp.attempts >= OTP_MAX_ATTEMPTS)
+    throw badRequest("Too many tries. Please ask for a new code.", "OTP_LOCKED");
   const ok = crypto.timingSafeEqual(Buffer.from(otp.codeHash), Buffer.from(sha256(`${phone}:${code}`)));
   if (!ok) {
-    await db.update(otpCodes).set({ attempts: otp.attempts + 1 }).where(eq(otpCodes.id, otp.id));
+    await db
+      .update(otpCodes)
+      .set({ attempts: otp.attempts + 1 })
+      .where(eq(otpCodes.id, otp.id));
     throw badRequest("The code is not correct", "OTP_INVALID");
   }
   await db.update(otpCodes).set({ consumedAt: new Date() }).where(eq(otpCodes.id, otp.id));
@@ -102,15 +131,29 @@ export function slugify(name: string): string {
   );
 }
 
-export async function createProfessionalUser(input: { email: string; passwordHash: string; fullName: string; phone: string; language?: string }) {
+export async function createProfessionalUser(input: {
+  email: string;
+  passwordHash: string;
+  fullName: string;
+  phone: string;
+  language?: string;
+}) {
   return db.transaction(async (tx) => {
     const [user] = await tx
       .insert(users)
-      .values({ role: "PROFESSIONAL", email: input.email, phone: input.phone, passwordHash: input.passwordHash, language: input.language ?? "en" })
+      .values({
+        role: "PROFESSIONAL",
+        email: input.email,
+        phone: input.phone,
+        passwordHash: input.passwordHash,
+        language: input.language ?? "en",
+      })
       .returning();
     await tx.insert(professionals).values({
       userId: user!.id,
-      slug: `${slugify(input.fullName)}-${randomToken(4).toLowerCase().replace(/[^a-z0-9]/g, "")}`,
+      slug: `${slugify(input.fullName)}-${randomToken(4)
+        .toLowerCase()
+        .replace(/[^a-z0-9]/g, "")}`,
       fullName: input.fullName,
       personalPhone: input.phone,
       personalEmail: input.email,
@@ -122,16 +165,27 @@ export async function createProfessionalUser(input: { email: string; passwordHas
 }
 
 export const hashPassword = (p: string) => bcrypt.hash(p, 12);
-export const checkPassword = (p: string, hash: string | null) => (hash ? bcrypt.compare(p, hash) : Promise.resolve(false));
+export const checkPassword = (p: string, hash: string | null) =>
+  hash ? bcrypt.compare(p, hash) : Promise.resolve(false);
 
 // ---------- Tokens ----------
 async function claimsFor(userId: string): Promise<AccessClaims> {
   const user = await db.query.users.findFirst({
     where: eq(users.id, userId),
-    with: { client: { columns: { id: true } }, professional: { columns: { id: true } }, supportAgent: { columns: { id: true } } },
+    with: {
+      client: { columns: { id: true } },
+      professional: { columns: { id: true } },
+      supportAgent: { columns: { id: true } },
+    },
   });
   if (!user || !user.isActive || user.deletedAt) throw unauthorized("This account is not active");
-  return { sub: user.id, role: user.role as Role, cid: user.client?.id, pid: user.professional?.id, aid: user.supportAgent?.id };
+  return {
+    sub: user.id,
+    role: user.role as Role,
+    cid: user.client?.id,
+    pid: user.professional?.id,
+    aid: user.supportAgent?.id,
+  };
 }
 
 export async function issueTokens(userId: string, userAgent?: string, family?: string) {
@@ -150,10 +204,17 @@ export async function issueTokens(userId: string, userAgent?: string, family?: s
 
 /** Rotation with reuse detection: if an old token is presented again, revoke the whole family. */
 export async function rotateRefreshToken(token: string, userAgent?: string) {
-  const [row] = await db.select().from(refreshTokens).where(eq(refreshTokens.tokenHash, sha256(token))).limit(1);
+  const [row] = await db
+    .select()
+    .from(refreshTokens)
+    .where(eq(refreshTokens.tokenHash, sha256(token)))
+    .limit(1);
   if (!row) throw unauthorized("Please log in again", "REFRESH_INVALID");
   if (row.revokedAt) {
-    await db.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.family, row.family), isNull(refreshTokens.revokedAt)));
+    await db
+      .update(refreshTokens)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(refreshTokens.family, row.family), isNull(refreshTokens.revokedAt)));
     throw unauthorized("Please log in again", "REFRESH_REUSED");
   }
   if (row.expiresAt < new Date()) throw unauthorized("Please log in again", "REFRESH_EXPIRED");
@@ -162,11 +223,17 @@ export async function rotateRefreshToken(token: string, userAgent?: string) {
 }
 
 export async function revokeRefreshToken(token: string) {
-  await db.update(refreshTokens).set({ revokedAt: new Date() }).where(eq(refreshTokens.tokenHash, sha256(token)));
+  await db
+    .update(refreshTokens)
+    .set({ revokedAt: new Date() })
+    .where(eq(refreshTokens.tokenHash, sha256(token)));
 }
 
 export async function revokeAllForUser(userId: string) {
-  await db.update(refreshTokens).set({ revokedAt: new Date() }).where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
+  await db
+    .update(refreshTokens)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt)));
 }
 
 export function setRefreshCookie(res: Response, token: string) {
@@ -196,11 +263,19 @@ export function checkTotp(encryptedSecret: string | null, token: string): boolea
 export const encryptTotpSecret = (s: string) => encrypt(s);
 
 // ---------- Google ----------
-export async function verifyGoogleIdToken(idToken: string): Promise<{ sub: string; email: string; name?: string }> {
+export async function verifyGoogleIdToken(
+  idToken: string,
+): Promise<{ sub: string; email: string; name?: string }> {
   if (!config.GOOGLE_CLIENT_ID) throw badRequest("Google sign-in is not set up yet", "GOOGLE_DISABLED");
   const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
   if (!res.ok) throw unauthorized("Google sign-in failed");
-  const data = (await res.json()) as { aud?: string; sub?: string; email?: string; email_verified?: string; name?: string };
+  const data = (await res.json()) as {
+    aud?: string;
+    sub?: string;
+    email?: string;
+    email_verified?: string;
+    name?: string;
+  };
   if (data.aud !== config.GOOGLE_CLIENT_ID || !data.sub || !data.email || data.email_verified !== "true") {
     throw unauthorized("Google sign-in failed");
   }
@@ -236,4 +311,6 @@ export async function getMe(userId: string): Promise<MeDto> {
   };
 }
 
-export const isStaffRole = (r: Role) => r === "ADMIN" || r === "SUPER_ADMIN" || r === "SUPPORT_AGENT";
+/** Staff log in with email and mandatory two-step check. Facility admins see bookings, so they count as staff. */
+export const isStaffRole = (r: Role) =>
+  r === "ADMIN" || r === "SUPER_ADMIN" || r === "SUPPORT_AGENT" || r === "FACILITY_ADMIN";
