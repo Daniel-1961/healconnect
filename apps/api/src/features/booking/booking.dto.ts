@@ -1,25 +1,70 @@
 import type { BookingDto, BookingStatus, ProfessionalType } from "@healconnect/shared";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
-import { bookings, clients, familyMembers, paymentTransactions, professionals, sessions } from "../../db/schema";
+import {
+  bookings,
+  clients,
+  familyMembers,
+  paymentTransactions,
+  professionals,
+  reviews,
+  sessions,
+} from "../../db/schema";
 import { getCancellationPolicy } from "../../lib/settings";
 import { contactFor } from "../payments/payment.service";
 import { canReschedule, refundPercent } from "./policy";
 
-type Viewer = { kind: "client"; clientId: string } | { kind: "professional"; professionalId: string } | { kind: "staff" };
+type Viewer =
+  { kind: "client"; clientId: string } | { kind: "professional"; professionalId: string } | { kind: "staff" };
 
 /** Build booking DTOs. Anonymity (FR-16): professionals see the nickname unless the client shared the real name. */
-export async function toBookingDtos(rows: (typeof bookings.$inferSelect)[], viewer: Viewer): Promise<BookingDto[]> {
+export async function toBookingDtos(
+  rows: (typeof bookings.$inferSelect)[],
+  viewer: Viewer,
+): Promise<BookingDto[]> {
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
   const policy = await getCancellationPolicy();
   const [pros, cls, pays, sess, fams] = await Promise.all([
-    db.select().from(professionals).where(inArray(professionals.id, [...new Set(rows.map((r) => r.professionalId))])),
-    db.select().from(clients).where(inArray(clients.id, [...new Set(rows.map((r) => r.clientId))])),
-    db.select().from(paymentTransactions).where(inArray(paymentTransactions.bookingId, ids)).orderBy(desc(paymentTransactions.createdAt)),
-    db.select({ id: sessions.id, bookingId: sessions.bookingId }).from(sessions).where(inArray(sessions.bookingId, ids)),
-    db.select().from(familyMembers).where(inArray(familyMembers.id, rows.map((r) => r.familyMemberId).filter((x): x is string => !!x))),
+    db
+      .select()
+      .from(professionals)
+      .where(inArray(professionals.id, [...new Set(rows.map((r) => r.professionalId))])),
+    db
+      .select()
+      .from(clients)
+      .where(inArray(clients.id, [...new Set(rows.map((r) => r.clientId))])),
+    db
+      .select()
+      .from(paymentTransactions)
+      .where(inArray(paymentTransactions.bookingId, ids))
+      .orderBy(desc(paymentTransactions.createdAt)),
+    db
+      .select({ id: sessions.id, bookingId: sessions.bookingId })
+      .from(sessions)
+      .where(inArray(sessions.bookingId, ids)),
+    db
+      .select()
+      .from(familyMembers)
+      .where(
+        inArray(
+          familyMembers.id,
+          rows.map((r) => r.familyMemberId).filter((x): x is string => !!x),
+        ),
+      ),
   ]);
+  // Sessions the client already rated: the "rate" button is hidden for them
+  const sessIds = sess.map((x) => x.id);
+  const rated = new Set(
+    sessIds.length
+      ? (
+          await db
+            .select({ sessionId: reviews.sessionId })
+            .from(reviews)
+            .where(inArray(reviews.sessionId, sessIds))
+        ).map((r) => r.sessionId)
+      : [],
+  );
   const now = new Date();
   const out: BookingDto[] = [];
   for (const b of rows) {
@@ -42,15 +87,27 @@ export async function toBookingDtos(rows: (typeof bookings.$inferSelect)[], view
       price: b.price,
       currency: b.currency,
       isFollowUp: b.kind === "FOLLOW_UP",
-      professional: { id: p.id, slug: p.slug, fullName: p.fullName, title: p.title, type: p.type as ProfessionalType, photoUrl: p.photoUrl },
+      professional: {
+        id: p.id,
+        slug: p.slug,
+        fullName: p.fullName,
+        title: p.title,
+        type: p.type as ProfessionalType,
+        photoUrl: p.photoUrl,
+      },
       client: { id: c.id, displayName: fam ? `${fam.name} (${baseName})` : baseName },
       payment: pay ? { id: pay.id, status: pay.status, reference: pay.reference } : null,
       sessionId: sess.find((s) => s.bookingId === b.id)?.id ?? null,
+      reviewed: rated.has(sess.find((s) => s.bookingId === b.id)?.id ?? ""),
       canCancel: (b.status === "HELD" || active) && b.startsAt > now,
       canReschedule: active && canReschedule(b.startsAt, now, b.rescheduleCount, policy),
       refundPercent: active ? refundPercent(b.startsAt, now, "CLIENT", policy) : 0,
       contact: viewer.kind === "client" ? await contactFor(b.id, viewer.clientId) : null,
-      canUnlockContact: viewer.kind === "client" && p.allowContactUnlock && b.price > 0 && ["CONFIRMED", "COMPLETED"].includes(b.status),
+      canUnlockContact:
+        viewer.kind === "client" &&
+        p.allowContactUnlock &&
+        b.price > 0 &&
+        ["CONFIRMED", "COMPLETED"].includes(b.status),
       createdAt: b.createdAt.toISOString(),
     });
   }

@@ -5,7 +5,7 @@ import {
   professionalSearchSchema,
   slotsQuerySchema,
 } from "@healconnect/shared";
-import { and, asc, eq } from "drizzle-orm";
+import { and, isNull, asc, eq } from "drizzle-orm";
 import { Router } from "express";
 import { db } from "../../db";
 import { appSettings, crisisLines, documents, professionals } from "../../db/schema";
@@ -116,7 +116,13 @@ discoveryRouter.get(
       .select({ key: documents.storageKey, mime: documents.mimeType, status: professionals.status })
       .from(documents)
       .innerJoin(professionals, eq(professionals.id, documents.ownerProfessionalId))
-      .where(and(eq(documents.ownerProfessionalId, req.params.professionalId!), eq(documents.kind, "PHOTO")))
+      .where(
+        and(
+          eq(documents.ownerProfessionalId, req.params.professionalId!),
+          eq(documents.kind, "PHOTO"),
+          isNull(documents.deletedAt),
+        ),
+      )
       .limit(1);
     if (!row || row.status !== "APPROVED") throw notFound();
     res.setHeader("Content-Type", row.mime);

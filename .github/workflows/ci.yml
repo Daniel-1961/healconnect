@@ -1,0 +1,103 @@
+# Runs on every pull request and on main (Prompt 23): typecheck, lint, unit + integration tests with coverage,
+# end-to-end tests with Playwright, and a mobile bundle check.
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: healconnect
+          POSTGRES_PASSWORD: healconnect
+          POSTGRES_DB: healconnect_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U healconnect" --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    env:
+      TEST_DATABASE_URL: postgresql://healconnect:healconnect@localhost:5432/healconnect_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm -r --filter "./apps/*" --filter "./packages/*" exec tsc --noEmit
+      - name: Lint
+        run: pnpm exec eslint --max-warnings=0 --no-warn-ignored "apps/**/*.{ts,tsx}" "packages/**/*.{ts,tsx}"
+      - name: Shared and mobile unit tests
+        run: |
+          pnpm --filter @healconnect/shared test
+          pnpm --filter @healconnect/mobile test
+      - name: API unit + integration tests with coverage
+        run: pnpm --filter @healconnect/api test:coverage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: api-coverage, path: apps/api/coverage }
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_USER: healconnect, POSTGRES_PASSWORD: healconnect, POSTGRES_DB: healconnect }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U healconnect" --health-interval 5s --health-retries 10
+      redis:
+        image: redis:7
+        ports: ["6379:6379"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Prepare API env (test-only secrets)
+        run: |
+          cp apps/api/.env.example apps/api/.env
+          sed -i "s|^DATA_ENCRYPTION_KEY=.*|DATA_ENCRYPTION_KEY=$(openssl rand -base64 32)|" apps/api/.env
+          sed -i "s|^DEV_TOOLS=.*|DEV_TOOLS=true|; s|^AUTH_RATE_LIMIT=.*|AUTH_RATE_LIMIT=300|" apps/api/.env
+          echo "VOICE_WEBHOOK_SECRET=ci-voice" >> apps/api/.env
+      - run: pnpm --filter @healconnect/api db:migrate
+      - name: Start API, web and admin
+        run: |
+          (cd apps/api && npx tsx --env-file=.env src/index.ts > /tmp/api.log 2>&1 &)
+          (cd apps/web && npx vite --port 5173 --strictPort > /tmp/web.log 2>&1 &)
+          (cd apps/admin && npx vite --port 5174 --strictPort > /tmp/admin.log 2>&1 &)
+          npx wait-on http://localhost:4000/health http://localhost:5173 http://localhost:5174 --timeout 90000
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: playwright-report, path: "playwright-report\ntest-results\n/tmp/*.log" }
+
+  mobile:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - name: Android bundle builds
+        run: cd apps/mobile && CI=1 npx expo export --platform android --output-dir dist-android

@@ -7,7 +7,20 @@ const [c] = await db.select().from(clients).where(eq(clients.userId, cu!.id));
 const [pu] = await db.select().from(users).where(eq(users.email, "pro1@healconnect.et"));
 const [p] = await db.select().from(professionals).where(eq(professionals.userId, pu!.id));
 const startsAt = new Date(Date.now() + 2 * 60_000);
-const [b] = await db.insert(bookings).values({ clientId: c!.id, professionalId: p!.id, sessionType: "CHAT", durationMinutes: 30, startsAt, endsAt: new Date(startsAt.getTime() + 30 * 60_000), status: "CONFIRMED", price: 450 }).returning();
+const [b] = await db
+  .insert(bookings)
+  .values({
+    clientId: c!.id,
+    professionalId: p!.id,
+    sessionType: "CHAT",
+    durationMinutes: 30,
+    startsAt,
+    endsAt: new Date(startsAt.getTime() + 30 * 60_000),
+    status: "CONFIRMED",
+    price: 450,
+  })
+  .returning();
 await db.insert(sessions).values({ bookingId: b!.id, roomName: `hc-${b!.id}` });
-console.log(b!.id);
+// The e2e test reads the id from stdout
+process.stdout.write(`${b!.id}\n`);
 await pool.end();

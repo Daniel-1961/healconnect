@@ -148,6 +148,8 @@ export interface BookingDto {
   client: { id: string; displayName: string };
   payment: { id: string; status: PaymentStatus; reference: string } | null;
   sessionId: string | null;
+  /** The client already left a review for this session. */
+  reviewed: boolean;
   canCancel: boolean;
   canReschedule: boolean;
   refundPercent: number;

@@ -19,7 +19,12 @@ import { passwordResetTokens, users } from "../../db/schema";
 import { audit } from "../../lib/audit";
 import { randomToken, sha256 } from "../../lib/crypto";
 import { badRequest, conflict, unauthorized } from "../../lib/errors";
-import { signSignupTicket, signTwoFactorTicket, verifySignupTicket, verifyTwoFactorTicket } from "../../lib/jwt";
+import {
+  signSignupTicket,
+  signTwoFactorTicket,
+  verifySignupTicket,
+  verifyTwoFactorTicket,
+} from "../../lib/jwt";
 import { ah, parse } from "../../lib/validate";
 import { sendEmail } from "../../providers/email";
 import {
@@ -51,7 +56,7 @@ export const authRouter = Router();
 // Stricter limit on auth endpoints to slow brute force.
 const authLimiter = rateLimit({
   windowMs: 15 * 60_000,
-  limit: isTest ? 10_000 : 30,
+  limit: isTest ? 10_000 : config.AUTH_RATE_LIMIT, // 30 by default; raise only in development for e2e runs
   standardHeaders: "draft-7",
   legacyHeaders: false,
   message: { error: { code: "RATE_LIMITED", message: "Too many tries. Please wait 15 minutes." } },
@@ -83,7 +88,8 @@ authRouter.post(
     const input = parse(otpVerifySchema, req.body);
     await verifyOtp(input.phone, input.code);
     let [user] = await db.select().from(users).where(eq(users.phone, input.phone)).limit(1);
-    if (user && isStaffRole(user.role as Role)) throw unauthorized("Staff must log in with email and two-step check");
+    if (user && isStaffRole(user.role as Role))
+      throw unauthorized("Staff must log in with email and two-step check");
     if (!user) {
       // New user: needs a nickname and consent to finish sign-up (FR-16)
       if (!input.nickname || !input.consent) {
@@ -112,7 +118,13 @@ authRouter.post(
 const completeSchema = z.object({
   signupTicket: z.string().min(10),
   nickname: z.string().trim().min(2).max(40),
-  fullName: z.string().trim().min(2).max(100).optional().or(z.literal("").transform(() => undefined)),
+  fullName: z
+    .string()
+    .trim()
+    .min(2)
+    .max(100)
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
   isAnonymous: z.boolean().default(true),
   language: z.enum(["en", "am", "om"]).optional(),
   timezone: z.string().max(60).optional(),
@@ -143,7 +155,11 @@ authRouter.post(
   "/auth/signup/email",
   ah(async (req, res) => {
     const input = parse(emailSignupSchema, req.body);
-    const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
+    const [exists] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, input.email))
+      .limit(1);
     if (exists) throw conflict("An account with this email already exists. Please log in.", "EMAIL_TAKEN");
     const user = await createClientUser({
       email: input.email,
@@ -166,8 +182,12 @@ authRouter.post(
     const { email, password, totp } = parse(emailLoginSchema, req.body);
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
     // Same message and similar timing for unknown email and wrong password
-    const ok = await checkPassword(password, user?.passwordHash ?? "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv");
-    if (!user || !ok || !user.isActive || user.deletedAt) throw unauthorized("Email or password is not correct", "INVALID_CREDENTIALS");
+    const ok = await checkPassword(
+      password,
+      user?.passwordHash ?? "$2a$12$invalidinvalidinvalidinvalidinvalidinvalidinvalidinv",
+    );
+    if (!user || !ok || !user.isActive || user.deletedAt)
+      throw unauthorized("Email or password is not correct", "INVALID_CREDENTIALS");
 
     const staff = isStaffRole(user.role as Role);
     // Staff: two-factor is mandatory (FR-08). Others: only if they turned it on.
@@ -180,14 +200,21 @@ authRouter.post(
         res.json({ twoFactorRequired: true, ticket: signTwoFactorTicket(user.id) });
         return;
       }
-      if (!checkTotp(user.twoFactorSecretEncrypted, totp)) throw unauthorized("The code is not correct", "TOTP_INVALID");
+      if (!checkTotp(user.twoFactorSecretEncrypted, totp))
+        throw unauthorized("The code is not correct", "TOTP_INVALID");
     }
     await audit(req, "auth.login", "user", user.id, { role: user.role }, user.id);
     await sendSession(req, res, user.id);
   }),
 );
 
-const ticketSchema = z.object({ ticket: z.string().min(10), totp: z.string().regex(/^\d{6}$/).optional() });
+const ticketSchema = z.object({
+  ticket: z.string().min(10),
+  totp: z
+    .string()
+    .regex(/^\d{6}$/)
+    .optional(),
+});
 
 function userIdFromTicket(ticket: string): string {
   try {
@@ -221,7 +248,10 @@ authRouter.post(
     if (!user) throw unauthorized();
     if (user.twoFactorEnabled) throw badRequest("Two-step login is already on");
     const { secret, otpauthUrl } = newTotpSecret(user.email ?? user.id);
-    await db.update(users).set({ twoFactorSecretEncrypted: encryptTotpSecret(secret) }).where(eq(users.id, user.id));
+    await db
+      .update(users)
+      .set({ twoFactorSecretEncrypted: encryptTotpSecret(secret) })
+      .where(eq(users.id, user.id));
     res.json({ secret, otpauthUrl });
   }),
 );
@@ -232,7 +262,8 @@ authRouter.post(
     const { ticket, totp } = parse(ticketSchema, req.body);
     const userId = userIdFromTicket(ticket);
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
-    if (!user || !totp || !checkTotp(user.twoFactorSecretEncrypted, totp)) throw unauthorized("The code is not correct", "TOTP_INVALID");
+    if (!user || !totp || !checkTotp(user.twoFactorSecretEncrypted, totp))
+      throw unauthorized("The code is not correct", "TOTP_INVALID");
     await db.update(users).set({ twoFactorEnabled: true }).where(eq(users.id, user.id));
     await audit(req, "auth.2fa_enabled", "user", user.id, undefined, user.id);
     await sendSession(req, res, user.id);
@@ -249,11 +280,17 @@ authRouter.post(
     if (!user) {
       const [byEmail] = await db.select().from(users).where(eq(users.email, g.email)).limit(1);
       if (byEmail) {
-        if (isStaffRole(byEmail.role as Role)) throw unauthorized("Staff must log in with email and two-step check");
+        if (isStaffRole(byEmail.role as Role))
+          throw unauthorized("Staff must log in with email and two-step check");
         [user] = await db.update(users).set({ googleId: g.sub }).where(eq(users.id, byEmail.id)).returning();
       } else {
         // Anonymous by default: nickname from the first name only
-        user = await createClientUser({ email: g.email, googleId: g.sub, nickname: g.name?.split(" ")[0] ?? "Friend", consent: true });
+        user = await createClientUser({
+          email: g.email,
+          googleId: g.sub,
+          nickname: g.name?.split(" ")[0] ?? "Friend",
+          consent: true,
+        });
       }
     }
     await sendSession(req, res, user!.id);
@@ -265,9 +302,17 @@ authRouter.post(
   "/auth/pro/signup",
   ah(async (req, res) => {
     const input = parse(professionalSignupSchema, req.body);
-    const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email)).limit(1);
+    const [exists] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, input.email))
+      .limit(1);
     if (exists) throw conflict("An account with this email already exists. Please log in.", "EMAIL_TAKEN");
-    const [phoneTaken] = await db.select({ id: users.id }).from(users).where(eq(users.phone, input.phone)).limit(1);
+    const [phoneTaken] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.phone, input.phone))
+      .limit(1);
     if (phoneTaken) throw conflict("This phone number is already used by another account.", "PHONE_TAKEN");
     const user = await createProfessionalUser({ ...input, passwordHash: await hashPassword(input.password) });
     await audit(req, "professional.signup", "user", user.id, undefined, user.id);
@@ -280,7 +325,8 @@ authRouter.post(
 authRouter.post(
   "/auth/refresh",
   ah(async (req, res) => {
-    const token = (req.cookies?.[REFRESH_COOKIE] as string | undefined) ?? (req.body?.refreshToken as string | undefined);
+    const token =
+      (req.cookies?.[REFRESH_COOKIE] as string | undefined) ?? (req.body?.refreshToken as string | undefined);
     if (!token) throw unauthorized("Please log in", "NO_REFRESH");
     try {
       const { accessToken, refreshToken } = await rotateRefreshToken(token, req.headers["user-agent"]);
@@ -296,7 +342,8 @@ authRouter.post(
 authRouter.post(
   "/auth/logout",
   ah(async (req, res) => {
-    const token = (req.cookies?.[REFRESH_COOKIE] as string | undefined) ?? (req.body?.refreshToken as string | undefined);
+    const token =
+      (req.cookies?.[REFRESH_COOKIE] as string | undefined) ?? (req.body?.refreshToken as string | undefined);
     if (token) await revokeRefreshToken(token);
     clearRefreshCookie(res);
     res.status(204).end();
@@ -322,7 +369,9 @@ authRouter.post(
     const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
     if (user) {
       const token = randomToken(32);
-      await db.insert(passwordResetTokens).values({ userId: user.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + 30 * 60_000) });
+      await db
+        .insert(passwordResetTokens)
+        .values({ userId: user.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + 30 * 60_000) });
       await sendEmail(
         email,
         "Reset your HealConnect password",
@@ -341,14 +390,25 @@ authRouter.post(
     const [row] = await db
       .select()
       .from(passwordResetTokens)
-      .where(and(eq(passwordResetTokens.tokenHash, sha256(token)), isNull(passwordResetTokens.usedAt), gt(passwordResetTokens.expiresAt, new Date())))
+      .where(
+        and(
+          eq(passwordResetTokens.tokenHash, sha256(token)),
+          isNull(passwordResetTokens.usedAt),
+          gt(passwordResetTokens.expiresAt, new Date()),
+        ),
+      )
       .limit(1);
     if (!row) throw badRequest("This link has expired. Please ask for a new one.", "RESET_INVALID");
-    await db.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, row.userId));
-    await db.update(passwordResetTokens).set({ usedAt: new Date() }).where(eq(passwordResetTokens.id, row.id));
+    await db
+      .update(users)
+      .set({ passwordHash: await hashPassword(password) })
+      .where(eq(users.id, row.userId));
+    await db
+      .update(passwordResetTokens)
+      .set({ usedAt: new Date() })
+      .where(eq(passwordResetTokens.id, row.id));
     await revokeAllForUser(row.userId); // log out everywhere after a reset
     await audit(req, "auth.password_reset", "user", row.userId, undefined, row.userId);
     res.json({ ok: true });
   }),
 );
-

@@ -9,6 +9,8 @@ import { callsRouter } from "./features/calls/calls.routes";
 import { facilitiesRouter } from "./features/facilities/facilities.routes";
 import { selfHelpRouter } from "./features/selfhelp/selfhelp.routes";
 import { sponsorsRouter } from "./features/sponsors/sponsors.routes";
+import { devRouter } from "./features/dev/dev.routes";
+import { config, isProd } from "./config";
 import { documentsRouter } from "./features/documents/documents.routes";
 import { prescriptionsRouter } from "./features/prescriptions/prescriptions.routes";
 import { authRouter } from "./features/auth/auth.routes";
@@ -40,5 +42,7 @@ routes.use(callsRouter);
 routes.use(facilitiesRouter);
 routes.use(selfHelpRouter);
 routes.use(sponsorsRouter);
+// End-to-end test helpers: development only
+if (config.DEV_TOOLS && !isProd) routes.use(devRouter);
 routes.use(documentsRouter);
 routes.use(prescriptionsRouter);

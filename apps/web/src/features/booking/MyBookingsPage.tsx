@@ -254,9 +254,11 @@ function BookingCard({ b }: { b: BookingDto }) {
         )}
         {b.status === "COMPLETED" && (
           <>
-            <Button variant="secondary" onClick={() => setReviewOpen(true)}>
-              {t("bookings.review")}
-            </Button>
+            {!b.reviewed && (
+              <Button variant="secondary" onClick={() => setReviewOpen(true)}>
+                {t("bookings.review")}
+              </Button>
+            )}
             <Button asChild variant="secondary">
               <Link to={`/book/${b.professional.slug}?followUp=1`}>{t("bookings.followUp")}</Link>
             </Button>

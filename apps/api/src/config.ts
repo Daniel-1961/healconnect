@@ -39,6 +39,8 @@ const schema = z.object({
   S3_SECRET_KEY: z.string().optional().default(""),
   FEATURE_PRESCRIPTIONS: bool,
   DISABLE_QUEUES: bool, // tests run jobs inline
+  DEV_TOOLS: bool, // e2e helpers; refused in production
+  AUTH_RATE_LIMIT: z.coerce.number().int().min(5).max(1000).default(30), // auth requests per 15 minutes per IP
 });
 
 const parsed = schema.safeParse(process.env);
@@ -49,4 +51,5 @@ if (!parsed.success) {
 
 export const config = parsed.data;
 export const isProd = config.NODE_ENV === "production";
+if (isProd && config.DEV_TOOLS) throw new Error("DEV_TOOLS must never be enabled in production");
 export const isTest = config.NODE_ENV === "test";

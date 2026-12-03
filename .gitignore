@@ -9,3 +9,8 @@ coverage
 .DS_Store
 uploads-dev
 apps/api/src/generated
+dump.rdb
+test-results/
+playwright-report/
+coverage/
+dist-android/
