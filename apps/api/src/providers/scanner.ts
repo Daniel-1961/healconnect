@@ -16,7 +16,7 @@ class BasicScanner implements VirusScanner {
 export const scanner: VirusScanner = new BasicScanner();
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
-export const ALLOWED_MIME = ["application/pdf", "image/jpeg", "image/png", "image/webp"] as const;
+export const ALLOWED_MIME = ["application/pdf", "image/jpeg", "image/png", "image/webp", "audio/webm", "audio/ogg", "audio/mp4"] as const;
 
 /** Detect the real type from the first bytes; never trust the browser's mimetype. */
 export function sniffMime(buf: Buffer): (typeof ALLOWED_MIME)[number] | null {
@@ -24,5 +24,9 @@ export function sniffMime(buf: Buffer): (typeof ALLOWED_MIME)[number] | null {
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return "image/jpeg";
   if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
   if (buf.subarray(0, 4).toString() === "RIFF" && buf.subarray(8, 12).toString() === "WEBP") return "image/webp";
+  // Voice messages (FR-14)
+  if (buf.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) return "audio/webm";
+  if (buf.subarray(0, 4).toString() === "OggS") return "audio/ogg";
+  if (buf.subarray(4, 8).toString() === "ftyp") return "audio/mp4";
   return null;
 }

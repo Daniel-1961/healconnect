@@ -31,6 +31,11 @@ export const router = createBrowserRouter([
     element: <Root />,
     children: [
       {
+        // Call screen: full screen, no header/footer
+        path: "/session/:bookingId",
+        element: <RequireAuth roles={["CLIENT", "PROFESSIONAL"]}>{lazy(() => import("./features/session/SessionPage"))}</RequireAuth>,
+      },
+      {
         element: <AppLayout />,
         children: [
           { path: "/", element: lazy(() => import("./pages/HomePage")) },
@@ -63,6 +68,7 @@ export const router = createBrowserRouter([
           },
           { path: "/pay/return", element: <RequireAuth roles={["CLIENT"]}>{lazy(() => import("./features/booking/PaymentPages").then((m) => ({ default: m.PaymentReturnPage })))}</RequireAuth> },
           { path: "/pay/mock", element: lazy(() => import("./features/booking/PaymentPages").then((m) => ({ default: m.MockCheckoutPage }))) },
+          { path: "/notifications", element: <RequireAuth>{lazy(() => import("./features/notifications/NotificationsPage"))}</RequireAuth> },
           { path: "/design", element: lazy(() => import("./pages/DesignPage")) },
           { path: "/login", element: lazy(() => import("./features/auth/LoginPage")) },
           { path: "/signup", element: lazy(() => import("./features/auth/SignupPage")) },

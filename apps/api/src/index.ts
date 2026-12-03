@@ -4,9 +4,11 @@ import { config } from "./config";
 import { handlers } from "./jobs";
 import { logger } from "./lib/logger";
 import { startWorker } from "./lib/queue";
+import { attachRealtime } from "./realtime";
 
 const app = createApp();
 const server = http.createServer(app);
+attachRealtime(server);
 
 server.listen(config.PORT, () => {
   logger.info(`HealConnect API on http://localhost:${config.PORT}`);
