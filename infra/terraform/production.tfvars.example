@@ -1,0 +1,12 @@
+env                        = "production"
+region                     = "af-south-1"
+domain                     = "healconnect.et"
+web_host                   = "healconnect.et"
+admin_host                 = "admin.healconnect.et"
+api_host                   = "api.healconnect.et"
+alert_email                = "ops@healconnect.et"
+certificate_arn_regional   = "arn:aws:acm:af-south-1:ACCOUNT:certificate/..."
+certificate_arn_cloudfront = "arn:aws:acm:us-east-1:ACCOUNT:certificate/..."
+livekit_url                = "wss://YOUR-PROJECT.livekit.cloud"
+api_desired_count          = 2
+db_multi_az                = true

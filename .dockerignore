@@ -1,0 +1,16 @@
+**/node_modules
+**/dist
+**/dist-android
+**/.expo
+**/coverage
+**/.env
+**/.env.*
+!**/.env.example
+**/test-results
+**/playwright-report
+**/storage
+**/*.log
+.git
+apps/mobile
+docs
+e2e

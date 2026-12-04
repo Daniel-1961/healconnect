@@ -1,6 +1,7 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import multer from "multer";
 import { AppError } from "../lib/errors";
+import { captureError } from "../lib/sentry";
 import { logger } from "../lib/logger";
 
 interface PgError {
@@ -20,13 +21,18 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next)
   // Postgres constraint errors -> friendly 409
   const pg = (err as { cause?: PgError }).cause ?? (err as PgError);
   if (pg?.code === "23P01" || pg?.code === "23505") {
-    res.status(409).json({ error: { code: "CONFLICT", message: "This was just taken. Please choose another option." } });
+    res
+      .status(409)
+      .json({ error: { code: "CONFLICT", message: "This was just taken. Please choose another option." } });
     return;
   }
   if (err instanceof multer.MulterError) {
     const tooBig = err.code === "LIMIT_FILE_SIZE";
     res.status(tooBig ? 413 : 400).json({
-      error: { code: tooBig ? "FILE_TOO_LARGE" : "UPLOAD_ERROR", message: tooBig ? "The file is too large. The limit is 10 MB." : "We could not read this upload" },
+      error: {
+        code: tooBig ? "FILE_TOO_LARGE" : "UPLOAD_ERROR",
+        message: tooBig ? "The file is too large. The limit is 10 MB." : "We could not read this upload",
+      },
     });
     return;
   }
@@ -35,6 +41,10 @@ export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next)
     return;
   }
   // Log only the message and route, never the request body (may contain health data).
-  logger.error({ err: { message: (err as Error).message, stack: (err as Error).stack }, path: req.path }, "Unhandled error");
+  logger.error(
+    { err: { message: (err as Error).message, stack: (err as Error).stack }, path: req.path },
+    "Unhandled error",
+  );
+  captureError(err, { route: req.route?.path ?? req.path });
   res.status(500).json({ error: { code: "INTERNAL", message: "Something went wrong. Please try again." } });
 };

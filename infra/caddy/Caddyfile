@@ -1,0 +1,14 @@
+# Automatic HTTPS (Let's Encrypt) for staging.
+{$WEB_HOST} {
+  reverse_proxy web:8080
+}
+{$ADMIN_HOST} {
+  reverse_proxy admin:8080
+}
+{$API_HOST} {
+  header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  reverse_proxy api:4000
+}
+{$LIVEKIT_HOST} {
+  reverse_proxy host.docker.internal:7880
+}

@@ -1,0 +1,84 @@
+# Staging on one server (Prompt 25): API, worker, web, admin, PostgreSQL, Redis, LiveKit, Caddy (HTTPS).
+#   cp .env.staging.example .env.staging   # fill in secrets
+#   docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --build
+#   docker compose -f docker-compose.staging.yml run --rm migrate
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: healconnect
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: healconnect
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U healconnect"], interval: 5s, retries: 10 }
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:?set REDIS_PASSWORD}"]
+    volumes: [redisdata:/data]
+    restart: unless-stopped
+
+  api: &api
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    env_file: .env.staging
+    environment:
+      NODE_ENV: production
+      RUN_WORKER: "false"
+      DATABASE_URL: postgresql://healconnect:${POSTGRES_PASSWORD}@db:5432/healconnect
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+      SENTRY_ENVIRONMENT: staging
+    depends_on: { db: { condition: service_healthy }, redis: { condition: service_started } }
+    restart: unless-stopped
+
+  worker:
+    <<: *api
+    command: ["node", "--enable-source-maps", "dist/worker.js"]
+
+  migrate:
+    <<: *api
+    command: ["node", "dist/migrate.js"]
+    restart: "no"
+    profiles: [tools]
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile, args: { VITE_API_URL: "https://${API_HOST}" } }
+    environment:
+      {
+        API_ORIGIN: "https://${API_HOST}",
+        API_WS_ORIGIN: "wss://${API_HOST}",
+        LIVEKIT_ORIGIN: "wss://${LIVEKIT_HOST}",
+      }
+    restart: unless-stopped
+
+  admin:
+    build: { context: ., dockerfile: apps/admin/Dockerfile, args: { VITE_API_URL: "https://${API_HOST}" } }
+    environment:
+      {
+        API_ORIGIN: "https://${API_HOST}",
+        API_WS_ORIGIN: "wss://${API_HOST}",
+        LIVEKIT_ORIGIN: "wss://${LIVEKIT_HOST}",
+      }
+    restart: unless-stopped
+
+  livekit:
+    image: livekit/livekit-server:v1.8
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes: ["./infra/livekit/livekit.yaml:/etc/livekit.yaml:ro"]
+    network_mode: host # media ports (UDP) need host networking
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      {
+        WEB_HOST: "${WEB_HOST}",
+        ADMIN_HOST: "${ADMIN_HOST}",
+        API_HOST: "${API_HOST}",
+        LIVEKIT_HOST: "${LIVEKIT_HOST}",
+      }
+    volumes: ["./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro", "caddydata:/data"]
+    restart: unless-stopped
+
+volumes: { pgdata: {}, redisdata: {}, caddydata: {} }

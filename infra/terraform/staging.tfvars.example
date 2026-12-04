@@ -1,0 +1,12 @@
+env                        = "staging"
+region                     = "af-south-1"
+domain                     = "healconnect.et"
+web_host                   = "staging.healconnect.et"
+admin_host                 = "staging-admin.healconnect.et"
+api_host                   = "staging-api.healconnect.et"
+alert_email                = "ops@healconnect.et"
+certificate_arn_regional   = "arn:aws:acm:af-south-1:ACCOUNT:certificate/..."
+certificate_arn_cloudfront = "arn:aws:acm:us-east-1:ACCOUNT:certificate/..."
+livekit_url                = "wss://healconnect-staging.livekit.cloud"
+api_desired_count          = 1
+allow_mock_providers       = true # until an SMS provider is connected

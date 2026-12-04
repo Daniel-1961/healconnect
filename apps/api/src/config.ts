@@ -40,8 +40,19 @@ const schema = z.object({
   FEATURE_PRESCRIPTIONS: bool,
   DISABLE_QUEUES: bool, // tests run jobs inline
   DEV_TOOLS: bool, // e2e helpers; refused in production
+  SENTRY_DSN: z.string().optional().default(""),
+  SENTRY_ENVIRONMENT: z.string().default("development"),
+  ALLOW_MOCK_PROVIDERS: bool, // staging only: allow mock SMS/payments with NODE_ENV=production
   AUTH_RATE_LIMIT: z.coerce.number().int().min(5).max(1000).default(30), // auth requests per 15 minutes per IP
 });
+
+// On AWS the password comes from the RDS-managed secret (rotated by AWS), so DATABASE_URL is built
+// from DB_HOST, DB_USER and DB_PASSWORD when it is not set. TLS is required in that case.
+if (!process.env.DATABASE_URL && process.env.DB_HOST && process.env.DB_USER && process.env.DB_PASSWORD) {
+  const user = encodeURIComponent(process.env.DB_USER);
+  const pass = encodeURIComponent(process.env.DB_PASSWORD);
+  process.env.DATABASE_URL = `postgresql://${user}:${pass}@${process.env.DB_HOST}:${process.env.DB_PORT ?? "5432"}/${process.env.DB_NAME ?? "healconnect"}?sslmode=require`;
+}
 
 const parsed = schema.safeParse(process.env);
 if (!parsed.success) {
@@ -62,5 +73,10 @@ if (isProd) {
   }
   if (config.JWT_ACCESS_SECRET === config.JWT_REFRESH_SECRET)
     throw new Error("JWT access and refresh secrets must be different");
+  // A production launch with mock SMS would accept sign-ups but never deliver one-time codes
+  if (!config.ALLOW_MOCK_PROVIDERS && (config.SMS_PROVIDER === "mock" || config.PAYMENT_PROVIDER === "mock"))
+    throw new Error(
+      "Production needs real SMS and payment providers (set ALLOW_MOCK_PROVIDERS=true only on staging)",
+    );
 }
 export const isTest = config.NODE_ENV === "test";

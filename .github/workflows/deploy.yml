@@ -1,0 +1,87 @@
+# Deploy (Prompt 25): every push to main goes to staging after CI passes.
+# Production needs a manual approval: set "Required reviewers" on the GitHub environment "production".
+# AWS access uses OIDC (no long-lived keys): one IAM role per environment, stored as the AWS_ROLE_ARN variable.
+name: Deploy
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false # never stop a deploy half way
+
+jobs:
+  staging:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: staging
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.workflow_run.head_sha || github.sha }}" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy
+        env:
+          ENV: ${{ vars.ENV_NAME }}
+          IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          PRIVATE_SUBNETS: ${{ vars.PRIVATE_SUBNETS }}
+          API_SECURITY_GROUP: ${{ vars.API_SECURITY_GROUP }}
+          API_URL: ${{ vars.API_URL }}
+          WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+          ADMIN_BUCKET: ${{ vars.ADMIN_BUCKET }}
+          WEB_DISTRIBUTION_ID: ${{ vars.WEB_DISTRIBUTION_ID }}
+          ADMIN_DISTRIBUTION_ID: ${{ vars.ADMIN_DISTRIBUTION_ID }}
+        run: ./infra/deploy.sh
+
+  production:
+    needs: staging
+    runs-on: ubuntu-latest
+    environment: production # waits for a required reviewer
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ github.event.workflow_run.head_sha || github.sha }}" }
+      - uses: pnpm/action-setup@v4
+        with: { version: 10 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Deploy
+        env:
+          ENV: ${{ vars.ENV_NAME }}
+          IMAGE_TAG: ${{ github.event.workflow_run.head_sha || github.sha }}
+          ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+          PRIVATE_SUBNETS: ${{ vars.PRIVATE_SUBNETS }}
+          API_SECURITY_GROUP: ${{ vars.API_SECURITY_GROUP }}
+          API_URL: ${{ vars.API_URL }}
+          WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+          ADMIN_BUCKET: ${{ vars.ADMIN_BUCKET }}
+          WEB_DISTRIBUTION_ID: ${{ vars.WEB_DISTRIBUTION_ID }}
+          ADMIN_DISTRIBUTION_ID: ${{ vars.ADMIN_DISTRIBUTION_ID }}
+        run: ./infra/deploy.sh

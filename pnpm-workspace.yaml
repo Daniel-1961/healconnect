@@ -5,3 +5,5 @@ onlyBuiltDependencies:
   - esbuild
   - bcrypt
   - msgpackr-extract
+# Do not install optional peers we do not use (drizzle-orm would pull in Prisma: about 125 MB)
+autoInstallPeers: false

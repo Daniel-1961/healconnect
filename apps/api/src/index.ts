@@ -5,6 +5,9 @@ import { handlers } from "./jobs";
 import { logger } from "./lib/logger";
 import { startWorker } from "./lib/queue";
 import { attachRealtime } from "./realtime";
+import { initSentry } from "./lib/sentry";
+
+initSentry();
 
 const app = createApp();
 const server = http.createServer(app);
