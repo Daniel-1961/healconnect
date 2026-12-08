@@ -43,7 +43,8 @@ export interface PaymentProvider {
   parseWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): WebhookEvent | null;
 }
 
-const hmac = (secret: string, data: string | Buffer) => crypto.createHmac("sha256", secret).update(data).digest("hex");
+const hmac = (secret: string, data: string | Buffer) =>
+  crypto.createHmac("sha256", secret).update(data).digest("hex");
 const header = (h: Record<string, string | string[] | undefined>, name: string) => {
   const v = h[name];
   return Array.isArray(v) ? v[0] : v;
@@ -57,7 +58,11 @@ class ChapaProvider implements PaymentProvider {
   private async call<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await fetch(`${config.CHAPA_BASE_URL}${path}`, {
       ...init,
-      headers: { Authorization: `Bearer ${config.CHAPA_SECRET_KEY}`, "Content-Type": "application/json", ...(init?.headers ?? {}) },
+      headers: {
+        Authorization: `Bearer ${config.CHAPA_SECRET_KEY}`,
+        "Content-Type": "application/json",
+        ...(init?.headers ?? {}),
+      },
       signal: AbortSignal.timeout(15_000),
     });
     const data = (await res.json().catch(() => ({}))) as T & { message?: string };
@@ -85,9 +90,17 @@ class ChapaProvider implements PaymentProvider {
     return { checkoutUrl: data.data.checkout_url };
   }
   async verify(reference: string): Promise<VerifyResult> {
-    const r = await this.call<{ data?: { status?: string; amount?: string | number; currency?: string; tx_ref?: string; reference?: string; method?: string; payment_method?: string } }>(
-      `/transaction/verify/${encodeURIComponent(reference)}`,
-    );
+    const r = await this.call<{
+      data?: {
+        status?: string;
+        amount?: string | number;
+        currency?: string;
+        tx_ref?: string;
+        reference?: string;
+        method?: string;
+        payment_method?: string;
+      };
+    }>(`/transaction/verify/${encodeURIComponent(reference)}`);
     const d = r.data ?? {};
     return {
       status: mapChapaStatus(d.status),
@@ -100,7 +113,10 @@ class ChapaProvider implements PaymentProvider {
   }
   async refund(reference: string, amount: number, reason: string) {
     // Chapa refund endpoint. Confirm availability on your merchant account before going live.
-    await this.call(`/refund/${encodeURIComponent(reference)}`, { method: "POST", body: JSON.stringify({ amount: String(amount), reason }) });
+    await this.call(`/refund/${encodeURIComponent(reference)}`, {
+      method: "POST",
+      body: JSON.stringify({ amount: String(amount), reason }),
+    });
     return { ok: true };
   }
   parseWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): WebhookEvent | null {
@@ -118,7 +134,11 @@ class ChapaProvider implements PaymentProvider {
     }
     const ok = safeEqual(hmac(secret, rawBody), sig) || safeEqual(hmac(secret, JSON.stringify(body)), sig);
     if (!ok || !body.tx_ref) return null;
-    return { eventId: `chapa:${body.reference ?? body.tx_ref}:${body.status ?? ""}`, reference: body.tx_ref, status: mapChapaStatus(body.status) };
+    return {
+      eventId: `chapa:${body.reference ?? body.tx_ref}:${body.status ?? ""}`,
+      reference: body.tx_ref,
+      status: mapChapaStatus(body.status),
+    };
   }
 }
 
@@ -132,11 +152,20 @@ class MockProvider implements PaymentProvider {
   code = "MOCK" as const;
   async initialize(i: InitInput) {
     mockOutcomes.set(i.reference, { status: "PENDING", amount: i.amount, currency: i.currency });
-    return { checkoutUrl: `${config.WEB_URL}/pay/mock?ref=${encodeURIComponent(i.reference)}&amount=${i.amount}&currency=${i.currency}` };
+    return {
+      checkoutUrl: `${config.WEB_URL}/pay/mock?ref=${encodeURIComponent(i.reference)}&amount=${i.amount}&currency=${i.currency}`,
+    };
   }
   async verify(reference: string): Promise<VerifyResult> {
     const o = mockOutcomes.get(reference);
-    return { status: o?.status ?? "PENDING", amount: o?.amount ?? 0, currency: o?.currency ?? "ETB", reference, providerRef: `mock-${reference}`, method: "telebirr" };
+    return {
+      status: o?.status ?? "PENDING",
+      amount: o?.amount ?? 0,
+      currency: o?.currency ?? "ETB",
+      reference,
+      providerRef: `mock-${reference}`,
+      method: "telebirr",
+    };
   }
   async refund() {
     return { ok: true };
@@ -144,13 +173,21 @@ class MockProvider implements PaymentProvider {
   parseWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): WebhookEvent | null {
     const sig = header(headers, "x-mock-signature");
     if (!sig || !safeEqual(hmac(MOCK_SECRET(), rawBody), sig)) return null;
-    const b = JSON.parse(rawBody.toString()) as { reference: string; status: ProviderStatus; eventId: string };
+    const b = JSON.parse(rawBody.toString()) as {
+      reference: string;
+      status: ProviderStatus;
+      eventId: string;
+    };
     return { eventId: `mock:${b.eventId}`, reference: b.reference, status: b.status };
   }
   /** Test helpers */
   setOutcome(reference: string, status: ProviderStatus, amount?: number, currency?: "ETB" | "USD") {
     const o = mockOutcomes.get(reference);
-    mockOutcomes.set(reference, { status, amount: amount ?? o?.amount ?? 0, currency: currency ?? o?.currency ?? "ETB" });
+    mockOutcomes.set(reference, {
+      status,
+      amount: amount ?? o?.amount ?? 0,
+      currency: currency ?? o?.currency ?? "ETB",
+    });
   }
   signedWebhook(reference: string, status: ProviderStatus, eventId: string = crypto.randomUUID()) {
     const body = JSON.stringify({ reference, status, eventId });

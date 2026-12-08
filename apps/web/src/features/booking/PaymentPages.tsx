@@ -30,7 +30,8 @@ export function PaymentReturnPage() {
   });
   const s = q.data;
   React.useEffect(() => {
-    if (s?.status === "SUCCESSFUL" && s.bookingId) navigate(`/bookings/${s.bookingId}/confirmed`, { replace: true });
+    if (s?.status === "SUCCESSFUL" && s.bookingId)
+      navigate(`/bookings/${s.bookingId}/confirmed`, { replace: true });
   }, [s, navigate]);
 
   if (!s || s.status === "PENDING" || s.status === "SUCCESSFUL") {
@@ -41,7 +42,12 @@ export function PaymentReturnPage() {
       </div>
     );
   }
-  const title = s.status === "CANCELLED" ? t("payment.cancelled") : s.status === "EXPIRED" ? t("payment.expired") : t("payment.failed");
+  const title =
+    s.status === "CANCELLED"
+      ? t("payment.cancelled")
+      : s.status === "EXPIRED"
+        ? t("payment.expired")
+        : t("payment.failed");
   return (
     <div className="hc-container flex justify-center py-16">
       <Card className="max-w-md p-8 text-center">
@@ -66,14 +72,21 @@ export function PaymentReturnPage() {
 export function BookingConfirmedPage() {
   const { t } = useTranslation();
   const { id } = useParams();
-  const q = useQuery({ queryKey: ["booking", id], queryFn: () => api.get<{ status: string }>(`/bookings/${id}`) });
+  const q = useQuery({
+    queryKey: ["booking", id],
+    queryFn: () => api.get<{ status: string }>(`/bookings/${id}`),
+  });
   const pending = q.data?.status === "PENDING_ACCEPT";
   return (
     <div className="hc-container flex justify-center py-16">
       <Card className="max-w-md p-8 text-center">
         <CheckCircle2 className="mx-auto h-14 w-14 text-success" aria-hidden />
-        <h1 className="mt-4 text-2xl font-bold text-navy">{pending ? t("payment.success") : t("booking.confirmed")}</h1>
-        <p className="mt-2 text-ink-muted">{pending ? t("booking.pendingAccept") : t("booking.confirmedBody")}</p>
+        <h1 className="mt-4 text-2xl font-bold text-navy">
+          {pending ? t("payment.success") : t("booking.confirmed")}
+        </h1>
+        <p className="mt-2 text-ink-muted">
+          {pending ? t("booking.pendingAccept") : t("booking.confirmedBody")}
+        </p>
         <Button asChild size="lg" className="mt-6">
           <Link to="/bookings">{t("booking.seeBookings")}</Link>
         </Button>
@@ -92,7 +105,11 @@ export function MockCheckoutPage() {
   const [busy, setBusy] = React.useState(false);
   const complete = async (outcome: "SUCCESSFUL" | "FAILED" | "CANCELLED") => {
     setBusy(true);
-    await fetch(`${API_URL}/payments/mock/complete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ reference: ref, outcome }) });
+    await fetch(`${API_URL}/payments/mock/complete`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reference: ref, outcome }),
+    });
     window.location.assign(`/pay/return?ref=${encodeURIComponent(ref)}`);
   };
   return (
