@@ -1,5 +1,37 @@
-# Local development services for HealConnect.
-# Start with: docker compose up -d
+# HealConnect local stack. One command builds the apps, applies every database migration, seeds a new
+# (empty) database with demo data, and starts the API, web and admin:
+#
+#   docker compose up --build
+#
+#   Web    http://localhost:5173        Admin  http://localhost:5174        API  http://localhost:4000
+#
+# Start order: postgres (healthy) -> migrate (migrations + seed if empty, then exits) -> api (healthy) -> web, admin.
+# Code changes: run the same command again (images rebuild, new migrations apply, data is kept).
+# Start over with an empty database: docker compose down -v && docker compose up --build
+#
+# To run the apps with hot reload on your machine instead (pnpm dev), start only the infrastructure:
+#   docker compose up -d postgres redis minio livekit
+#
+# Settings: values in apps/api/.env are used if that file exists (secrets, provider keys, feature flags).
+# Connection settings below always win, so the containers reach each other by service name.
+
+x-api-build: &api-build
+  context: .
+  dockerfile: apps/api/Dockerfile
+
+x-api-env: &api-env
+  NODE_ENV: development
+  PORT: "4000"
+  DATABASE_URL: postgresql://healconnect:healconnect@postgres:5432/healconnect
+  REDIS_URL: redis://redis:6379
+  WEB_URL: http://localhost:5173
+  API_URL: http://localhost:4000
+  CORS_ORIGINS: http://localhost:5173,http://localhost:5174
+  LIVEKIT_URL: ws://localhost:7880 # the browser connects to LiveKit, so this is the host address
+  S3_ENDPOINT: http://minio:9000
+  JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-dev-access-secret}
+  JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-local-dev-refresh-secret}
+
 services:
   postgres:
     image: postgres:16-alpine
@@ -17,6 +49,10 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
 
   minio:
     # S3-compatible storage for documents, licenses and prescriptions
@@ -34,6 +70,65 @@ services:
     command: --dev --bind 0.0.0.0
     ports: ["7880:7880", "7881:7881", "7882:7882/udp"]
 
+  migrate:
+    # Applies all migrations in apps/api/drizzle that are not applied yet, seeds demo data only when the
+    # database has no users, then exits. The API starts only if this succeeds.
+    build: *api-build
+    env_file: [{ path: apps/api/.env, required: false }]
+    environment:
+      <<: *api-env
+      SEED_IF_EMPTY: "true"
+    command: ["sh", "-c", "node dist/migrate.js && node dist/seed.js"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    # API with the background job worker in the same process (reminders, slot holds, payouts)
+    build: *api-build
+    env_file: [{ path: apps/api/.env, required: false }]
+    environment: *api-env
+    ports: ["4000:4000"]
+    volumes: [uploads:/app/uploads-dev]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/health >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args: { VITE_API_URL: /api }
+    environment: &spa-env
+      API_ORIGIN: http://localhost:4000
+      API_WS_ORIGIN: ws://localhost:4000
+      LIVEKIT_ORIGIN: ws://localhost:7880
+    # Same nginx image as staging, with a config that also proxies /api and /socket.io to the API
+    volumes: ["./infra/nginx/spa-local.conf.template:/etc/nginx/templates/default.conf.template:ro"]
+    ports: ["5173:8080"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+  admin:
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+      args: { VITE_API_URL: /api }
+    environment: *spa-env
+    volumes: ["./infra/nginx/spa-local.conf.template:/etc/nginx/templates/default.conf.template:ro"]
+    ports: ["5174:8080"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
 volumes:
   pgdata:
   miniodata:
+  uploads:
