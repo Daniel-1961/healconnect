@@ -4,7 +4,23 @@ import { defineConfig } from "vite";
 export default defineConfig({
   plugins: [react()],
   // Workspace packages are source code: never pre-bundle them, so edits show up at once in dev
-  optimizeDeps: { exclude: ["@healconnect/shared", "@healconnect/ui"] },
+  // Their libraries are pre-bundled at startup; otherwise Vite finds them on the first page load and
+  // reloads the page (seen in CI, where it interrupted the first e2e test).
+  optimizeDeps: {
+    exclude: ["@healconnect/shared", "@healconnect/ui"],
+    include: [
+      "@healconnect/ui > clsx",
+      "@healconnect/ui > tailwind-merge",
+      "@healconnect/ui > class-variance-authority",
+      "@healconnect/ui > @radix-ui/react-slot",
+      "@healconnect/ui > @radix-ui/react-checkbox",
+      "@healconnect/ui > @radix-ui/react-radio-group",
+      "@healconnect/ui > @radix-ui/react-switch",
+      "@healconnect/ui > @radix-ui/react-dialog",
+      "@healconnect/ui > @radix-ui/react-tabs",
+      "@healconnect/ui > @radix-ui/react-toast",
+    ],
+  },
   server: {
     port: 5173,
     proxy: {
