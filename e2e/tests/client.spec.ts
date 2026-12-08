@@ -14,6 +14,8 @@ test("sign up with a phone number and a one-time code, without giving a real nam
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("checkbox").first().click();
   await page.getByRole("button", { name: "Create your account" }).click();
+  // Wait until sign-up has finished and the app has moved on, before opening the account page
+  await expect(page).not.toHaveURL(/\/signup/);
   await page.goto("/account");
   await expect(page.locator("input[value='Morning Light']")).toBeVisible();
 });
@@ -34,17 +36,18 @@ test("get matched: answer the questions and see suggestions", async ({ page }) =
   await english(page);
   await page.goto("/match");
   await page.getByRole("button", { name: /start/i }).click();
-  // Answer every step with the first choice until results show
-  const results = page.getByRole("heading", { name: "Professionals who may be a good fit" });
-  for (let i = 0; i < 12; i++) {
-    if (await results.isVisible().catch(() => false)) break;
-    const choice = page.locator("[role=radio], [role=checkbox]").first();
-    if (await choice.isVisible().catch(() => false)) await choice.click();
-    const next = page.getByRole("button", { name: /next|done|see|show|continue/i }).last();
-    if (await next.isEnabled().catch(() => false)) await next.click();
-    await page.waitForTimeout(300);
+  // Answer every question with the first choice. The page says how many questions there are;
+  // each click waits for the button to be ready, so slow machines do not skip a step.
+  const progress = page.getByText(/^Question \d+ of \d+$/);
+  const total = Number((await progress.innerText()).match(/of (\d+)/)![1]);
+  for (let i = 1; i <= total; i++) {
+    await expect(progress).toHaveText(`Question ${i} of ${total}`);
+    await page.getByRole("main").getByRole("radio").first().click();
+    await page.getByRole("button", { name: i === total ? "Done" : "Next", exact: true }).click();
   }
-  await expect(results).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Professionals who may be a good fit" })).toBeVisible({
+    timeout: 15_000,
+  });
 });
 
 test("book a session and pay with the mock provider", async ({ page }) => {
