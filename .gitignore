@@ -17,3 +17,4 @@ dist-android/
 !.env.example
 !.env.staging.example
 .test-uploads/
+docker-compose.override.yml
