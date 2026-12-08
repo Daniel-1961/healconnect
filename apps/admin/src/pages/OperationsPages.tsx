@@ -99,9 +99,15 @@ function Transactions() {
     onSuccess: () => {
       setRefund(null);
       void qc.invalidateQueries({ queryKey: ["admin-payments"] });
+      void qc.invalidateQueries({ queryKey: ["admin-refunds"] });
       toast({ title: t("common.saved"), tone: "success" });
     },
-    onError: (e) => toast({ title: (e as Error).message, tone: "error" }),
+    // A refund the provider refused comes back as an error with its reason (ADM-01), never as "saved"
+    onError: (e) => {
+      setRefund(null);
+      void qc.invalidateQueries({ queryKey: ["admin-refunds"] });
+      toast({ title: (e as Error).message, tone: "error" });
+    },
   });
   const exportCsv = async () => {
     const qs = new URLSearchParams(query as Record<string, string>).toString();
@@ -265,23 +271,31 @@ function Transactions() {
   );
 }
 
+interface RefundRow {
+  id: string;
+  amount: number;
+  currency: string;
+  reason: string;
+  status: string;
+  failureReason: string | null;
+  isAutomatic: boolean;
+  reference: string;
+  createdAt: string;
+}
+
 function Refunds() {
   const { t } = useTranslation();
-  const q = useQuery({
-    queryKey: ["admin-refunds"],
-    queryFn: () =>
-      api.get<
-        {
-          id: string;
-          amount: number;
-          currency: string;
-          reason: string;
-          status: string;
-          isAutomatic: boolean;
-          reference: string;
-          createdAt: string;
-        }[]
-      >("/admin/refunds"),
+  const qc = useQueryClient();
+  const toast = useToast();
+  const q = useQuery({ queryKey: ["admin-refunds"], queryFn: () => api.get<RefundRow[]>("/admin/refunds") });
+  const retry = useMutation({
+    mutationFn: (id: string) => api.post(`/admin/refunds/${id}/retry`),
+    onSuccess: () => toast({ title: t("common.saved"), tone: "success" }),
+    onError: (e) => toast({ title: (e as Error).message, tone: "error" }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["admin-refunds"] });
+      void qc.invalidateQueries({ queryKey: ["admin-payments"] });
+    },
   });
   return (
     <DataTable
@@ -300,7 +314,29 @@ function Refunds() {
         {
           key: "status",
           header: t("admin.status"),
-          render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge>,
+          render: (r) => (
+            <div className="space-y-1">
+              <Badge tone={tone(r.status)}>{r.status}</Badge>
+              {r.status === "FAILED" && r.failureReason && (
+                <p className="max-w-[260px] text-xs text-danger">{r.failureReason}</p>
+              )}
+            </div>
+          ),
+        },
+        {
+          key: "actions",
+          header: "",
+          render: (r) =>
+            r.status === "FAILED" ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                loading={retry.isPending && retry.variables === r.id}
+                onClick={() => retry.mutate(r.id)}
+              >
+                {t("common.retry")}
+              </Button>
+            ) : null,
         },
       ]}
     />

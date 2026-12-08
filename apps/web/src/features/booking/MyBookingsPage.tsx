@@ -143,7 +143,8 @@ function BookingCard({ b }: { b: BookingDto }) {
   });
   const payNow = useMutation({
     mutationFn: () => api.post<PaymentStartDto>("/payments/start", { bookingId: b.id }),
-    onSuccess: (r) => r.checkoutUrl && window.location.assign(r.checkoutUrl),
+    // No checkout URL: the earlier checkout was already paid, so show the updated booking
+    onSuccess: (r) => (r.checkoutUrl ? window.location.assign(r.checkoutUrl) : void refresh()),
     onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
   });
   const unlock = useMutation({

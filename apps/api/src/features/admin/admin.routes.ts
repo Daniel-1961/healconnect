@@ -23,14 +23,14 @@ import {
   paymentTransactions,
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
-import { badRequest, conflict, notFound } from "../../lib/errors";
+import { AppError, badRequest, conflict, notFound } from "../../lib/errors";
 import { setSetting, getSetting } from "../../lib/settings";
 import { ah, parse } from "../../lib/validate";
 import { requireAdmin, requireRole } from "../../middleware/auth";
 import { signedFileUrl } from "../../providers/storage";
 import { hashPassword } from "../auth/auth.service";
 import { notify } from "../notifications/notify";
-import { processRefund } from "../payments/payment.service";
+import { processRefund, retryRefund } from "../payments/payment.service";
 import { completeness, loadPro, refreshPriceIndex } from "../pro/pro.service";
 import { refreshRating } from "../reviews/reviews.service";
 import { onboardingSchema } from "@healconnect/shared";
@@ -514,7 +514,28 @@ adminRouter.post(
       decidedBy: req.user!.id,
       requestedBy: req.user!.id,
     });
-    await audit(req, "payment.refund", "payment", req.params.id, { amount, reason });
+    await audit(req, "payment.refund", "payment", req.params.id, { amount, reason, status: r?.status });
+    refundResult(r);
+    res.json(r);
+  }),
+);
+
+/** The provider refused or errored: answer with an error so the console never shows it as done (ADM-01). */
+function refundResult(r: { status: string; failureReason: string | null } | null) {
+  if (r?.status === "FAILED")
+    throw new AppError(
+      502,
+      "REFUND_FAILED",
+      `The refund failed: ${r.failureReason ?? "the payment provider did not accept it"}. It is listed under Refunds, where you can try again.`,
+    );
+}
+
+adminRouter.post(
+  "/admin/refunds/:id/retry",
+  ah(async (req, res) => {
+    const r = await retryRefund(req.params.id!);
+    await audit(req, "refund.retry", "refund", req.params.id, { status: r.status });
+    refundResult(r);
     res.json(r);
   }),
 );
@@ -529,6 +550,7 @@ adminRouter.get(
         amount: refundRequests.amount,
         reason: refundRequests.reason,
         status: refundRequests.status,
+        failureReason: refundRequests.failureReason,
         isAutomatic: refundRequests.isAutomatic,
         createdAt: refundRequests.createdAt,
         reference: paymentTransactions.reference,

@@ -1,4 +1,5 @@
 // Session chat between two people, professional onboarding with admin approval.
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { execSync } from "node:child_process";
 import { adminLogin, english, lastSmsCode, loginWithEmail } from "./helpers";
@@ -6,7 +7,7 @@ import { adminLogin, english, lastSmsCode, loginWithEmail } from "./helpers";
 test("client and professional chat in a session", async ({ browser }) => {
   // A confirmed chat booking (client1 + pro1) that starts in 2 minutes
   const bookingId = execSync("npx tsx --env-file=.env scripts/dev-chat-booking.ts", {
-    cwd: new URL("../../apps/api", import.meta.url).pathname,
+    cwd: fileURLToPath(new URL("../../apps/api", import.meta.url)),
   })
     .toString()
     .trim()

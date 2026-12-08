@@ -38,7 +38,13 @@ export interface PaymentProvider {
   code: "CHAPA" | "MOCK" | "ARIFPAY";
   initialize(input: InitInput): Promise<{ checkoutUrl: string }>;
   verify(reference: string): Promise<VerifyResult>;
-  refund(reference: string, amount: number, reason: string): Promise<{ ok: boolean }>;
+  /** providerRef: the provider's own id for the payment (Chapa refunds by it, not by our tx_ref). */
+  refund(
+    reference: string,
+    amount: number,
+    reason: string,
+    providerRef?: string | null,
+  ): Promise<{ ok: boolean }>;
   /** Returns the parsed event if the signature is valid, otherwise null. */
   parseWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): WebhookEvent | null;
 }
@@ -48,6 +54,12 @@ const hmac = (secret: string, data: string | Buffer) =>
 const header = (h: Record<string, string | string[] | undefined>, name: string) => {
   const v = h[name];
   return Array.isArray(v) ? v[0] : v;
+};
+/** Chapa's own error text (for example "Transaction not found"), short and safe to show to staff. */
+const chapaMessage = (m: unknown) => {
+  const text =
+    typeof m === "string" ? m : m && typeof m === "object" ? Object.values(m).flat().join(" ") : "";
+  return text ? `: ${text.slice(0, 200)}` : "";
 };
 const mapChapaStatus = (s: string | undefined): ProviderStatus =>
   s === "success" ? "SUCCESSFUL" : s === "failed" ? "FAILED" : s === "cancelled" ? "CANCELLED" : "PENDING";
@@ -65,14 +77,24 @@ class ChapaProvider implements PaymentProvider {
       },
       signal: AbortSignal.timeout(15_000),
     });
-    const data = (await res.json().catch(() => ({}))) as T & { message?: string };
+    const data = (await res.json().catch(() => ({}))) as T & { message?: unknown };
     if (!res.ok) {
       logger.warn({ path: path.replace(/\/[^/]+$/, "/:ref"), status: res.status }, "chapa error");
-      throw new Error(`Chapa ${res.status}`);
+      throw new Error(`Chapa ${res.status}${chapaMessage(data.message)}`);
     }
     return data;
   }
-  async initialize(i: InitInput) {
+  async initialize(i: InitInput): Promise<{ checkoutUrl: string }> {
+    try {
+      return await this.initializeOnce(i);
+    } catch (err) {
+      // The email only gets the client a Chapa receipt. Chapa refuses some valid-looking addresses
+      // (for example reserved domains), so pay without it rather than block the payment.
+      if (i.email && /email/i.test((err as Error).message)) return this.initializeOnce({ ...i, email: null });
+      throw err;
+    }
+  }
+  private async initializeOnce(i: InitInput) {
     const data = await this.call<{ data?: { checkout_url?: string } }>("/transaction/initialize", {
       method: "POST",
       body: JSON.stringify({
@@ -111,12 +133,18 @@ class ChapaProvider implements PaymentProvider {
       method: d.method ?? d.payment_method,
     };
   }
-  async refund(reference: string, amount: number, reason: string) {
-    // Chapa refund endpoint. Confirm availability on your merchant account before going live.
-    await this.call(`/refund/${encodeURIComponent(reference)}`, {
-      method: "POST",
-      body: JSON.stringify({ amount: String(amount), reason }),
-    });
+  async refund(reference: string, amount: number, reason: string, providerRef?: string | null) {
+    // POST /refund/{chapa reference}: Chapa answers "Transaction not found" for our tx_ref (checked against
+    // the test API). Chapa then processes the refund in 1-3 business days.
+    const r = await this.call<{ status?: string; message?: unknown }>(
+      `/refund/${encodeURIComponent(providerRef || reference)}`,
+      {
+        method: "POST",
+        body: JSON.stringify({ amount: String(amount), reason }),
+      },
+    );
+    // A refund only counts when Chapa says so; anything else is an error the admin must see.
+    if (r.status !== "success") throw new Error(`Chapa refund not accepted${chapaMessage(r.message)}`);
     return { ok: true };
   }
   parseWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): WebhookEvent | null {
@@ -167,7 +195,12 @@ class MockProvider implements PaymentProvider {
       method: "telebirr",
     };
   }
+  /** Test helper: the next refund call fails with this message (like Chapa refusing it). */
+  refundError: string | null = null;
   async refund() {
+    const err = this.refundError;
+    this.refundError = null;
+    if (err) throw new Error(err);
     return { ok: true };
   }
   parseWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): WebhookEvent | null {

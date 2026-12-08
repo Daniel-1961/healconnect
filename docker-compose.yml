@@ -14,6 +14,7 @@
 #
 # Settings: values in apps/api/.env are used if that file exists (secrets, provider keys, feature flags).
 # Connection settings below always win, so the containers reach each other by service name.
+# PUBLIC_API_URL (where Chapa sends callbacks) comes from apps/api/.env; set it to the public API address when deployed.
 
 x-api-build: &api-build
   context: .

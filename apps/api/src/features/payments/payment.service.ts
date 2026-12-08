@@ -4,8 +4,8 @@
 // Idempotent: the same provider event is processed once (unique idempotency key), and status changes
 // happen under a row lock, so a webhook and a verify racing each other cannot double-confirm.
 import { DISCREET_PAYMENT_DESCRIPTION, type PaymentStatus } from "@healconnect/shared";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { config } from "../../config";
+import { and, desc, eq, gt, inArray, lt } from "drizzle-orm";
+import { config, publicApiUrl } from "../../config";
 import { db } from "../../db";
 import {
   bookings,
@@ -104,13 +104,25 @@ async function startPayment(p: {
       )
       .orderBy(desc(paymentTransactions.createdAt))
       .limit(1);
-    if (open?.checkoutUrl)
-      return {
-        paymentId: open.id,
-        reference: open.reference,
-        checkoutUrl: open.checkoutUrl,
-        status: open.status,
-      };
+    if (open?.checkoutUrl) {
+      // The client may already have paid, failed or cancelled on that checkout: ask the provider first.
+      await reconcileOne(open);
+      const [cur] = await db
+        .select({ status: paymentTransactions.status })
+        .from(paymentTransactions)
+        .where(eq(paymentTransactions.id, open.id));
+      if (cur!.status === "PENDING")
+        return {
+          paymentId: open.id,
+          reference: open.reference,
+          checkoutUrl: open.checkoutUrl,
+          status: cur!.status,
+        };
+      // Already paid: nothing to pay again; the client app shows the confirmation instead.
+      if (cur!.status === "SUCCESSFUL")
+        return { paymentId: open.id, reference: open.reference, checkoutUrl: null, status: cur!.status };
+      // FAILED or CANCELLED: start a fresh checkout below.
+    }
   }
   const [user] = await db
     .select({ email: users.email, phone: users.phone })
@@ -142,7 +154,7 @@ async function startPayment(p: {
       email: user?.email,
       phone: user?.phone,
       returnUrl: `${config.WEB_URL}${p.returnPath}?ref=${encodeURIComponent(reference)}`,
-      callbackUrl: `${config.API_URL}/payments/webhook/${provider.code.toLowerCase()}`,
+      callbackUrl: `${publicApiUrl}/payments/webhook/${provider.code.toLowerCase()}`,
     });
     await db.update(paymentTransactions).set({ checkoutUrl }).where(eq(paymentTransactions.id, pay!.id));
     await db
@@ -329,28 +341,84 @@ export async function processRefund(
       decidedAt: new Date(),
     })
     .returning();
+  return sendRefund(pay, req!, opts.automatic);
+}
+
+/** Admin: try a FAILED refund again (same amount, same reason). */
+export async function retryRefund(refundId: string) {
+  const [req] = await db.select().from(refundRequests).where(eq(refundRequests.id, refundId));
+  if (!req) throw notFound("Refund not found");
+  if (req.status !== "FAILED") throw badRequest("Only failed refunds can be retried", "NOT_RETRYABLE");
+  const [pay] = await db.select().from(paymentTransactions).where(eq(paymentTransactions.id, req.paymentId));
+  if (
+    !pay ||
+    !["SUCCESSFUL", "PARTIALLY_REFUNDED"].includes(pay.status) ||
+    pay.amount - pay.refundedAmount < req.amount
+  )
+    throw badRequest("This payment can no longer be refunded by this amount", "NOT_RETRYABLE");
+  const [claimed] = await db
+    .update(refundRequests)
+    .set({ status: "APPROVED", failureReason: null })
+    .where(and(eq(refundRequests.id, req.id), eq(refundRequests.status, "FAILED"))) // one retry at a time
+    .returning();
+  if (!claimed) throw badRequest("This refund is already being retried", "NOT_RETRYABLE");
+  return sendRefund(pay, claimed, false);
+}
+
+type RefundRequest = typeof refundRequests.$inferSelect;
+
+/**
+ * Ask the provider for the money back, then record it. If the provider refuses or errors, the request is
+ * marked FAILED with the provider's reason (never shown as done) so an admin can see it and retry.
+ */
+async function sendRefund(pay: Payment, req: RefundRequest, automatic: boolean): Promise<RefundRequest> {
+  const amt = req.amount;
+  const reason = req.reason;
   try {
     if (pay.providerCode !== "FREE" && pay.providerCode !== "SPONSOR")
-      await getPaymentProvider(pay.providerCode).refund(pay.reference, amt, reason);
+      await getPaymentProvider(pay.providerCode).refund(pay.reference, amt, reason, pay.providerRef);
   } catch (err) {
-    // Keep it APPROVED so an admin sees it in the refunds queue and can retry.
-    logger.error({ err: (err as Error).message }, "provider refund failed");
-    return req!;
+    const failureReason = ((err as Error).message || "Refund failed").slice(0, 300);
+    logger.error({ err: failureReason, ref: pay.reference }, "provider refund failed");
+    const [failed] = await db
+      .update(refundRequests)
+      .set({ status: "FAILED", failureReason })
+      .where(eq(refundRequests.id, req.id))
+      .returning();
+    await db.insert(transactionLogs).values({
+      paymentId: pay.id,
+      event: "refund_failed",
+      fromStatus: pay.status,
+      toStatus: pay.status,
+      source: automatic ? "SYSTEM" : "ADMIN",
+      payload: { amount: amt, reason: failureReason },
+    });
+    return failed!;
   }
-  const newRefunded = pay.refundedAmount + amt;
-  const to: PaymentStatus = newRefunded >= pay.amount ? "REFUNDED" : "PARTIALLY_REFUNDED";
-  await db.transaction(async (tx) => {
+  // Re-read under a lock: another refund may have landed while the provider call was running.
+  const result = await db.transaction(async (tx) => {
+    const [cur] = await tx
+      .select()
+      .from(paymentTransactions)
+      .where(eq(paymentTransactions.id, pay.id))
+      .for("update");
+    const newRefunded = cur!.refundedAmount + amt;
+    const to: PaymentStatus = newRefunded >= cur!.amount ? "REFUNDED" : "PARTIALLY_REFUNDED";
     await tx
       .update(paymentTransactions)
       .set({ refundedAmount: newRefunded, status: to })
       .where(eq(paymentTransactions.id, pay.id));
-    await tx.update(refundRequests).set({ status: "PROCESSED" }).where(eq(refundRequests.id, req!.id));
+    const [done] = await tx
+      .update(refundRequests)
+      .set({ status: "PROCESSED", failureReason: null })
+      .where(eq(refundRequests.id, req.id))
+      .returning();
     await tx.insert(transactionLogs).values({
       paymentId: pay.id,
       event: "refund",
-      fromStatus: pay.status,
+      fromStatus: cur!.status,
       toStatus: to,
-      source: opts.automatic ? "SYSTEM" : "ADMIN",
+      source: automatic ? "SYSTEM" : "ADMIN",
       payload: { amount: amt },
     });
     // If the professional was already credited, reverse their share proportionally.
@@ -373,6 +441,7 @@ export async function processRefund(
           .onConflictDoNothing();
       }
     }
+    return done!;
   });
   const [c] = await db.select({ userId: clients.userId }).from(clients).where(eq(clients.id, pay.clientId));
   await notify(
@@ -381,7 +450,83 @@ export async function processRefund(
     { amount: pay.currency === "ETB" ? `${amt} ETB` : `$${amt}` },
     "/bookings",
   );
-  return req!;
+  return result;
+}
+
+// ---------- Reconciliation: confirm payments without waiting for the client or a webhook ----------
+
+/** Ask the provider about one payment and apply the answer. Never throws (the provider may be down). */
+async function reconcileOne(pay: Pick<Payment, "id" | "reference" | "providerCode">) {
+  try {
+    const v = await getPaymentProvider(pay.providerCode).verify(pay.reference);
+    if (v.status !== "PENDING") await applyVerifiedResult(pay.id, v, "SYSTEM");
+  } catch (err) {
+    logger.warn({ err: (err as Error).message, ref: pay.reference }, "payment reconcile failed");
+  }
+}
+
+const RECONCILED_PROVIDERS = ["CHAPA", "MOCK", "ARIFPAY"] as const;
+
+/** Verify the open (PENDING) payments of one booking, for example right before its hold ends. */
+export async function reconcileBookingPayments(bookingId: string) {
+  const open = await db
+    .select({
+      id: paymentTransactions.id,
+      reference: paymentTransactions.reference,
+      providerCode: paymentTransactions.providerCode,
+    })
+    .from(paymentTransactions)
+    .where(
+      and(
+        eq(paymentTransactions.bookingId, bookingId),
+        eq(paymentTransactions.status, "PENDING"),
+        inArray(paymentTransactions.providerCode, [...RECONCILED_PROVIDERS]),
+      ),
+    );
+  for (const p of open) await reconcileOne(p);
+}
+
+/**
+ * Worker sweep (every 30 s). Webhooks are the fast path, but they can be lost or blocked, and the client
+ * may never come back from the checkout page. So the server itself verifies:
+ * - PENDING payments older than a minute (the client may still be on the checkout page before that);
+ * - payments that EXPIRED in the last hour (money that arrived after the hold ended is then confirmed or
+ *   refunded by the normal rules instead of being left unnoticed).
+ */
+export async function reconcilePayments(now = new Date()) {
+  const pending = await db
+    .select({
+      id: paymentTransactions.id,
+      reference: paymentTransactions.reference,
+      providerCode: paymentTransactions.providerCode,
+    })
+    .from(paymentTransactions)
+    .where(
+      and(
+        eq(paymentTransactions.status, "PENDING"),
+        inArray(paymentTransactions.providerCode, [...RECONCILED_PROVIDERS]),
+        lt(paymentTransactions.createdAt, new Date(now.getTime() - 60_000)),
+        gt(paymentTransactions.createdAt, new Date(now.getTime() - 2 * 86400_000)),
+      ),
+    )
+    .orderBy(paymentTransactions.createdAt)
+    .limit(50);
+  const lateExpired = await db
+    .select({
+      id: paymentTransactions.id,
+      reference: paymentTransactions.reference,
+      providerCode: paymentTransactions.providerCode,
+    })
+    .from(paymentTransactions)
+    .where(
+      and(
+        eq(paymentTransactions.status, "EXPIRED"),
+        inArray(paymentTransactions.providerCode, [...RECONCILED_PROVIDERS]),
+        gt(paymentTransactions.expiresAt, new Date(now.getTime() - 3_600_000)),
+      ),
+    )
+    .limit(50);
+  for (const p of [...pending, ...lateExpired]) await reconcileOne(p);
 }
 
 // ---------- Contact access (section 5) ----------

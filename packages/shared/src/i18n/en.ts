@@ -353,6 +353,17 @@ export const en = {
     failedBody: "No money was taken. You can try again.",
     cancelled: "Payment cancelled",
     expired: "Payment time ran out",
+    slowTitle: "Still confirming your payment",
+    slowBody:
+      "This is taking longer than usual. If you paid, your booking is confirmed automatically and we will let you know. You do not need to pay again.",
+    checkAgain: "Check again",
+    checkError: "We could not check your payment right now",
+    checkErrorBody: "Your payment is safe. Check again in a moment, or see your bookings.",
+    notFound: "We could not find this payment",
+    packageBody: "Your sessions are ready to book.",
+    lostSlotTitle: "That time was taken",
+    lostSlotBody:
+      "Your payment arrived after the hold ended and someone else booked the time. You get a full refund.",
     tryAgain: "Try again",
     methods: "telebirr, CBE Birr or card",
     discreet: "Your statement will only show “HealConnect appointment”.",

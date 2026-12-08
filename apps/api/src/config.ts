@@ -12,6 +12,8 @@ const schema = z.object({
   CORS_ORIGINS: z.string().default("http://localhost:5173,http://localhost:5174"),
   WEB_URL: z.string().url().default("http://localhost:5173"),
   API_URL: z.string().url().default("http://localhost:4000"),
+  // Public address payment providers call back (webhooks). Change it when deployed; defaults to API_URL.
+  PUBLIC_API_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),
   DATABASE_URL: z.string().min(1),
   REDIS_URL: z.string().default("redis://localhost:6379"),
   JWT_ACCESS_SECRET: z.string().min(8),
@@ -62,6 +64,8 @@ if (!parsed.success) {
 
 export const config = parsed.data;
 export const isProd = config.NODE_ENV === "production";
+/** Where payment providers send callbacks and webhooks. */
+export const publicApiUrl = (config.PUBLIC_API_URL ?? config.API_URL).replace(/\/+$/, "");
 if (isProd && config.DEV_TOOLS) throw new Error("DEV_TOOLS must never be enabled in production");
 // Production secrets must be long and random (Prompt 24): openssl rand -base64 48
 if (isProd) {

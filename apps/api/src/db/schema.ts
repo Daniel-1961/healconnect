@@ -123,7 +123,14 @@ export const notificationChannelEnum = pgEnum("notification_channel", [
   "IN_APP",
 ]);
 export const deliveryStatusEnum = pgEnum("delivery_status", ["QUEUED", "SENT", "FAILED", "SKIPPED"]);
-export const refundStatusEnum = pgEnum("refund_status", ["REQUESTED", "APPROVED", "REJECTED", "PROCESSED"]);
+// FAILED: the provider refused or errored; the admin sees the reason and can retry.
+export const refundStatusEnum = pgEnum("refund_status", [
+  "REQUESTED",
+  "APPROVED",
+  "REJECTED",
+  "PROCESSED",
+  "FAILED",
+]);
 export const ledgerTypeEnum = pgEnum("ledger_type", [
   "SESSION_EARNING",
   "PAYOUT",
@@ -974,6 +981,7 @@ export const refundRequests = pgTable(
     amount: integer().notNull(),
     reason: text().notNull(),
     status: refundStatusEnum().notNull().default("REQUESTED"),
+    failureReason: text(), // provider error when status is FAILED
     isAutomatic: boolean().notNull().default(false),
     requestedBy: uuid(),
     decidedBy: uuid(),

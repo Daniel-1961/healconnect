@@ -78,6 +78,33 @@ describe("Chapa adapter", () => {
     ).rejects.toThrow(/checkout URL/);
   });
 
+  it("initialize retries without the email when Chapa refuses the address", async () => {
+    const calls: RequestInit[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit) => {
+        calls.push(init);
+        const json =
+          calls.length === 1
+            ? { message: { email: ["The email field must be a valid email address."] }, status: "failed" }
+            : { status: "success", data: { checkout_url: "https://checkout.chapa.co/ok" } };
+        return new Response(JSON.stringify(json), { status: calls.length === 1 ? 400 : 200 });
+      }),
+    );
+    const r = await chapa.initialize({
+      reference: "HC-11",
+      amount: 1,
+      currency: "ETB",
+      description: "x",
+      email: "a@example.com",
+      returnUrl: "r",
+      callbackUrl: "c",
+    });
+    expect(r.checkoutUrl).toBe("https://checkout.chapa.co/ok");
+    expect(JSON.parse(String(calls[0]!.body)).email).toBe("a@example.com");
+    expect(JSON.parse(String(calls[1]!.body)).email).toBeUndefined();
+  });
+
   it("verify maps Chapa's answer to our result", async () => {
     fakeFetch(200, {
       data: {
@@ -99,6 +126,40 @@ describe("Chapa adapter", () => {
     });
     fakeFetch(200, { data: { status: "failed", amount: 25, currency: "USD", tx_ref: "HC-5" } });
     expect((await chapa.verify("HC-5")).status).toBe("FAILED");
+  });
+
+  it("refund succeeds only when Chapa says success, and failures carry Chapa's reason (ADM-01)", async () => {
+    const calls = fakeFetch(200, { status: "success", message: "Refund processed successfully" });
+    await expect(chapa.refund("HC-7", 500, "Client request", "APSWzB7X0ooiV")).resolves.toEqual({ ok: true });
+    expect(calls[0]!.url).toMatch(/\/refund\/APSWzB7X0ooiV$/); // Chapa's reference, not our tx_ref
+    expect(JSON.parse(String(calls[0]!.init.body))).toEqual({ amount: "500", reason: "Client request" });
+    // Real answer from Chapa's test API for a transaction it will not refund
+    fakeFetch(400, {
+      status: "failed",
+      message: "We cannot process refund for this transaction. Transaction not found.",
+      data: null,
+    });
+    await expect(chapa.refund("HC-8", 500, "x")).rejects.toThrow(
+      "Chapa 400: We cannot process refund for this transaction. Transaction not found.",
+    );
+    // HTTP 200 without success is not a refund either
+    fakeFetch(200, { status: "failed", message: "Insufficient balance" });
+    await expect(chapa.refund("HC-9", 500, "x")).rejects.toThrow(/not accepted: Insufficient balance/);
+  });
+
+  it("verify treats an unpaid checkout (Chapa: pending) as PENDING", async () => {
+    fakeFetch(200, {
+      status: "success",
+      data: {
+        status: "pending",
+        amount: 100,
+        currency: "ETB",
+        tx_ref: "HC-10",
+        reference: null,
+        method: null,
+      },
+    });
+    expect((await chapa.verify("HC-10")).status).toBe("PENDING");
   });
 
   it("webhooks: accepts a valid signature (raw body or re-serialized JSON), rejects anything else", () => {
