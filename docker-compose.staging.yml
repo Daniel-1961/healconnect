@@ -57,7 +57,7 @@ services:
       {
         API_ORIGIN: "https://${API_HOST}",
         API_WS_ORIGIN: "wss://${API_HOST}",
-        LIVEKIT_ORIGIN: "wss://${LIVEKIT_HOST}",
+        LIVEKIT_ORIGIN: "wss://${LIVEKIT_HOST} wss://*.livekit.cloud https://*.livekit.cloud",
       }
     restart: unless-stopped
 
@@ -67,7 +67,7 @@ services:
       {
         API_ORIGIN: "https://${API_HOST}",
         API_WS_ORIGIN: "wss://${API_HOST}",
-        LIVEKIT_ORIGIN: "wss://${LIVEKIT_HOST}",
+        LIVEKIT_ORIGIN: "wss://${LIVEKIT_HOST} wss://*.livekit.cloud https://*.livekit.cloud",
       }
     restart: unless-stopped
 

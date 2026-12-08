@@ -15,6 +15,8 @@
 # Settings: values in apps/api/.env are used if that file exists (secrets, provider keys, feature flags).
 # Connection settings below always win, so the containers reach each other by service name.
 # PUBLIC_API_URL (where Chapa sends callbacks) comes from apps/api/.env; set it to the public API address when deployed.
+# LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET also come from apps/api/.env (LiveKit Cloud, or the
+# local livekit service below with ws://localhost:7880, devkey, secret).
 
 x-api-build: &api-build
   context: .
@@ -28,7 +30,6 @@ x-api-env: &api-env
   WEB_URL: http://localhost:5173
   API_URL: http://localhost:4000
   CORS_ORIGINS: http://localhost:5173,http://localhost:5174
-  LIVEKIT_URL: ws://localhost:7880 # the browser connects to LiveKit, so this is the host address
   S3_ENDPOINT: http://minio:9000
   JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-local-dev-access-secret}
   JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-local-dev-refresh-secret}
@@ -109,7 +110,8 @@ services:
     environment: &spa-env
       API_ORIGIN: http://localhost:4000
       API_WS_ORIGIN: ws://localhost:4000
-      LIVEKIT_ORIGIN: ws://localhost:7880
+      # Calls: the local LiveKit dev server or LiveKit Cloud (signal over wss, region lookup over https)
+      LIVEKIT_ORIGIN: ws://localhost:7880 wss://*.livekit.cloud https://*.livekit.cloud
     # Same nginx image as staging, with a config that also proxies /api and /socket.io to the API
     volumes: ["./infra/nginx/spa-local.conf.template:/etc/nginx/templates/default.conf.template:ro"]
     ports: ["5173:8080"]

@@ -467,6 +467,19 @@ export const om: typeof en = {
       "Waamicha walqunnamsiisuu hin dandeenye. Ammas barreeffama fayyadamuu yookaan gara sagaleetti jijjiiruu dandeessa.",
     voiceMessage: "Ergaa sagalee",
     otherJoined: "{{name}} makameera",
+    reconnecting: "Irra deebi'ee walqunnamsiisaa jira… Akkuma walqunnamtiin deebi'een bilbilli itti fufa.",
+    autoVoice:
+      "Walqunnamtiin kee laafaa waan ta'eef, akka bilbilli itti fufuuf gara sagalee qofaatti jijjiirreerra. Booda kaameraa deebistee banuu dandeessa.",
+    leaveTitle: "Bilbila dhiisuu barbaaddaa?",
+    leaveBodyPro:
+      "Yeroof bahee irra deebi'ee seenuu, yookaan yeroo kana lamaan keessaniifuu xumuruu dandeessa.",
+    leaveBodyClient: "Yeroon kun banaa ta'ee tura. Hanga xumuramutti irra deebi'ee seenuu dandeessa.",
+    leaveForNow: "Yeroof bahi",
+    endForBoth: "Yeroo kana lamaan keenyaafuu xumuri",
+    stay: "Bilbila keessa turi",
+    leftTitle: "Bilbila keessaa baateetta",
+    leftBody: "Yeroon kun ammallee banaa dha. Hanga xumuramutti irra deebi'ee seenuu dandeessa.",
+    rejoin: "Gara bilbilaatti deebi'i",
     leave: "Ba'i",
   },
   match: {

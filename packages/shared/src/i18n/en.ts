@@ -453,6 +453,18 @@ export const en = {
     connectFailed: "We could not connect the call. You can still use chat, or switch to voice.",
     voiceMessage: "Voice message",
     otherJoined: "{{name}} joined",
+    reconnecting: "Reconnecting… The call continues as soon as the connection is back.",
+    autoVoice:
+      "Your connection is weak, so we switched to voice to keep the call going. You can turn the camera back on later.",
+    leaveTitle: "Leave the call?",
+    leaveBodyPro: "You can leave for now and rejoin, or end the session for both of you.",
+    leaveBodyClient: "The session stays open. You can rejoin until it ends.",
+    leaveForNow: "Leave for now",
+    endForBoth: "End the session for both",
+    stay: "Stay in the call",
+    leftTitle: "You left the call",
+    leftBody: "The session is still open. You can rejoin until it ends.",
+    rejoin: "Rejoin the call",
     leave: "Leave",
   },
   match: {
