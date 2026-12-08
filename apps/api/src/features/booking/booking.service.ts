@@ -584,10 +584,17 @@ export async function acceptDeadlinePassed(bookingId: string): Promise<boolean> 
   return true;
 }
 
-/** Job: mark finished sessions completed and credit the professional (Prompt 8 earnings). */
-export async function completeBooking(bookingId: string): Promise<boolean> {
+/**
+ * Mark a finished session completed and credit the professional (Prompt 8 earnings).
+ * Runs as a job at the booked end time, or at once when the professional ends a session the client
+ * attended (`endedEarly`), so the client can rate it right away.
+ */
+export async function completeBooking(
+  bookingId: string,
+  opts: { endedEarly?: boolean } = {},
+): Promise<boolean> {
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
-  if (!b || b.status !== "CONFIRMED" || b.endsAt > new Date()) return false;
+  if (!b || b.status !== "CONFIRMED" || (!opts.endedEarly && b.endsAt > new Date())) return false;
   await db.transaction(async (tx) => {
     await tx
       .update(bookings)
