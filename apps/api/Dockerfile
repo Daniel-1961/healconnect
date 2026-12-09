@@ -22,8 +22,11 @@ COPY --from=build --chown=node:node /out/node_modules ./node_modules
 COPY --from=build --chown=node:node /repo/apps/api/dist ./dist
 COPY --from=build --chown=node:node /repo/apps/api/drizzle ./drizzle
 COPY --from=build --chown=node:node /repo/apps/api/package.json ./package.json
+# Local file storage (STORAGE_DRIVER=local) writes here; mount a volume on it to keep uploads
+RUN mkdir -p uploads-dev && chown node:node uploads-dev
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD wget -qO- http://127.0.0.1:4000/health >/dev/null || exit 1
-# Same image runs the API (default), the worker (node dist/worker.js) and migrations (node dist/migrate.js)
+# Same image runs the API (default), the worker (node dist/worker.js), migrations (node dist/migrate.js)
+# and, outside production, the demo seed (node dist/seed.js)
 CMD ["node", "--enable-source-maps", "dist/index.js"]

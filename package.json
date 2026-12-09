@@ -17,7 +17,10 @@
     "test": "pnpm -r test",
     "db:migrate": "pnpm --filter @healconnect/api db:migrate",
     "db:seed": "pnpm --filter @healconnect/api db:seed",
-    "services:up": "docker compose up -d",
+    "services:up": "docker compose up -d postgres redis minio livekit",
+    "docker:up": "docker compose up --build",
+    "docker:down": "docker compose down",
+    "docker:reset": "docker compose down -v",
     "prepare": "husky || true",
     "e2e": "playwright test -c e2e/playwright.config.ts"
   },

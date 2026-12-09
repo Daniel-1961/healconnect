@@ -8,7 +8,7 @@ import {
   SLOT_HOLD_MINUTES,
   type Role,
 } from "@healconnect/shared";
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, lt, sql } from "drizzle-orm";
 import { db, type Tx } from "../../db";
 import {
   bookings,
@@ -16,6 +16,7 @@ import {
   clients,
   consultationFees,
   consultationPackages,
+  discountCodes,
   earningEntries,
   facilityProfessionals,
   familyMembers,
@@ -34,8 +35,8 @@ import { notify } from "../notifications/notify";
 import { loadScheduleData } from "../scheduling/schedule-data";
 import { addDays, addisDateOf, isValidSlot } from "../scheduling/slots";
 import { type CancelledBy, canReschedule, professionalShare, refundAmount, refundPercent } from "./policy";
-import { processRefund } from "../payments/payment.service";
-import { fullFee, priceFunding, releaseFunding, reserveFunding } from "../sponsors/funding";
+import { processRefund, reconcileBookingPayments } from "../payments/payment.service";
+import { fullFee, normalizeCode, priceFunding, releaseFunding, reserveFunding } from "../sponsors/funding";
 
 export const ACTIVE_STATUSES = ["HELD", "PENDING_ACCEPT", "CONFIRMED"] as const;
 export const HOLD_EXPIRED_REASON = "Payment not completed in time";
@@ -128,6 +129,82 @@ async function assertSharedDocument(professionalId: string, clientId: string) {
     );
 }
 
+/** True if a hold was made with the same choices as this request (so it can be reused as it is). */
+async function sameChoices(b: Booking, input: CreateBookingInput, startsAt: Date): Promise<boolean> {
+  if (
+    b.startsAt.getTime() !== startsAt.getTime() ||
+    b.durationMinutes !== input.durationMinutes ||
+    b.sessionType !== input.sessionType ||
+    b.currency !== input.currency ||
+    (b.facilityId ?? null) !== (input.facilityId ?? null) ||
+    (b.familyMemberId ?? null) !== (input.familyMemberId ?? null) ||
+    (b.clientPackageId ?? null) !== (input.packageId ?? null) ||
+    (b.sponsorshipId ?? null) !== (input.sponsorshipId ?? null) ||
+    (b.kind === "FOLLOW_UP") !== !!input.isFollowUp ||
+    (b.kind === "SECOND_OPINION" && !b.facilityId) !== (!!input.secondOpinion && !input.facilityId)
+  )
+    return false;
+  if (!input.discountCode) return b.discountCodeId === null;
+  if (!b.discountCodeId) return false;
+  const [d] = await db
+    .select({ id: discountCodes.id })
+    .from(discountCodes)
+    .where(eq(discountCodes.code, normalizeCode(input.discountCode)));
+  return d?.id === b.discountCodeId;
+}
+
+/**
+ * WEB-01: pressing Pay again (after coming back from the checkout page, or after an error) must not
+ * collide with the client's own hold on the same time. For each of the client's holds that overlap:
+ * - paid on the checkout page meanwhile: return that booking (the app shows the confirmation);
+ * - same choices and still held: reuse it (the payment step then reuses or renews its checkout);
+ * - different choices (or the hold ran out): release it, so the new booking can claim the time.
+ */
+async function resolveOwnHold(
+  clientId: string,
+  input: CreateBookingInput,
+  startsAt: Date,
+): Promise<Booking | null> {
+  const endsAt = new Date(startsAt.getTime() + input.durationMinutes * 60_000);
+  const held = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.clientId, clientId),
+        eq(bookings.professionalId, input.professionalId),
+        eq(bookings.status, "HELD"),
+        lt(bookings.startsAt, endsAt),
+        gt(bookings.endsAt, startsAt),
+      ),
+    );
+  for (const { id } of held) {
+    await reconcileBookingPayments(id);
+    const [b] = await db.select().from(bookings).where(eq(bookings.id, id));
+    if (!b) continue;
+    const same = await sameChoices(b, input, startsAt);
+    if (b.status !== "HELD") {
+      if (same && ACTIVE_STATUSES.includes(b.status as (typeof ACTIVE_STATUSES)[number])) return b;
+      continue;
+    }
+    const stillHeld = !!b.holdExpiresAt && b.holdExpiresAt > new Date();
+    if (stillHeld && same) {
+      // Same time and choices: keep the hold; only the note and name sharing may have changed.
+      const [u] = await db
+        .update(bookings)
+        .set({ shareRealName: input.shareRealName, clientNote: encryptText(input.clientNote) })
+        .where(and(eq(bookings.id, b.id), eq(bookings.status, "HELD")))
+        .returning();
+      if (u) return u;
+      continue;
+    }
+    if (stillHeld)
+      await cancelBooking(b.id, null, "CLIENT", "Replaced by a new booking").catch(() => undefined);
+    else await expireHold(b.id);
+  }
+  return null;
+}
+
 export async function createBooking(clientId: string, input: CreateBookingInput): Promise<Booking> {
   const startsAt = new Date(input.startsAt);
   const [pro] = await db.select().from(professionals).where(eq(professionals.id, input.professionalId));
@@ -135,6 +212,8 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
     throw notFound("We could not find this professional", "PROFESSIONAL_NOT_FOUND");
   const [client] = await db.select().from(clients).where(eq(clients.id, clientId));
   if (!client) throw forbidden();
+  const own = await resolveOwnHold(clientId, input, startsAt);
+  if (own) return own;
 
   if (input.familyMemberId) {
     const [fm] = await db
@@ -475,6 +554,14 @@ export async function scheduleBookingJobs(b: Booking) {
 
 /** Job: release an unpaid hold after 15 minutes. */
 export async function expireHold(bookingId: string): Promise<boolean> {
+  // The client may have paid at the last minute while the webhook is late or lost: ask the provider
+  // before releasing, so a paid booking is confirmed instead of cancelled.
+  const [held] = await db
+    .select({ status: bookings.status, holdExpiresAt: bookings.holdExpiresAt })
+    .from(bookings)
+    .where(eq(bookings.id, bookingId));
+  if (held?.status === "HELD" && held.holdExpiresAt && held.holdExpiresAt <= new Date())
+    await reconcileBookingPayments(bookingId);
   const released = await db.transaction(async (tx) => {
     const [b] = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).for("update");
     if (!b || b.status !== "HELD" || !b.holdExpiresAt || b.holdExpiresAt > new Date()) return false;
@@ -506,10 +593,17 @@ export async function acceptDeadlinePassed(bookingId: string): Promise<boolean> 
   return true;
 }
 
-/** Job: mark finished sessions completed and credit the professional (Prompt 8 earnings). */
-export async function completeBooking(bookingId: string): Promise<boolean> {
+/**
+ * Mark a finished session completed and credit the professional (Prompt 8 earnings).
+ * Runs as a job at the booked end time, or at once when the professional ends a session the client
+ * attended (`endedEarly`), so the client can rate it right away.
+ */
+export async function completeBooking(
+  bookingId: string,
+  opts: { endedEarly?: boolean } = {},
+): Promise<boolean> {
   const [b] = await db.select().from(bookings).where(eq(bookings.id, bookingId));
-  if (!b || b.status !== "CONFIRMED" || b.endsAt > new Date()) return false;
+  if (!b || b.status !== "CONFIRMED" || (!opts.endedEarly && b.endsAt > new Date())) return false;
   await db.transaction(async (tx) => {
     await tx
       .update(bookings)

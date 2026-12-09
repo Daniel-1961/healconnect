@@ -1,4 +1,4 @@
-// Production build (Prompt 25): bundle the API, the worker and the migrator into dist/.
+// Production build (Prompt 25): bundle the API, the worker, the migrator and the dev seed into dist/.
 // Workspace packages (@healconnect/*, TypeScript source) are bundled; npm packages stay in node_modules
 // so files they read at runtime (PDF fonts, pdfkit data) keep working.
 import { build } from "esbuild";
@@ -15,7 +15,7 @@ const externalNpm = {
 };
 
 await build({
-  entryPoints: { index: "src/index.ts", worker: "src/worker.ts", migrate: "src/db/migrate.ts", "encrypt-existing-text": "scripts/encrypt-existing-text.ts" },
+  entryPoints: { index: "src/index.ts", worker: "src/worker.ts", migrate: "src/db/migrate.ts", seed: "src/db/seed.ts", "encrypt-existing-text": "scripts/encrypt-existing-text.ts" },
   outdir: "dist",
   bundle: true,
   platform: "node",

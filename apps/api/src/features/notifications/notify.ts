@@ -2,6 +2,7 @@
 // Every text comes from discreet templates (FR-16): no mention of mental health, diagnosis or specialty.
 // The delivery log never stores SMS content.
 import { formatEthiopian } from "@healconnect/shared";
+import { UnrecoverableError } from "bullmq";
 import { translate } from "@healconnect/shared/i18n";
 import { eq } from "drizzle-orm";
 import { db } from "../../db";
@@ -18,7 +19,7 @@ import { logger } from "../../lib/logger";
 import { config } from "../../config";
 import { sendEmail } from "../../providers/email";
 import { sendExpoPush, sendWebPush } from "../../providers/push";
-import { getSmsProvider } from "../../providers/sms";
+import { getSmsProvider, SmsError } from "../../providers/sms";
 
 export type NotifyEvent =
   | "booking_confirmed"
@@ -220,6 +221,8 @@ export async function deliver(job: Record<string, unknown>): Promise<void> {
       .update(notificationDeliveries)
       .set({ status: "FAILED", attempts: row.attempts + 1, error: (err as Error).message.slice(0, 200) })
       .where(eq(notificationDeliveries.id, deliveryId));
+    // A bad number, no SMS balance or a refused key will not get better in a few minutes: no retries
+    if (err instanceof SmsError && !err.retryable) throw new UnrecoverableError(err.message);
     throw err; // BullMQ retries with backoff
   }
 }

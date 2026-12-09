@@ -199,10 +199,12 @@ async function sendPaymentLink(bookingId: string) {
     .where(eq(clients.id, b.clientId));
   if (!u?.phone) throw new AppError(400, "CLIENT_NO_PHONE", "This client has no phone number");
   // Discreet text (FR-16): no mention of mental health
-  await getSmsProvider().send(
-    u.phone,
-    `HealConnect: your appointment is held for 15 minutes. Pay here: ${checkoutUrl}`,
-  );
+  await getSmsProvider()
+    .send(u.phone, `HealConnect: your appointment is held for 15 minutes. Pay here: ${checkoutUrl}`)
+    .catch((err: Error) => {
+      // Tell the agent, who can read the link to the client on the phone instead
+      throw new AppError(502, "SMS_FAILED", `The payment link SMS was not sent: ${err.message}`);
+    });
 }
 
 callsRouter.post(

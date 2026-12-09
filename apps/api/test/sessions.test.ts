@@ -28,9 +28,21 @@ async function setup(minutesFromNow = 5, sessionType: "VIDEO" | "CHAT" | "IN_PER
   const startsAt = new Date(Date.now() + minutesFromNow * 60_000);
   const [b] = await db
     .insert(bookings)
-    .values({ clientId: client.client.id, professionalId: pro.pro.id, sessionType, durationMinutes: 50, startsAt, endsAt: new Date(startsAt.getTime() + 50 * 60_000), status: "CONFIRMED", price: 1000 })
+    .values({
+      clientId: client.client.id,
+      professionalId: pro.pro.id,
+      sessionType,
+      durationMinutes: 50,
+      startsAt,
+      endsAt: new Date(startsAt.getTime() + 50 * 60_000),
+      status: "CONFIRMED",
+      price: 1000,
+    })
     .returning();
-  const [s] = await db.insert(sessions).values({ bookingId: b!.id, roomName: `hc-${b!.id}` }).returning();
+  const [s] = await db
+    .insert(sessions)
+    .values({ bookingId: b!.id, roomName: `hc-${b!.id}` })
+    .returning();
   return { client, pro, booking: b!, session: s! };
 }
 
@@ -45,9 +57,17 @@ function connect(token: string): Promise<Socket> {
 describe("joining sessions (FR-14)", () => {
   it("gives a LiveKit token scoped to this room and identity, valid until the end window, without recording", async () => {
     const { client, booking, session } = await setup(5);
-    const res = await request().get(`/sessions/by-booking/${booking.id}/join`).set("Authorization", client.auth).expect(200);
+    const res = await request()
+      .get(`/sessions/by-booking/${booking.id}/join`)
+      .set("Authorization", client.auth)
+      .expect(200);
     expect(res.body.role).toBe("client");
-    const claims = jwt.decode(res.body.token) as { video: Record<string, unknown>; sub: string; exp: number; nbf?: number };
+    const claims = jwt.decode(res.body.token) as {
+      video: Record<string, unknown>;
+      sub: string;
+      exp: number;
+      nbf?: number;
+    };
     expect(claims.video.room).toBe(session.roomName);
     expect(claims.video.roomJoin).toBe(true);
     expect(claims.video.roomRecord).toBe(false);
@@ -57,34 +77,67 @@ describe("joining sessions (FR-14)", () => {
     const maxExp = (booking.endsAt.getTime() + 15 * 60_000) / 1000;
     expect(claims.exp).toBeLessThanOrEqual(Math.ceil(maxExp) + 2);
     // The professional sees the nickname (real name not shared)
-    const proRes = await request().get(`/sessions/by-booking/${booking.id}/join`).set("Authorization", (await proAuth(booking.professionalId)) ?? "").expect(200);
+    const proRes = await request()
+      .get(`/sessions/by-booking/${booking.id}/join`)
+      .set("Authorization", (await proAuth(booking.professionalId)) ?? "")
+      .expect(200);
     expect(proRes.body.otherName).toMatch(/^Nick/);
   });
 
   it("voice sessions only allow the microphone", async () => {
     const { client, booking } = await setup(5, "VOICE");
-    const res = await request().get(`/sessions/by-booking/${booking.id}/join`).set("Authorization", client.auth).expect(200);
+    const res = await request()
+      .get(`/sessions/by-booking/${booking.id}/join`)
+      .set("Authorization", client.auth)
+      .expect(200);
     const claims = jwt.decode(res.body.token) as { video: { canPublishSources: string[] } };
     expect(claims.video.canPublishSources.map((s) => s.toLowerCase())).toEqual(["microphone"]);
   });
 
   it("refuses to join too early, after the end, for in-person, or for unconfirmed bookings", async () => {
     const early = await setup(60);
-    expect((await request().get(`/sessions/by-booking/${early.booking.id}/join`).set("Authorization", early.client.auth)).body.error.code).toBe("TOO_EARLY");
+    expect(
+      (
+        await request()
+          .get(`/sessions/by-booking/${early.booking.id}/join`)
+          .set("Authorization", early.client.auth)
+      ).body.error.code,
+    ).toBe("TOO_EARLY");
     const late = await setup(-120);
-    expect((await request().get(`/sessions/by-booking/${late.booking.id}/join`).set("Authorization", late.client.auth)).body.error.code).toBe("SESSION_OVER");
+    expect(
+      (
+        await request()
+          .get(`/sessions/by-booking/${late.booking.id}/join`)
+          .set("Authorization", late.client.auth)
+      ).body.error.code,
+    ).toBe("SESSION_OVER");
     const inPerson = await setup(5, "IN_PERSON");
-    expect((await request().get(`/sessions/by-booking/${inPerson.booking.id}/join`).set("Authorization", inPerson.client.auth)).body.error.code).toBe("NOT_ONLINE");
+    expect(
+      (
+        await request()
+          .get(`/sessions/by-booking/${inPerson.booking.id}/join`)
+          .set("Authorization", inPerson.client.auth)
+      ).body.error.code,
+    ).toBe("NOT_ONLINE");
     const pending = await setup(5);
     await db.update(bookings).set({ status: "PENDING_ACCEPT" }).where(eq(bookings.id, pending.booking.id));
-    expect((await request().get(`/sessions/by-booking/${pending.booking.id}/join`).set("Authorization", pending.client.auth)).body.error.code).toBe("NOT_CONFIRMED");
+    expect(
+      (
+        await request()
+          .get(`/sessions/by-booking/${pending.booking.id}/join`)
+          .set("Authorization", pending.client.auth)
+      ).body.error.code,
+    ).toBe("NOT_CONFIRMED");
   });
 
   it("other clients and professionals cannot open the session (404, no leak)", async () => {
     const { booking, session } = await setup(5);
     const stranger = await createClient();
     const otherPro = await createProfessional();
-    await request().get(`/sessions/by-booking/${booking.id}/join`).set("Authorization", stranger.auth).expect(404);
+    await request()
+      .get(`/sessions/by-booking/${booking.id}/join`)
+      .set("Authorization", stranger.auth)
+      .expect(404);
     await request().get(`/sessions/${session.id}/messages`).set("Authorization", otherPro.auth).expect(404);
   });
 });
@@ -110,7 +163,10 @@ describe("chat over Socket.IO", () => {
     expect(await typing).toEqual({ typing: true });
 
     const received = new Promise<{ body: string; mine: boolean }>((r) => b.once("session:message", r));
-    const ack = await a.emitWithAck("session:message", { sessionId: session.id, body: "Selam, I feel nervous today" });
+    const ack = await a.emitWithAck("session:message", {
+      sessionId: session.id,
+      body: "Selam, I feel nervous today",
+    });
     expect(ack.ok).toBe(true);
     const msg = await received;
     expect(msg.body).toBe("Selam, I feel nervous today");
@@ -124,7 +180,10 @@ describe("chat over Socket.IO", () => {
     b.emit("session:read", { sessionId: session.id });
     expect((await read).ids).toEqual([row!.id]);
 
-    const history = await request().get(`/sessions/${session.id}/messages`).set("Authorization", client.auth).expect(200);
+    const history = await request()
+      .get(`/sessions/${session.id}/messages`)
+      .set("Authorization", client.auth)
+      .expect(200);
     expect(history.body[0]).toMatchObject({ body: "Selam, I feel nervous today", mine: true });
     a.disconnect();
     b.disconnect();
@@ -144,12 +203,22 @@ describe("chat over Socket.IO", () => {
 describe("private notes and start/end", () => {
   it("notes are encrypted and only the professional can read them", async () => {
     const { client, pro, session } = await setup(5);
-    await request().put(`/sessions/${session.id}/notes`).set("Authorization", pro.auth).send({ body: "Client reports better sleep." }).expect(200);
+    await request()
+      .put(`/sessions/${session.id}/notes`)
+      .set("Authorization", pro.auth)
+      .send({ body: "Client reports better sleep." })
+      .expect(200);
     const [n] = await db.select().from(sessionNotes).where(eq(sessionNotes.sessionId, session.id));
     expect(n!.bodyEncrypted).not.toContain("sleep");
-    expect((await request().get(`/sessions/${session.id}/notes`).set("Authorization", pro.auth)).body.body).toBe("Client reports better sleep.");
+    expect(
+      (await request().get(`/sessions/${session.id}/notes`).set("Authorization", pro.auth)).body.body,
+    ).toBe("Client reports better sleep.");
     await request().get(`/sessions/${session.id}/notes`).set("Authorization", client.auth).expect(404);
-    await request().put(`/sessions/${session.id}/notes`).set("Authorization", client.auth).send({ body: "x" }).expect(404);
+    await request()
+      .put(`/sessions/${session.id}/notes`)
+      .set("Authorization", client.auth)
+      .send({ body: "x" })
+      .expect(404);
   });
 
   it("only the professional can start; recording consent defaults to off", async () => {
@@ -159,5 +228,36 @@ describe("private notes and start/end", () => {
     const [s] = await db.select().from(sessions).where(eq(sessions.id, session.id));
     expect(s!.status).toBe("LIVE");
     expect(s!.recordingConsentClient || s!.recordingConsentProfessional).toBe(false);
+  });
+
+  it("the professional ending an attended session early completes it, so the client can rate it at once", async () => {
+    const { client, pro, booking, session } = await setup(-5);
+    await request()
+      .get(`/sessions/by-booking/${booking.id}/join`)
+      .set("Authorization", client.auth)
+      .expect(200);
+    await request().post(`/sessions/${session.id}/start`).set("Authorization", pro.auth).expect(200);
+    // The client leaving does not end anything
+    await request().post(`/sessions/${session.id}/end`).set("Authorization", client.auth).expect(200);
+    expect((await db.select().from(bookings).where(eq(bookings.id, booking.id)))[0]!.status).toBe(
+      "CONFIRMED",
+    );
+
+    await request().post(`/sessions/${session.id}/end`).set("Authorization", pro.auth).expect(200);
+    const [b] = await db.select().from(bookings).where(eq(bookings.id, booking.id));
+    expect(b!.status).toBe("COMPLETED");
+    await request()
+      .post("/reviews")
+      .set("Authorization", client.auth)
+      .send({ sessionId: session.id, rating: 5, tags: [], isAnonymous: false })
+      .expect(201);
+  });
+
+  it("ending a session the client never joined does not complete it", async () => {
+    const { pro, booking, session } = await setup(-5);
+    await request().post(`/sessions/${session.id}/start`).set("Authorization", pro.auth).expect(200);
+    await request().post(`/sessions/${session.id}/end`).set("Authorization", pro.auth).expect(200);
+    const [b] = await db.select().from(bookings).where(eq(bookings.id, booking.id));
+    expect(b!.status).toBe("CONFIRMED");
   });
 });

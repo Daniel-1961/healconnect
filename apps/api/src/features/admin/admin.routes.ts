@@ -24,14 +24,14 @@ import {
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
 import { decrypt } from "../../lib/crypto";
-import { badRequest, conflict, notFound } from "../../lib/errors";
+import { AppError, badRequest, conflict, notFound } from "../../lib/errors";
 import { setSetting, getSetting } from "../../lib/settings";
 import { ah, parse } from "../../lib/validate";
 import { requireAdmin, requireRole } from "../../middleware/auth";
 import { signedFileUrl } from "../../providers/storage";
 import { hashPassword } from "../auth/auth.service";
 import { notify } from "../notifications/notify";
-import { processRefund } from "../payments/payment.service";
+import { processRefund, retryRefund } from "../payments/payment.service";
 import { completeness, loadPro, refreshPriceIndex } from "../pro/pro.service";
 import { refreshRating } from "../reviews/reviews.service";
 import { onboardingSchema } from "@healconnect/shared";
@@ -320,15 +320,13 @@ adminRouter.post(
         if (pending?.type) set.type = pending.type;
         if (pending?.license) {
           await tx.delete(licenses).where(eq(licenses.professionalId, p.id));
-          await tx
-            .insert(licenses)
-            .values({
-              professionalId: p.id,
-              number: pending.license.number,
-              issuedBy: pending.license.issuedBy,
-              expiresAt: pending.license.expiresAt ?? null,
-              verifiedAt: new Date(),
-            });
+          await tx.insert(licenses).values({
+            professionalId: p.id,
+            number: pending.license.number,
+            issuedBy: pending.license.issuedBy,
+            expiresAt: pending.license.expiresAt ?? null,
+            verifiedAt: new Date(),
+          });
         } else
           await tx.update(licenses).set({ verifiedAt: new Date() }).where(eq(licenses.professionalId, p.id));
         set.pendingChanges = null;
@@ -346,14 +344,12 @@ adminRouter.post(
         set.pendingChanges = { ...(p.pendingChanges as Record<string, unknown>), infoRequest: reason };
       }
       await tx.update(professionals).set(set).where(eq(professionals.id, p.id));
-      await tx
-        .insert(verificationRecords)
-        .values({
-          professionalId: p.id,
-          actorUserId: req.user!.id,
-          decision: m.record,
-          reason: reason ?? null,
-        });
+      await tx.insert(verificationRecords).values({
+        professionalId: p.id,
+        actorUserId: req.user!.id,
+        decision: m.record,
+        reason: reason ?? null,
+      });
     });
     await audit(req, `professional.${decision}`, "professional", p.id, { reason });
     if (m.event) await notify(p.userId, m.event, {}, "/pro");
@@ -380,14 +376,12 @@ adminRouter.patch(
         await db.update(professionals).set({ type: professionalType }).where(eq(professionals.id, p.id));
       if (license) {
         await db.delete(licenses).where(eq(licenses.professionalId, p.id));
-        await db
-          .insert(licenses)
-          .values({
-            professionalId: p.id,
-            number: license.number,
-            issuedBy: license.issuedBy,
-            expiresAt: license.expiresAt ?? null,
-          });
+        await db.insert(licenses).values({
+          professionalId: p.id,
+          number: license.number,
+          issuedBy: license.issuedBy,
+          expiresAt: license.expiresAt ?? null,
+        });
       }
       if (rest.fees) await refreshPriceIndex(p.id);
     }
@@ -528,7 +522,28 @@ adminRouter.post(
       decidedBy: req.user!.id,
       requestedBy: req.user!.id,
     });
-    await audit(req, "payment.refund", "payment", req.params.id, { amount, reason });
+    await audit(req, "payment.refund", "payment", req.params.id, { amount, reason, status: r?.status });
+    refundResult(r);
+    res.json(r);
+  }),
+);
+
+/** The provider refused or errored: answer with an error so the console never shows it as done (ADM-01). */
+function refundResult(r: { status: string; failureReason: string | null } | null) {
+  if (r?.status === "FAILED")
+    throw new AppError(
+      502,
+      "REFUND_FAILED",
+      `The refund failed: ${r.failureReason ?? "the payment provider did not accept it"}. It is listed under Refunds, where you can try again.`,
+    );
+}
+
+adminRouter.post(
+  "/admin/refunds/:id/retry",
+  ah(async (req, res) => {
+    const r = await retryRefund(req.params.id!);
+    await audit(req, "refund.retry", "refund", req.params.id, { status: r.status });
+    refundResult(r);
     res.json(r);
   }),
 );
@@ -543,6 +558,7 @@ adminRouter.get(
         amount: refundRequests.amount,
         reason: refundRequests.reason,
         status: refundRequests.status,
+        failureReason: refundRequests.failureReason,
         isAutomatic: refundRequests.isAutomatic,
         createdAt: refundRequests.createdAt,
         reference: paymentTransactions.reference,
@@ -653,16 +669,14 @@ adminRouter.post(
           })
           .where(eq(payouts.id, p.id));
         // Give the reserved amount back
-        await tx
-          .insert(earningEntries)
-          .values({
-            professionalId: p.professionalId,
-            payoutId: p.id,
-            type: "ADJUSTMENT",
-            amount: p.amount,
-            currency: p.currency,
-            description: "Payout rejected",
-          });
+        await tx.insert(earningEntries).values({
+          professionalId: p.professionalId,
+          payoutId: p.id,
+          type: "ADJUSTMENT",
+          amount: p.amount,
+          currency: p.currency,
+          description: "Payout rejected",
+        });
       }
     });
     await audit(req, `payout.${action}`, "payout", p.id, { reason, transferReference });

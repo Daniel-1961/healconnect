@@ -56,6 +56,20 @@ paymentRouter.post(
   }),
 );
 
+/**
+ * Chapa calls the callback_url with a GET (?trx_ref=...&status=...) when a checkout ends, even if the client
+ * closes the page. It is not signed, so it only triggers our own server-side verify with the provider.
+ */
+paymentRouter.get(
+  "/payments/webhook/:provider",
+  ah(async (req, res) => {
+    if (req.params.provider!.toUpperCase() !== "CHAPA") throw notFound();
+    const ref = String(req.query.trx_ref ?? req.query.tx_ref ?? "").slice(0, 100);
+    if (ref) await verifyPayment(ref).catch(() => undefined); // unknown reference or provider down: the sweep retries
+    res.json({ received: true });
+  }),
+);
+
 /** Dev only: the mock checkout page calls this; it sends a signed webhook like a real provider. */
 if (config.NODE_ENV !== "production") {
   paymentRouter.post(
@@ -152,16 +166,14 @@ paymentRouter.post(
         })
         .returning();
       // Reserve the amount now; given back if the payout is rejected.
-      await tx
-        .insert(earningEntries)
-        .values({
-          professionalId,
-          payoutId: p!.id,
-          type: "PAYOUT",
-          amount: -input.amountEtb,
-          currency: "ETB",
-          description: "Payout request",
-        });
+      await tx.insert(earningEntries).values({
+        professionalId,
+        payoutId: p!.id,
+        type: "PAYOUT",
+        amount: -input.amountEtb,
+        currency: "ETB",
+        description: "Payout request",
+      });
       return p!;
     });
     await audit(req, "payout.requested", "payout", created.id, { amount: created.amount });

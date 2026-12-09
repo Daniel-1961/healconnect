@@ -216,6 +216,8 @@ export default function BookingPage() {
       }
       const start = await api.post<PaymentStartDto>("/payments/start", { bookingId: b.id });
       if (start.checkoutUrl) window.location.assign(start.checkoutUrl);
+      // No checkout URL: the earlier checkout for this hold was already paid
+      else if (start.status === "SUCCESSFUL") navigate(`/bookings/${b.id}/confirmed`, { replace: true });
     } catch (e) {
       const code = (e as { code?: string }).code;
       if (code === "SLOT_TAKEN" || code === "SLOT_UNAVAILABLE") {

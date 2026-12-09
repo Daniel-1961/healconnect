@@ -7,7 +7,8 @@ import { api } from "./api";
 
 export async function payForBooking(bookingId: string): Promise<"SUCCESSFUL" | "PENDING" | "FAILED"> {
   const start = await api.post<PaymentStartDto>("/payments/start", { bookingId });
-  if (!start.checkoutUrl) return "FAILED";
+  // No checkout URL: the earlier checkout was already paid (server verified it)
+  if (!start.checkoutUrl) return start.status === "SUCCESSFUL" ? "SUCCESSFUL" : "FAILED";
   await WebBrowser.openAuthSessionAsync(start.checkoutUrl, Linking.createURL("pay/return"));
   const v = await api
     .get<{ status: string }>(`/payments/${encodeURIComponent(start.reference)}`)
