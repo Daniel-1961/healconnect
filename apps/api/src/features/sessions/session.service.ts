@@ -34,10 +34,10 @@ export async function sessionContextForUser(
     .innerJoin(clients, eq(clients.id, bookings.clientId))
     .innerJoin(professionals, eq(professionals.id, bookings.professionalId))
     .where(where);
-  if (!row) throw notFound("Session not found");
+  if (!row) throw notFound("Session not found", "SESSION_NOT_FOUND");
   const isClient = !!user.clientId && row.booking.clientId === user.clientId;
   const isPro = !!user.professionalId && row.booking.professionalId === user.professionalId;
-  if (!isClient && !isPro) throw notFound("Session not found");
+  if (!isClient && !isPro) throw notFound("Session not found", "SESSION_NOT_FOUND");
   // Anonymity (FR-16): the professional sees the nickname unless the client shared the real name
   const clientName =
     row.booking.shareRealName && row.client.fullName ? row.client.fullName : row.client.nickname;
@@ -99,9 +99,7 @@ export async function liveKitToken(ctx: SessionContext, now = new Date()): Promi
   return at.toJwt();
 }
 
-export async function joinInfo(
-  ctx: SessionContext,
-): Promise<
+export async function joinInfo(ctx: SessionContext): Promise<
   SessionJoinDto & {
     status: string;
     recordingConsent: { client: boolean; professional: boolean };
@@ -246,11 +244,9 @@ export async function saveNote(ctx: SessionContext, body: string) {
       .set({ bodyEncrypted: encrypt(body) })
       .where(eq(sessionNotes.id, n.id));
   else
-    await db
-      .insert(sessionNotes)
-      .values({
-        sessionId: ctx.session.id,
-        professionalId: ctx.booking.professionalId,
-        bodyEncrypted: encrypt(body),
-      });
+    await db.insert(sessionNotes).values({
+      sessionId: ctx.session.id,
+      professionalId: ctx.booking.professionalId,
+      bodyEncrypted: encrypt(body),
+    });
 }

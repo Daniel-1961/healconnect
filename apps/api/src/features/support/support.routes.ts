@@ -42,7 +42,7 @@ function messageDto(m: typeof supportMessages.$inferSelect, viewerId: string, st
   };
 }
 
-async function broadcast(ticketId: string, m: typeof supportMessages.$inferSelect) {
+async function broadcast(ticketId: string, m: typeof supportMessages.$inferSelect, isCrisis?: boolean) {
   const io = getIo();
   if (!io) return;
   const sockets = await io.in(ticketRoom(ticketId)).fetchSockets();
@@ -52,7 +52,8 @@ async function broadcast(ticketId: string, m: typeof supportMessages.$inferSelec
     if (m.isInternal && !staff) continue; // internal agent notes never reach clients
     s.emit("support:message", { ticketId, ...messageDto(m, u.id, staff) });
   }
-  io.to("support:agents").emit("support:ticket-updated", { ticketId });
+  // isCrisis is sent when a message has just made this a crisis ticket (SAF-10)
+  io.to("support:agents").emit("support:ticket-updated", isCrisis ? { ticketId, isCrisis } : { ticketId });
 }
 
 // ---------- Client side ----------
@@ -143,18 +144,36 @@ supportRouter.post(
       if (t.createdByUserId && t.createdByUserId !== req.user!.id)
         await notify(t.createdByUserId, "support_reply", {}, "/support");
     } else if (!staff && t.status === "WAITING_CLIENT") patch.status = "IN_PROGRESS";
-    if (!staff && CRISIS_WORDS.test(body) && !t.isCrisis)
-      Object.assign(patch, { isCrisis: true, priority: "CRISIS" });
+    const becameCrisis = !staff && CRISIS_WORDS.test(body) && !t.isCrisis;
+    if (becameCrisis) Object.assign(patch, { isCrisis: true, priority: "CRISIS" });
     await db
       .update(supportTickets)
       .set({ ...patch, updatedAt: new Date() })
       .where(eq(supportTickets.id, t.id));
-    await broadcast(t.id, m!);
+    await broadcast(t.id, m!, becameCrisis || undefined);
     res.status(201).json(messageDto(m!, req.user!.id, staff));
   }),
 );
 
 // ---------- Agent / admin side (Prompt 14) ----------
+/** Live counts for the console header on every tab (SAF-10). */
+const OPEN_STATUSES = ["OPEN", "IN_PROGRESS", "WAITING_CLIENT", "ESCALATED"] as const;
+supportRouter.get(
+  "/agent/tickets/counts",
+  requireStaff,
+  ah(async (_req, res) => {
+    const [c] = await db
+      .select({
+        open: sql<number>`count(*)::int`,
+        crisis: sql<number>`count(*) filter (where ${supportTickets.isCrisis})::int`,
+        crisisUnassigned: sql<number>`count(*) filter (where ${supportTickets.isCrisis} and ${supportTickets.assignedAgentId} is null)::int`,
+      })
+      .from(supportTickets)
+      .where(inArray(supportTickets.status, [...OPEN_STATUSES]));
+    res.json(c ?? { open: 0, crisis: 0, crisisUnassigned: 0 });
+  }),
+);
+
 supportRouter.get(
   "/agent/tickets",
   requireStaff,
@@ -279,14 +298,12 @@ supportRouter.post(
       })
       .returning();
     if (input.note)
-      await db
-        .insert(supportMessages)
-        .values({
-          ticketId: t!.id,
-          authorUserId: req.user!.id,
-          body: encryptText(input.note)!,
-          isInternal: true,
-        });
+      await db.insert(supportMessages).values({
+        ticketId: t!.id,
+        authorUserId: req.user!.id,
+        body: encryptText(input.note)!,
+        isInternal: true,
+      });
     if (req.user!.agentId)
       await db
         .insert(callLogs)

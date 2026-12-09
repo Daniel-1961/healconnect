@@ -114,15 +114,13 @@ export async function proxyNumber(ctx: SessionContext, now = new Date()): Promis
     ...nums,
     expiresAt: closesAt,
   });
-  await db
-    .insert(callLogs)
-    .values({
-      sessionId: ctx.session.id,
-      direction: "BRIDGED",
-      providerRef,
-      proxyNumber: num,
-      status: "proxy_active",
-    });
+  await db.insert(callLogs).values({
+    sessionId: ctx.session.id,
+    direction: "BRIDGED",
+    providerRef,
+    proxyNumber: num,
+    status: "proxy_active",
+  });
   return toDto(await logsFor(ctx.session.id));
 }
 
@@ -155,7 +153,7 @@ export async function handleVoiceWebhook(
   if (!provider.verifyWebhook(rawBody, headers))
     throw new AppError(401, "BAD_SIGNATURE", "Invalid signature");
   const ev = provider.parseWebhook(body);
-  if (!ev) throw badRequest("Unknown event");
+  if (!ev) throw badRequest("Unknown event", "UNKNOWN_EVENT");
   const [log] = await db.select().from(callLogs).where(eq(callLogs.providerRef, ev.providerRef));
   if (!log) return { ignored: true };
   // Final states do not go back to ringing (webhooks can arrive out of order)

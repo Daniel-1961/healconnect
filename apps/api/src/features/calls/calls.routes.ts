@@ -170,7 +170,7 @@ async function bookingStatus(bookingId: string) {
     .from(bookings)
     .innerJoin(professionals, eq(professionals.id, bookings.professionalId))
     .where(eq(bookings.id, bookingId));
-  if (!b) throw notFound("Booking not found");
+  if (!b) throw notFound("Booking not found", "BOOKING_NOT_FOUND");
   const [pay] = await db
     .select({ status: paymentTransactions.status })
     .from(paymentTransactions)
@@ -190,7 +190,7 @@ async function sendPaymentLink(bookingId: string) {
     .select({ clientId: bookings.clientId })
     .from(bookings)
     .where(eq(bookings.id, bookingId));
-  if (!b) throw notFound("Booking not found");
+  if (!b) throw notFound("Booking not found", "BOOKING_NOT_FOUND");
   const { checkoutUrl } = await startBookingPayment(b.clientId, bookingId);
   const [u] = await db
     .select({ phone: users.phone })
@@ -211,7 +211,7 @@ callsRouter.post(
   ah(async (req, res) => {
     const { clientId, sendPaymentLink: send, ...input } = parse(agentBookingSchema, req.body);
     const [c] = await db.select({ id: clients.id }).from(clients).where(eq(clients.id, clientId));
-    if (!c) throw notFound("Client not found");
+    if (!c) throw notFound("Client not found", "CLIENT_NOT_FOUND");
     const b = await createBooking(clientId, { ...input, createdByAgentId: req.user!.agentId ?? undefined });
     await audit(req, "caller.book", "booking", b.id);
     let linkSent = false;

@@ -184,7 +184,8 @@ async function claimsFor(userId: string): Promise<AccessClaims> {
       supportAgent: { columns: { id: true } },
     },
   });
-  if (!user || !user.isActive || user.deletedAt) throw unauthorized("This account is not active");
+  if (!user || !user.isActive || user.deletedAt)
+    throw unauthorized("This account is not active", "ACCOUNT_INACTIVE");
   return {
     sub: user.id,
     role: user.role as Role,
@@ -274,7 +275,7 @@ export async function verifyGoogleIdToken(
 ): Promise<{ sub: string; email: string; name?: string }> {
   if (!config.GOOGLE_CLIENT_ID) throw badRequest("Google sign-in is not set up yet", "GOOGLE_DISABLED");
   const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
-  if (!res.ok) throw unauthorized("Google sign-in failed");
+  if (!res.ok) throw unauthorized("Google sign-in failed", "GOOGLE_FAILED");
   const data = (await res.json()) as {
     aud?: string;
     sub?: string;
@@ -283,7 +284,7 @@ export async function verifyGoogleIdToken(
     name?: string;
   };
   if (data.aud !== config.GOOGLE_CLIENT_ID || !data.sub || !data.email || data.email_verified !== "true") {
-    throw unauthorized("Google sign-in failed");
+    throw unauthorized("Google sign-in failed", "GOOGLE_FAILED");
   }
   return { sub: data.sub, email: data.email.toLowerCase(), name: data.name };
 }

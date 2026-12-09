@@ -14,7 +14,7 @@ import {
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
 import { badRequest, notFound } from "../../lib/errors";
-import { ah } from "../../lib/validate";
+import { ah, parse } from "../../lib/validate";
 import {
   clientIdOf,
   professionalIdOf,
@@ -34,13 +34,13 @@ documentsRouter.post(
   requireClient,
   uploadSingle,
   ah(async (req, res) => {
-    const kind = z.enum(CLIENT_KINDS).parse(req.body.kind ?? "OTHER");
+    const kind = parse(z.enum(CLIENT_KINDS), req.body.kind ?? "OTHER");
     const clientId = clientIdOf(req);
     const existing = await db
       .select({ id: documents.id })
       .from(documents)
       .where(and(eq(documents.ownerClientId, clientId), isNull(documents.deletedAt)));
-    if (existing.length >= 50) throw badRequest("You can keep up to 50 documents");
+    if (existing.length >= 50) throw badRequest("You can keep up to 50 documents", "DOCUMENT_LIMIT");
     const stored = await storeUpload(req.file, `client/${clientId}`);
     const [doc] = await db
       .insert(documents)

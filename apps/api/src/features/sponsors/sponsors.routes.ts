@@ -59,7 +59,7 @@ sponsorsRouter.post(
       .select()
       .from(sponsorPrograms)
       .where(and(eq(sponsorPrograms.id, req.params.id!), eq(sponsorPrograms.isActive, true)));
-    if (!p) throw notFound("This program is not open");
+    if (!p) throw notFound("This program is not open", "PROGRAM_NOT_OPEN");
     const [exists] = await db
       .select({ id: sponsorshipApplications.id })
       .from(sponsorshipApplications)
@@ -69,7 +69,7 @@ sponsorsRouter.post(
           eq(sponsorshipApplications.clientId, clientIdOf(req)),
         ),
       );
-    if (exists) throw conflict("You already applied to this program");
+    if (exists) throw conflict("You already applied to this program", "ALREADY_APPLIED");
     const [a] = await db
       .insert(sponsorshipApplications)
       .values({ programId: p.id, clientId: clientIdOf(req), reason: encryptText(reason)! }) // may hold health details
@@ -248,9 +248,9 @@ sponsorsRouter.post(
     );
     const [s] = await db.select().from(sponsors).where(eq(sponsors.id, req.params.id!));
     if (!s) throw notFound();
-    if (s.userId) throw conflict("This sponsor already has a login");
+    if (s.userId) throw conflict("This sponsor already has a login", "SPONSOR_HAS_LOGIN");
     const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
-    if (exists) throw conflict("This email already has an account");
+    if (exists) throw conflict("This email already has an account", "EMAIL_TAKEN");
     const userId = await db.transaction(async (tx) => {
       const [u] = await tx
         .insert(users)
@@ -333,7 +333,7 @@ const requireAdminOrSponsor: RequestHandler[] = requireRole("ADMIN", "SUPER_ADMI
 
 async function sponsorIdFor(userId: string) {
   const [s] = await db.select({ id: sponsors.id }).from(sponsors).where(eq(sponsors.userId, userId));
-  if (!s) throw forbidden("No sponsor linked to this account");
+  if (!s) throw forbidden("No sponsor linked to this account", "NO_SPONSOR_LINKED");
   return s.id;
 }
 
@@ -386,7 +386,7 @@ sponsorsRouter.post(
     if (!row) throw notFound();
     if (req.user!.role === "SPONSOR" && row.sponsorId !== (await sponsorIdFor(req.user!.id)))
       throw notFound();
-    if (row.app.status !== "PENDING") throw badRequest("This request was already decided");
+    if (row.app.status !== "PENDING") throw badRequest("This request was already decided", "ALREADY_DECIDED");
     await db
       .update(sponsorshipApplications)
       .set({ status: approve ? "APPROVED" : "REJECTED", decidedBy: req.user!.id, decidedAt: new Date() })
@@ -550,7 +550,7 @@ sponsorsRouter.post(
       .select({ id: discountCodes.id })
       .from(discountCodes)
       .where(eq(discountCodes.code, code));
-    if (exists) throw conflict("This code already exists");
+    if (exists) throw conflict("This code already exists", "CODE_EXISTS");
     const [d] = await db
       .insert(discountCodes)
       .values({

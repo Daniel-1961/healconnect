@@ -11,7 +11,14 @@ import { ah, parse } from "../../lib/validate";
 import { clientIdOf, professionalIdOf, requireClient, requireProfessional } from "../../middleware/auth";
 import { unlockPersonalContact } from "../payments/payment.service";
 import { bookingFor, toBookingDtos } from "./booking.dto";
-import { acceptBooking, cancelBooking, createBooking, followUpEligible, markNoShow, rescheduleBooking } from "./booking.service";
+import {
+  acceptBooking,
+  cancelBooking,
+  createBooking,
+  followUpEligible,
+  markNoShow,
+  rescheduleBooking,
+} from "./booking.service";
 
 export const bookingRouter = Router();
 
@@ -40,12 +47,26 @@ bookingRouter.get(
         ? await db
             .select()
             .from(bookings)
-            .where(and(eq(bookings.clientId, clientId), gte(bookings.endsAt, now), inArray(bookings.status, ["HELD", "PENDING_ACCEPT", "CONFIRMED"])))
+            .where(
+              and(
+                eq(bookings.clientId, clientId),
+                gte(bookings.endsAt, now),
+                inArray(bookings.status, ["HELD", "PENDING_ACCEPT", "CONFIRMED"]),
+              ),
+            )
             .orderBy(asc(bookings.startsAt))
         : await db
             .select()
             .from(bookings)
-            .where(and(eq(bookings.clientId, clientId), or(lt(bookings.endsAt, now), inArray(bookings.status, ["COMPLETED", "CANCELLED", "NO_SHOW", "REFUNDED"]))))
+            .where(
+              and(
+                eq(bookings.clientId, clientId),
+                or(
+                  lt(bookings.endsAt, now),
+                  inArray(bookings.status, ["COMPLETED", "CANCELLED", "NO_SHOW", "REFUNDED"]),
+                ),
+              ),
+            )
             .orderBy(desc(bookings.startsAt))
             .limit(100);
     // Drop expired holds from "upcoming"
@@ -60,7 +81,7 @@ bookingRouter.get(
   ah(async (req, res) => {
     const clientId = clientIdOf(req);
     const b = await bookingFor(req.params.id!, { kind: "client", clientId });
-    if (!b) throw notFound("Booking not found");
+    if (!b) throw notFound("Booking not found", "BOOKING_NOT_FOUND");
     const [dto] = await toBookingDtos([b], { kind: "client", clientId });
     res.json(dto);
   }),
@@ -73,7 +94,7 @@ bookingRouter.post(
     const { reason } = parse(cancelSchema, req.body);
     const clientId = clientIdOf(req);
     const b = await bookingFor(req.params.id!, { kind: "client", clientId });
-    if (!b) throw notFound("Booking not found");
+    if (!b) throw notFound("Booking not found", "BOOKING_NOT_FOUND");
     const r = await cancelBooking(b.id, req.user!.id, "CLIENT", reason);
     const [dto] = await toBookingDtos([r.booking], { kind: "client", clientId });
     res.json({ booking: dto, refundPercent: r.refundPercent, refundedAmount: r.refundedAmount });
@@ -87,7 +108,7 @@ bookingRouter.post(
     const { startsAt } = parse(rescheduleSchema, req.body);
     const clientId = clientIdOf(req);
     const b = await bookingFor(req.params.id!, { kind: "client", clientId });
-    if (!b) throw notFound("Booking not found");
+    if (!b) throw notFound("Booking not found", "BOOKING_NOT_FOUND");
     const u = await rescheduleBooking(b.id, new Date(startsAt), "CLIENT");
     const [dto] = await toBookingDtos([u], { kind: "client", clientId });
     res.json(dto);
@@ -109,9 +130,17 @@ bookingRouter.get(
   "/follow-up/:professionalId",
   requireClient,
   ah(async (req, res) => {
-    const [p] = await db.select({ days: professionals.freeFollowUpDays }).from(professionals).where(eq(professionals.id, req.params.professionalId!));
+    const [p] = await db
+      .select({ days: professionals.freeFollowUpDays })
+      .from(professionals)
+      .where(eq(professionals.id, req.params.professionalId!));
     const prev = p ? await followUpEligible(clientIdOf(req), req.params.professionalId!, p.days) : null;
-    res.json({ eligible: !!prev, until: prev && p ? new Date(prev.endsAt.getTime() + p.days * 86400_000).toISOString() : null, sessionType: prev?.sessionType ?? null, durationMinutes: prev?.durationMinutes ?? null });
+    res.json({
+      eligible: !!prev,
+      until: prev && p ? new Date(prev.endsAt.getTime() + p.days * 86400_000).toISOString() : null,
+      sessionType: prev?.sessionType ?? null,
+      durationMinutes: prev?.durationMinutes ?? null,
+    });
   }),
 );
 
@@ -120,25 +149,44 @@ bookingRouter.get(
   "/pro/bookings",
   requireProfessional,
   ah(async (req, res) => {
-    const { scope } = parse(z.object({ scope: z.enum(["upcoming", "pending", "past"]).default("upcoming") }), req.query);
+    const { scope } = parse(
+      z.object({ scope: z.enum(["upcoming", "pending", "past"]).default("upcoming") }),
+      req.query,
+    );
     const professionalId = professionalIdOf(req);
     const now = new Date();
     const where =
       scope === "pending"
         ? and(eq(bookings.professionalId, professionalId), eq(bookings.status, "PENDING_ACCEPT"))
         : scope === "upcoming"
-          ? and(eq(bookings.professionalId, professionalId), gte(bookings.endsAt, now), inArray(bookings.status, ["PENDING_ACCEPT", "CONFIRMED"]))
-          : and(eq(bookings.professionalId, professionalId), inArray(bookings.status, ["COMPLETED", "CANCELLED", "NO_SHOW", "REFUNDED", "CONFIRMED"]), lt(bookings.startsAt, now));
-    const rows = await db.select().from(bookings).where(where).orderBy(scope === "past" ? desc(bookings.startsAt) : asc(bookings.startsAt)).limit(200);
+          ? and(
+              eq(bookings.professionalId, professionalId),
+              gte(bookings.endsAt, now),
+              inArray(bookings.status, ["PENDING_ACCEPT", "CONFIRMED"]),
+            )
+          : and(
+              eq(bookings.professionalId, professionalId),
+              inArray(bookings.status, ["COMPLETED", "CANCELLED", "NO_SHOW", "REFUNDED", "CONFIRMED"]),
+              lt(bookings.startsAt, now),
+            );
+    const rows = await db
+      .select()
+      .from(bookings)
+      .where(where)
+      .orderBy(scope === "past" ? desc(bookings.startsAt) : asc(bookings.startsAt))
+      .limit(200);
     res.json(await toBookingDtos(rows, { kind: "professional", professionalId }));
   }),
 );
 
-const proAction = (fn: (bookingId: string, professionalId: string, userId: string, body: unknown) => Promise<unknown>, action: string) =>
+const proAction = (
+  fn: (bookingId: string, professionalId: string, userId: string, body: unknown) => Promise<unknown>,
+  action: string,
+) =>
   ah(async (req, res) => {
     const professionalId = professionalIdOf(req);
     const b = await bookingFor(req.params.id!, { kind: "professional", professionalId });
-    if (!b) throw notFound("Booking not found");
+    if (!b) throw notFound("Booking not found", "BOOKING_NOT_FOUND");
     await fn(b.id, professionalId, req.user!.id, req.body);
     await audit(req, `booking.${action}`, "booking", b.id);
     const fresh = await bookingFor(b.id, { kind: "professional", professionalId });
@@ -146,8 +194,44 @@ const proAction = (fn: (bookingId: string, professionalId: string, userId: strin
     res.json(dto);
   });
 
-bookingRouter.post("/pro/bookings/:id/accept", requireProfessional, proAction((id, pid) => acceptBooking(id, pid), "accept"));
-bookingRouter.post("/pro/bookings/:id/decline", requireProfessional, proAction((id, _pid, uid, body) => cancelBooking(id, uid, "PROFESSIONAL", parse(cancelSchema, body ?? {}).reason ?? "Declined by professional"), "decline"));
-bookingRouter.post("/pro/bookings/:id/cancel", requireProfessional, proAction((id, _pid, uid, body) => cancelBooking(id, uid, "PROFESSIONAL", parse(cancelSchema, body ?? {}).reason), "cancel"));
-bookingRouter.post("/pro/bookings/:id/no-show", requireProfessional, proAction((id, pid) => markNoShow(id, pid), "no_show"));
-bookingRouter.post("/pro/bookings/:id/reschedule", requireProfessional, proAction((id, _pid, _uid, body) => rescheduleBooking(id, new Date(parse(rescheduleSchema, body).startsAt), "PROFESSIONAL"), "reschedule"));
+bookingRouter.post(
+  "/pro/bookings/:id/accept",
+  requireProfessional,
+  proAction((id, pid) => acceptBooking(id, pid), "accept"),
+);
+bookingRouter.post(
+  "/pro/bookings/:id/decline",
+  requireProfessional,
+  proAction(
+    (id, _pid, uid, body) =>
+      cancelBooking(
+        id,
+        uid,
+        "PROFESSIONAL",
+        parse(cancelSchema, body ?? {}).reason ?? "Declined by professional",
+      ),
+    "decline",
+  ),
+);
+bookingRouter.post(
+  "/pro/bookings/:id/cancel",
+  requireProfessional,
+  proAction(
+    (id, _pid, uid, body) => cancelBooking(id, uid, "PROFESSIONAL", parse(cancelSchema, body ?? {}).reason),
+    "cancel",
+  ),
+);
+bookingRouter.post(
+  "/pro/bookings/:id/no-show",
+  requireProfessional,
+  proAction((id, pid) => markNoShow(id, pid), "no_show"),
+);
+bookingRouter.post(
+  "/pro/bookings/:id/reschedule",
+  requireProfessional,
+  proAction(
+    (id, _pid, _uid, body) =>
+      rescheduleBooking(id, new Date(parse(rescheduleSchema, body).startsAt), "PROFESSIONAL"),
+    "reschedule",
+  ),
+);

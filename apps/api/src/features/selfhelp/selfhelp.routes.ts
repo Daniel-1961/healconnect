@@ -86,7 +86,7 @@ selfHelpRouter.get(
       .from(contentArticles)
       .leftJoin(professionals, eq(professionals.id, contentArticles.reviewedByProfessionalId))
       .where(and(eq(contentArticles.slug, req.params.slug!), eq(contentArticles.status, "PUBLISHED")));
-    if (!a) throw notFound("We could not find this article");
+    if (!a) throw notFound("We could not find this article", "ARTICLE_NOT_FOUND");
     // Same article in the reader's language, if it exists
     let article = a.article;
     if (article.locale !== locale) {
@@ -144,7 +144,7 @@ selfHelpRouter.post(
     try {
       result = scoreSelfCheck(SELF_CHECKS[input.tool], input.answers); // never trust a score sent by the browser
     } catch {
-      throw badRequest("Answers do not match this self-check");
+      throw badRequest("Answers do not match this self-check", "ANSWERS_MISMATCH");
     }
     // Only score and band are kept. Individual answers are not stored.
     const [row] = await db
@@ -240,7 +240,8 @@ async function assertReviewer(id: string | null | undefined) {
     .select({ status: professionals.status })
     .from(professionals)
     .where(eq(professionals.id, id));
-  if (!p || p.status !== "APPROVED") throw badRequest("The reviewer must be an approved professional");
+  if (!p || p.status !== "APPROVED")
+    throw badRequest("The reviewer must be an approved professional", "REVIEWER_NOT_APPROVED");
 }
 
 selfHelpRouter.post(
@@ -255,21 +256,21 @@ selfHelpRouter.post(
         .select({ group: contentArticles.translationGroup })
         .from(contentArticles)
         .where(eq(contentArticles.id, translationOf));
-      if (!src) throw notFound("Original article not found");
+      if (!src) throw notFound("Original article not found", "ARTICLE_NOT_FOUND");
       const [dup] = await db
         .select({ id: contentArticles.id })
         .from(contentArticles)
         .where(
           and(eq(contentArticles.translationGroup, src.group), eq(contentArticles.locale, input.locale)),
         );
-      if (dup) throw conflict("This article already has a version in this language");
+      if (dup) throw conflict("This article already has a version in this language", "TRANSLATION_EXISTS");
       translationGroup = src.group;
     }
     const [taken] = await db
       .select({ id: contentArticles.id })
       .from(contentArticles)
       .where(and(eq(contentArticles.locale, input.locale), eq(contentArticles.slug, input.slug)));
-    if (taken) throw conflict("This link name is taken in this language");
+    if (taken) throw conflict("This link name is taken in this language", "SLUG_TAKEN");
     const [a] = await db
       .insert(contentArticles)
       .values({

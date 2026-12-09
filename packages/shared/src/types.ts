@@ -137,6 +137,8 @@ export interface BookingDto {
   price: number;
   currency: Currency;
   isFollowUp: boolean;
+  /** Client view: a free follow-up can be booked for this session until this time (WEB-05). */
+  followUpUntil?: string | null;
   professional: {
     id: string;
     slug: string;
