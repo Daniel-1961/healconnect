@@ -98,6 +98,7 @@ locals {
     { name = "S3_BUCKET", value = aws_s3_bucket.files.bucket },
     { name = "S3_REGION", value = var.region },
     { name = "PAYMENT_PROVIDER", value = "chapa" },
+    { name = "SMS_PROVIDER", value = "smsethiopia" },
     { name = "LIVEKIT_URL", value = var.livekit_url },
     { name = "SENTRY_ENVIRONMENT", value = var.env },
     { name = "DB_HOST", value = aws_db_instance.main.address },
