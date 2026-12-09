@@ -300,8 +300,9 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
   }
 
   // CON-06: paying in USD means the client lives abroad. Follow-ups, packages and international partner
-  // hospitals (always USD) are not new client relationships, so they are not refused here.
-  if (input.currency === "USD" && !pro.acceptsAbroad && kind === "STANDARD")
+  // hospitals (always USD) are not new client relationships, so they are not refused here. Sponsored
+  // sessions are refused in USD with their own reason (ETB_ONLY).
+  if (input.currency === "USD" && !pro.acceptsAbroad && kind === "STANDARD" && !input.sponsorshipId)
     throw badRequest("This professional does not take clients living abroad", "NOT_ACCEPTING_ABROAD");
 
   if (input.secondOpinion && kind === "STANDARD") {
