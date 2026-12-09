@@ -19,7 +19,14 @@ const schema = z.object({
   JWT_ACCESS_SECRET: z.string().min(8),
   JWT_REFRESH_SECRET: z.string().min(8),
   DATA_ENCRYPTION_KEY: z.string().optional().default(""),
-  SMS_PROVIDER: z.enum(["mock"]).default("mock"),
+  SMS_PROVIDER: z.enum(["mock", "smsethiopia"]).default("mock"),
+  SMSETHIOPIA_API_KEY: z.string().optional().default(""),
+  SMSETHIOPIA_API_URL: z.string().url().default("https://smsethiopia.com/api/v2/sms/send"),
+  // Safety caps for real SMS: messages per day (Addis time, 0 = no cap) and requests in flight at once
+  SMS_DAILY_MAX: z.coerce.number().int().min(0).default(2000),
+  SMS_CONCURRENCY: z.coerce.number().int().min(1).max(200).default(5),
+  // Local/staging only: comma-separated numbers that get real SMS; every other number gets the mock SMS
+  SMS_TEST_PHONES: z.string().optional().default(""),
   VOICE_PROVIDER: z.enum(["mock"]).default("mock"),
   VOICE_WEBHOOK_SECRET: z.string().optional().default(""),
   SMTP_URL: z.string().optional().default(""),
@@ -82,5 +89,10 @@ if (isProd) {
     throw new Error(
       "Production needs real SMS and payment providers (set ALLOW_MOCK_PROVIDERS=true only on staging)",
     );
+  if (config.SMS_PROVIDER === "smsethiopia" && !config.SMSETHIOPIA_API_KEY)
+    throw new Error("SMS_PROVIDER=smsethiopia needs SMSETHIOPIA_API_KEY");
+  // A test-phone list in production would silently stop SMS to every real client
+  if (!config.ALLOW_MOCK_PROVIDERS && config.SMS_TEST_PHONES)
+    throw new Error("SMS_TEST_PHONES is for local and staging only; remove it in production");
 }
 export const isTest = config.NODE_ENV === "test";

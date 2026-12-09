@@ -18,7 +18,7 @@ import {
 import { decrypt, encrypt, randomToken, sha256 } from "../../lib/crypto";
 import { AppError, badRequest, unauthorized } from "../../lib/errors";
 import { type AccessClaims, REFRESH_TTL_DAYS, signAccessToken } from "../../lib/jwt";
-import { getSmsProvider } from "../../providers/sms";
+import { getSmsProvider, SmsError } from "../../providers/sms";
 
 export const OTP_TTL_MS = 5 * 60_000;
 export const OTP_MAX_ATTEMPTS = 5;
@@ -48,17 +48,32 @@ export async function requestOtp(
   if (n >= OTP_MAX_PER_HOUR)
     throw new AppError(429, "OTP_TOO_MANY", "Too many codes for this number. Please try again in an hour.");
   const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, "0");
-  await db.insert(otpCodes).values({
-    phone,
-    codeHash: sha256(`${phone}:${code}`),
-    purpose,
-    expiresAt: new Date(Date.now() + OTP_TTL_MS),
-  });
-  // Discreet: no mention of mental health (FR-16)
-  await getSmsProvider().send(
-    phone,
-    `Your HealConnect code is ${code}. It expires in 5 minutes. Do not share it.`,
-  );
+  const [otp] = await db
+    .insert(otpCodes)
+    .values({
+      phone,
+      codeHash: sha256(`${phone}:${code}`),
+      purpose,
+      expiresAt: new Date(Date.now() + OTP_TTL_MS),
+    })
+    .returning({ id: otpCodes.id });
+  try {
+    // Discreet: no mention of mental health (FR-16)
+    await getSmsProvider().send(
+      phone,
+      `Your HealConnect code is ${code}. It expires in 5 minutes. Do not share it.`,
+    );
+  } catch (err) {
+    // Not sent: drop the code so the user can ask again at once (no resend wait for a code they never got)
+    await db.delete(otpCodes).where(eq(otpCodes.id, otp!.id));
+    if (err instanceof SmsError && err.code === "UNSUPPORTED_NUMBER")
+      throw badRequest("We can only send codes to Ethio Telecom numbers (+2519…).", "SMS_UNSUPPORTED_NUMBER");
+    throw new AppError(
+      503,
+      "SMS_UNAVAILABLE",
+      "We could not send the code right now. Please try again in a few minutes.",
+    );
+  }
   return { resendInSeconds: OTP_RESEND_MS / 1000 };
 }
 
