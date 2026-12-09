@@ -14,11 +14,31 @@ Afaan Oromo and English.
 
 ## Run it locally
 
+### With Docker only (one command)
+
+Needs Docker with Compose v2.24 or newer.
+
+```bash
+docker compose up --build            # or: pnpm docker:up
+```
+
+This builds the images, applies every migration in `apps/api/drizzle` that is not applied yet, seeds demo data
+if the database is empty, and then starts everything: web at http://localhost:5173, admin at
+http://localhost:5174, and the API (with the job worker) at http://localhost:4000. After code changes or a
+`git pull`, run the same command again: new migrations are applied and your data is kept.
+
+- Start over with an empty database: `docker compose down -v` (or `pnpm docker:reset`), then `up --build` again.
+- Settings: if `apps/api/.env` exists, the containers use its values (provider keys, feature flags,
+  `DATA_ENCRYPTION_KEY`). Database, Redis and URL settings are fixed in `docker-compose.yml`.
+- No hot reload in this mode. For day-to-day frontend or API work, use the setup below.
+
+### With hot reload (pnpm dev)
+
 Needs Node 20+, pnpm 10 and Docker.
 
 ```bash
 pnpm install
-pnpm services:up                     # PostgreSQL, Redis, MinIO, LiveKit
+pnpm services:up                     # only PostgreSQL, Redis, MinIO, LiveKit
 cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env
 cp apps/admin/.env.example apps/admin/.env
@@ -46,7 +66,8 @@ More in [docs/testing.md](docs/testing.md). CI runs on every push (`.github/work
 
 AWS Cape Town (af-south-1) with Terraform in `infra/terraform`, deployed by `.github/workflows/deploy.yml`
 (staging automatic, production after approval). See [docs/runbook.md](docs/runbook.md) and
-[docs/cost-estimate.md](docs/cost-estimate.md). A single-server staging option is in `docker-compose.staging.yml`.
+[docs/cost-estimate.md](docs/cost-estimate.md). A single-server staging option is in `docker-compose.staging.yml`
+(migrations run on each `up` before the API and worker start).
 
 ## Notes
 

@@ -365,6 +365,18 @@ export const om: typeof en = {
     failedBody: "Maallaqni tokkollee hin fudhatamne. Irra deebi'ii yaaluu dandeessa.",
     cancelled: "Kaffaltiin haqameera",
     expired: "Yeroon kaffaltii xumurameera",
+    slowTitle: "Kaffaltii kee ammallee mirkaneessaa jirra",
+    slowBody:
+      "Kun yeroo baramaa caalaa fudhachaa jira. Yoo kaffalte, beellamni kee ofumaan ni mirkanaa'a, nis sitti beeksifna. Irra deebi'uun kaffaluun si hin barbaachisu.",
+    checkAgain: "Irra deebi'ii mirkaneessi",
+    checkError: "Amma kaffaltii kee mirkaneessuu hin dandeenye",
+    checkErrorBody:
+      "Kaffaltiin kee nageenyaan jira. Yeroo muraasaan booda irra deebi'ii mirkaneessi, yookaan beellamoota kee ilaali.",
+    notFound: "Kaffaltii kana argachuu hin dandeenye",
+    packageBody: "Yeroowwan kee beellamaaf qophaa'aniiru.",
+    lostSlotTitle: "Yeroon sun qabameera",
+    lostSlotBody:
+      "Kaffaltiin kee erga yeroon qabachuu xumuramee booda ga'e, yeroon sunis nama biraatiin qabame. Maallaqni kee guutuun siif deebi'a.",
     tryAgain: "Irra deebi'ii yaali",
     methods: "telebirr, CBE Birr yookaan kaardii",
     discreet: "Ibsa herrega kee irratti “HealConnect appointment” qofatu mul'ata.",
@@ -455,6 +467,19 @@ export const om: typeof en = {
       "Waamicha walqunnamsiisuu hin dandeenye. Ammas barreeffama fayyadamuu yookaan gara sagaleetti jijjiiruu dandeessa.",
     voiceMessage: "Ergaa sagalee",
     otherJoined: "{{name}} makameera",
+    reconnecting: "Irra deebi'ee walqunnamsiisaa jira… Akkuma walqunnamtiin deebi'een bilbilli itti fufa.",
+    autoVoice:
+      "Walqunnamtiin kee laafaa waan ta'eef, akka bilbilli itti fufuuf gara sagalee qofaatti jijjiirreerra. Booda kaameraa deebistee banuu dandeessa.",
+    leaveTitle: "Bilbila dhiisuu barbaaddaa?",
+    leaveBodyPro:
+      "Yeroof bahee irra deebi'ee seenuu, yookaan yeroo kana lamaan keessaniifuu xumuruu dandeessa.",
+    leaveBodyClient: "Yeroon kun banaa ta'ee tura. Hanga xumuramutti irra deebi'ee seenuu dandeessa.",
+    leaveForNow: "Yeroof bahi",
+    endForBoth: "Yeroo kana lamaan keenyaafuu xumuri",
+    stay: "Bilbila keessa turi",
+    leftTitle: "Bilbila keessaa baateetta",
+    leftBody: "Yeroon kun ammallee banaa dha. Hanga xumuramutti irra deebi'ee seenuu dandeessa.",
+    rejoin: "Gara bilbilaatti deebi'i",
     leave: "Ba'i",
   },
   match: {

@@ -5,6 +5,7 @@ import { bookings, clients, professionals } from "./db/schema";
 import { acceptDeadlinePassed, completeBooking, expireHold, sweep } from "./features/booking/booking.service";
 import { autoBridge, releasePhone } from "./features/calls/phone.service";
 import { deliver, notify, type NotifyEvent } from "./features/notifications/notify";
+import { reconcilePayments } from "./features/payments/payment.service";
 import type { Handlers } from "./lib/queue";
 
 /** Reminder job: only sends if the booking is still confirmed at the same time (it may have moved). */
@@ -32,5 +33,9 @@ export const handlers: Handlers = {
   "phone-bridge": async (d) => autoBridge(d.bookingId as string, d.startsAt as string),
   reminder: sendReminder,
   deliver,
-  sweep: async () => sweep(),
+  // Payments first: a payment confirmed here keeps its hold from being released by the sweep below
+  sweep: async () => {
+    await reconcilePayments();
+    await sweep();
+  },
 };

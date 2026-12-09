@@ -2,7 +2,7 @@
 import type { ApiError, SessionJoinDto } from "@healconnect/shared";
 import { Button, Card, Dialog, Drawer, RadioGroup, Spinner, useToast } from "@healconnect/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Clock, FileText, Flag, Lock, MessageCircle, X } from "lucide-react";
+import { CheckCircle2, Clock, FileText, Flag, Lock, MessageCircle, PhoneOff, X } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
@@ -11,7 +11,7 @@ import { api } from "../../lib/api";
 import { useSocket } from "../../lib/socket";
 import { useAuth } from "../auth/auth-context";
 import { ReviewDialog } from "../reviews/ReviewDialog";
-import { CallView } from "./CallView";
+import { type CallCredentials, CallView } from "./CallView";
 import { ChatPanel } from "./ChatPanel";
 import { ProToolsDrawer } from "./ProToolsDrawer";
 
@@ -36,6 +36,10 @@ export default function SessionPage() {
   const [chatOpen, setChatOpen] = React.useState(false);
   const [notesOpen, setNotesOpen] = React.useState(false);
   const [reportOpen, setReportOpen] = React.useState(false);
+  // SES-01: hanging up asks first; leaving keeps the session open so either side can rejoin
+  const [confirmLeave, setConfirmLeave] = React.useState(false);
+  const [left, setLeft] = React.useState(false);
+  const [callKey, setCallKey] = React.useState(0);
   const [now, setNow] = React.useState(Date.now());
   const warned = React.useRef(false);
   const j = join.data;
@@ -76,10 +80,32 @@ export default function SessionPage() {
     mutationFn: () => api.post(`/sessions/${j!.sessionId}/start`),
     onSuccess: () => setStatus("LIVE"),
   });
-  const leave = async () => {
-    if (j?.role === "professional") await api.post(`/sessions/${j.sessionId}/end`).catch(() => undefined);
-    setEnded(true);
+  const endForBoth = useMutation({
+    mutationFn: () => api.post(`/sessions/${j!.sessionId}/end`),
+    onSuccess: () => {
+      setConfirmLeave(false);
+      setEnded(true);
+    },
+    onError: (e) => toast({ title: (e as Error).message, tone: "error" }),
+  });
+  const leaveForNow = () => {
+    setConfirmLeave(false);
+    setLeft(true);
   };
+  const rejoin = () => {
+    setLeft(false);
+    setCallKey((k) => k + 1);
+  };
+  // A fresh LiveKit token for reconnecting (the API client renews the 15-minute login token first if needed)
+  const getCredentials = React.useCallback(async (): Promise<CallCredentials> => {
+    try {
+      const fresh = await api.get<Join>(`/sessions/by-booking/${bookingId}/join`);
+      return { url: fresh.livekitUrl, token: fresh.token };
+    } catch (e) {
+      if ((e as ApiError).code === "SESSION_OVER") setEnded(true);
+      throw e;
+    }
+  }, [bookingId]);
 
   if (join.isLoading) return <Spinner label={t("session.joining")} className="py-32" />;
   if (join.isError) {
@@ -102,6 +128,27 @@ export default function SessionPage() {
   }
   if (!j) return null;
   if (ended) return <EndScreen j={j} />;
+  if (left)
+    return (
+      <Centered>
+        <PhoneOff className="mx-auto h-12 w-12 text-teal" aria-hidden />
+        <h1 className="mt-4 text-2xl font-bold text-navy">{t("session.leftTitle")}</h1>
+        <p className="mt-2 text-ink-muted">{t("session.leftBody")}</p>
+        <div className="mt-6 grid gap-2">
+          <Button size="lg" onClick={rejoin}>
+            {t("session.rejoin")}
+          </Button>
+          {j.role === "professional" && (
+            <Button variant="danger" loading={endForBoth.isPending} onClick={() => endForBoth.mutate()}>
+              {t("session.endForBoth")}
+            </Button>
+          )}
+          <Button asChild variant="ghost">
+            <Link to={j.role === "professional" ? "/pro/bookings" : "/bookings"}>{t("common.back")}</Link>
+          </Button>
+        </div>
+      </Centered>
+    );
 
   const isPro = j.role === "professional";
   const otherHere = isPro ? presence.client : presence.professional;
@@ -157,7 +204,12 @@ export default function SessionPage() {
             </Button>
           )}
           {j.type === "CHAT" && (
-            <Button variant="ghost" size="icon" aria-label={t("session.leave")} onClick={leave}>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("session.leave")}
+              onClick={() => setConfirmLeave(true)}
+            >
               <X className="h-5 w-5" />
             </Button>
           )}
@@ -189,11 +241,12 @@ export default function SessionPage() {
         <ChatPanel sessionId={j.sessionId} socket={socket} otherName={j.otherName} className="flex-1" />
       ) : (
         <CallView
-          url={j.livekitUrl}
-          token={j.token}
-          voiceOnly={j.type === "VOICE"}
+          key={callKey}
+          initial={{ url: j.livekitUrl, token: j.token }}
+          getCredentials={getCredentials}
+          voiceOnlySession={j.type === "VOICE"}
           otherName={j.otherName}
-          onLeave={leave}
+          onHangUp={() => setConfirmLeave(true)}
         />
       )}
 
@@ -221,6 +274,32 @@ export default function SessionPage() {
         />
       )}
       <ReportDialog open={reportOpen} onOpenChange={setReportOpen} sessionId={j.sessionId} />
+      <Dialog
+        open={confirmLeave}
+        onOpenChange={setConfirmLeave}
+        title={t("session.leaveTitle")}
+        description={isPro ? t("session.leaveBodyPro") : t("session.leaveBodyClient")}
+        closeLabel={t("session.stay")}
+      >
+        <div className="grid gap-2">
+          <Button variant="secondary" size="lg" onClick={leaveForNow}>
+            {t("session.leaveForNow")}
+          </Button>
+          {isPro && (
+            <Button
+              variant="danger"
+              size="lg"
+              loading={endForBoth.isPending}
+              onClick={() => endForBoth.mutate()}
+            >
+              {t("session.endForBoth")}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={() => setConfirmLeave(false)}>
+            {t("session.stay")}
+          </Button>
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -70,7 +70,7 @@ resource "aws_cloudfront_response_headers_policy" "security" {
   name = "healconnect-${var.env}-security"
   security_headers_config {
     content_security_policy {
-      content_security_policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://${var.api_host}; font-src 'self'; connect-src 'self' https://${var.api_host} wss://${var.api_host} ${var.livekit_url}; media-src 'self' blob: https://${var.api_host}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+      content_security_policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://${var.api_host}; font-src 'self'; connect-src 'self' https://${var.api_host} wss://${var.api_host} ${var.livekit_url} wss://*.livekit.cloud https://*.livekit.cloud; media-src 'self' blob: https://${var.api_host}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
       override                = true
     }
     strict_transport_security {

@@ -969,5 +969,14 @@ async function main() {
   );
 }
 
-await main();
+// SEED_IF_EMPTY=true (set by Docker Compose): seed a new database only, never clear one that has data
+async function shouldSeed() {
+  if (!["true", "1"].includes(process.env.SEED_IF_EMPTY ?? "")) return true;
+  const { rows } = await pool.query<{ n: number }>("SELECT count(*)::int AS n FROM users");
+  if (rows[0]!.n === 0) return true;
+  console.warn("Database already has data: seed skipped");
+  return false;
+}
+
+if (await shouldSeed()) await main();
 await pool.end();

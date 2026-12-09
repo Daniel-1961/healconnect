@@ -11,8 +11,17 @@ import { ah, parse } from "../../lib/validate";
 import { requireAuth } from "../../middleware/auth";
 import { signedFileUrl } from "../../providers/storage";
 import { emitSessionMessage, emitSessionStatus } from "../../realtime";
+import { completeBooking } from "../booking/booking.service";
 import { storeUpload, uploadSingle } from "../documents/upload";
-import { addMessage, assertCanJoin, getNote, joinInfo, listMessages, saveNote, sessionContextForUser } from "./session.service";
+import {
+  addMessage,
+  assertCanJoin,
+  getNote,
+  joinInfo,
+  listMessages,
+  saveNote,
+  sessionContextForUser,
+} from "./session.service";
 
 export const sessionRouter = Router();
 sessionRouter.use("/sessions", requireAuth);
@@ -32,7 +41,10 @@ sessionRouter.post(
     const ctx = await sessionContextForUser(req.user!, { sessionId: req.params.id });
     if (ctx.role !== "professional") throw notFound();
     assertCanJoin(ctx);
-    await db.update(sessions).set({ status: "LIVE", startedAt: ctx.session.startedAt ?? new Date() }).where(eq(sessions.id, ctx.session.id));
+    await db
+      .update(sessions)
+      .set({ status: "LIVE", startedAt: ctx.session.startedAt ?? new Date() })
+      .where(eq(sessions.id, ctx.session.id));
     emitSessionStatus(ctx.session.id, "LIVE");
     res.json({ status: "LIVE" });
   }),
@@ -44,7 +56,13 @@ sessionRouter.post(
     const ctx = await sessionContextForUser(req.user!, { sessionId: req.params.id });
     // Either side can leave; the professional ending it closes the session for both.
     if (ctx.role === "professional") {
-      await db.update(sessions).set({ status: "ENDED", endedAt: new Date() }).where(eq(sessions.id, ctx.session.id));
+      await db
+        .update(sessions)
+        .set({ status: "ENDED", endedAt: new Date() })
+        .where(eq(sessions.id, ctx.session.id));
+      // A session the client attended is complete now (rating, earnings); one they never joined
+      // stays with the end-of-booking job and the no-show rules.
+      if (ctx.session.clientJoinedAt) await completeBooking(ctx.booking.id, { endedEarly: true });
       emitSessionStatus(ctx.session.id, "ENDED");
     }
     res.json({ ok: true });
@@ -59,7 +77,11 @@ sessionRouter.post(
     const ctx = await sessionContextForUser(req.user!, { sessionId: req.params.id });
     await db
       .update(sessions)
-      .set(ctx.role === "client" ? { recordingConsentClient: consent } : { recordingConsentProfessional: consent })
+      .set(
+        ctx.role === "client"
+          ? { recordingConsentClient: consent }
+          : { recordingConsentProfessional: consent },
+      )
       .where(eq(sessions.id, ctx.session.id));
     res.json({ consent });
   }),
@@ -92,8 +114,15 @@ sessionRouter.post(
     const ctx = await sessionContextForUser(req.user!, { sessionId: req.params.id });
     assertCanJoin(ctx);
     const seconds = Math.min(300, Math.max(1, Number(req.body.seconds) || 1));
-    const stored = await storeUpload(req.file, `voice/${ctx.session.id}`, ["audio/webm", "audio/ogg", "audio/mp4"]);
-    const m = await addMessage(ctx, req.user!.id, { voiceKey: `${stored.storageKey}|${stored.mimeType}`, voiceSeconds: seconds });
+    const stored = await storeUpload(req.file, `voice/${ctx.session.id}`, [
+      "audio/webm",
+      "audio/ogg",
+      "audio/mp4",
+    ]);
+    const m = await addMessage(ctx, req.user!.id, {
+      voiceKey: `${stored.storageKey}|${stored.mimeType}`,
+      voiceSeconds: seconds,
+    });
     await emitSessionMessage(ctx.session.id, m);
     res.status(201).json({ id: m.id });
   }),
@@ -132,7 +161,13 @@ sessionRouter.put(
 sessionRouter.post(
   "/sessions/:id/report",
   ah(async (req, res) => {
-    const { reason } = parse(z.object({ reason: z.enum(["audio", "video", "connection", "behavior", "other"]), details: z.string().max(500).optional() }), req.body);
+    const { reason } = parse(
+      z.object({
+        reason: z.enum(["audio", "video", "connection", "behavior", "other"]),
+        details: z.string().max(500).optional(),
+      }),
+      req.body,
+    );
     const ctx = await sessionContextForUser(req.user!, { sessionId: req.params.id });
     if (!reason) throw badRequest("Choose a reason");
     const [t] = await db

@@ -29,7 +29,10 @@ paymentRouter.post(
   "/payments/package",
   requireClient,
   ah(async (req, res) => {
-    const { packageId, currency } = parse(z.object({ packageId: z.string().uuid(), currency: z.enum(["ETB", "USD"]).default("ETB") }), req.body);
+    const { packageId, currency } = parse(
+      z.object({ packageId: z.string().uuid(), currency: z.enum(["ETB", "USD"]).default("ETB") }),
+      req.body,
+    );
     res.json(await startPackagePayment(clientIdOf(req), packageId, currency));
   }),
 );
@@ -53,12 +56,29 @@ paymentRouter.post(
   }),
 );
 
+/**
+ * Chapa calls the callback_url with a GET (?trx_ref=...&status=...) when a checkout ends, even if the client
+ * closes the page. It is not signed, so it only triggers our own server-side verify with the provider.
+ */
+paymentRouter.get(
+  "/payments/webhook/:provider",
+  ah(async (req, res) => {
+    if (req.params.provider!.toUpperCase() !== "CHAPA") throw notFound();
+    const ref = String(req.query.trx_ref ?? req.query.tx_ref ?? "").slice(0, 100);
+    if (ref) await verifyPayment(ref).catch(() => undefined); // unknown reference or provider down: the sweep retries
+    res.json({ received: true });
+  }),
+);
+
 /** Dev only: the mock checkout page calls this; it sends a signed webhook like a real provider. */
 if (config.NODE_ENV !== "production") {
   paymentRouter.post(
     "/payments/mock/complete",
     ah(async (req, res) => {
-      const { reference, outcome } = parse(z.object({ reference: z.string(), outcome: z.enum(["SUCCESSFUL", "FAILED", "CANCELLED"]) }), req.body);
+      const { reference, outcome } = parse(
+        z.object({ reference: z.string(), outcome: z.enum(["SUCCESSFUL", "FAILED", "CANCELLED"]) }),
+        req.body,
+      );
       mockPayments.setOutcome(reference, outcome);
       const { body, signature } = mockPayments.signedWebhook(reference, outcome);
       await handleWebhook("MOCK", Buffer.from(body), { "x-mock-signature": signature });
@@ -70,11 +90,17 @@ if (config.NODE_ENV !== "production") {
 // ---------- Earnings and payouts (Prompt 8) ----------
 async function balances(professionalId: string) {
   const rows = await db
-    .select({ currency: earningEntries.currency, total: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int` })
+    .select({
+      currency: earningEntries.currency,
+      total: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int`,
+    })
     .from(earningEntries)
     .where(eq(earningEntries.professionalId, professionalId))
     .groupBy(earningEntries.currency);
-  return { ETB: rows.find((r) => r.currency === "ETB")?.total ?? 0, USD: rows.find((r) => r.currency === "USD")?.total ?? 0 };
+  return {
+    ETB: rows.find((r) => r.currency === "ETB")?.total ?? 0,
+    USD: rows.find((r) => r.currency === "USD")?.total ?? 0,
+  };
 }
 
 paymentRouter.get(
@@ -83,9 +109,23 @@ paymentRouter.get(
   ah(async (req, res) => {
     const professionalId = professionalIdOf(req);
     const [ledger, history] = await Promise.all([
-      db.select().from(earningEntries).where(eq(earningEntries.professionalId, professionalId)).orderBy(desc(earningEntries.createdAt)).limit(100),
       db
-        .select({ id: payouts.id, amount: payouts.amount, currency: payouts.currency, method: payouts.method, accountNumberMasked: payouts.accountNumberMasked, status: payouts.status, createdAt: payouts.createdAt, paidAt: payouts.paidAt })
+        .select()
+        .from(earningEntries)
+        .where(eq(earningEntries.professionalId, professionalId))
+        .orderBy(desc(earningEntries.createdAt))
+        .limit(100),
+      db
+        .select({
+          id: payouts.id,
+          amount: payouts.amount,
+          currency: payouts.currency,
+          method: payouts.method,
+          accountNumberMasked: payouts.accountNumberMasked,
+          status: payouts.status,
+          createdAt: payouts.createdAt,
+          paidAt: payouts.paidAt,
+        })
         .from(payouts)
         .where(eq(payouts.professionalId, professionalId))
         .orderBy(desc(payouts.createdAt)),
@@ -102,12 +142,15 @@ paymentRouter.post(
     const professionalId = professionalIdOf(req);
     const created = await db.transaction(async (tx) => {
       // Lock this professional's ledger rows to avoid two payouts racing past the balance check
-      await tx.execute(sql`SELECT 1 FROM ${earningEntries} WHERE ${earningEntries.professionalId} = ${professionalId} FOR UPDATE`);
+      await tx.execute(
+        sql`SELECT 1 FROM ${earningEntries} WHERE ${earningEntries.professionalId} = ${professionalId} FOR UPDATE`,
+      );
       const [bal] = await tx
         .select({ total: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int` })
         .from(earningEntries)
         .where(and(eq(earningEntries.professionalId, professionalId), eq(earningEntries.currency, "ETB")));
-      if ((bal?.total ?? 0) < input.amountEtb) throw badRequest("The amount is more than your available balance", "INSUFFICIENT_BALANCE");
+      if ((bal?.total ?? 0) < input.amountEtb)
+        throw badRequest("The amount is more than your available balance", "INSUFFICIENT_BALANCE");
       const [p] = await tx
         .insert(payouts)
         .values({
@@ -122,7 +165,14 @@ paymentRouter.post(
         })
         .returning();
       // Reserve the amount now; given back if the payout is rejected.
-      await tx.insert(earningEntries).values({ professionalId, payoutId: p!.id, type: "PAYOUT", amount: -input.amountEtb, currency: "ETB", description: "Payout request" });
+      await tx.insert(earningEntries).values({
+        professionalId,
+        payoutId: p!.id,
+        type: "PAYOUT",
+        amount: -input.amountEtb,
+        currency: "ETB",
+        description: "Payout request",
+      });
       return p!;
     });
     await audit(req, "payout.requested", "payout", created.id, { amount: created.amount });
