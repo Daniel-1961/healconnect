@@ -10,7 +10,7 @@ import { audit } from "../../lib/audit";
 import { decryptText, encryptText } from "../../lib/crypto";
 import { forbidden, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
-import { type AuthUser, clientIdOf, requireAuth, requireClient, requireStaff } from "../../middleware/auth";
+import { type AuthUser, requireAuth, requireStaff } from "../../middleware/auth";
 import { getIo, onSupportSocket } from "../../realtime";
 import { notify } from "../notifications/notify";
 
@@ -87,13 +87,15 @@ supportRouter.post(
 
 supportRouter.get(
   "/support/tickets",
-  requireClient,
+  requireAuth,
   ah(async (req, res) => {
+    // Clients see tickets about them; anyone (professionals too, SES-12) sees the tickets they opened
+    const mine = eq(supportTickets.createdByUserId, req.user!.id);
     res.json(
       await db
         .select()
         .from(supportTickets)
-        .where(eq(supportTickets.clientId, clientIdOf(req)))
+        .where(req.user!.clientId ? or(eq(supportTickets.clientId, req.user!.clientId), mine) : mine)
         .orderBy(desc(supportTickets.updatedAt))
         .limit(50),
     );
@@ -144,6 +146,8 @@ supportRouter.post(
       if (t.createdByUserId && t.createdByUserId !== req.user!.id)
         await notify(t.createdByUserId, "support_reply", {}, "/support");
     } else if (!staff && t.status === "WAITING_CLIENT") patch.status = "IN_PROGRESS";
+    // SES-12: a new message on a finished ticket re-opens it, so it is back in the agents' queue
+    else if (!staff && (t.status === "RESOLVED" || t.status === "CLOSED")) patch.status = "OPEN";
     const becameCrisis = !staff && CRISIS_WORDS.test(body) && !t.isCrisis;
     if (becameCrisis) Object.assign(patch, { isCrisis: true, priority: "CRISIS" });
     await db

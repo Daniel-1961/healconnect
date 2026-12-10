@@ -1,12 +1,22 @@
 // Backend fixes from the 5 December 2026 review (healconnect-review-2026-12-05):
-// WEB-04, CON-06, WEB-05, PRO-01, ADM-05, ADM-04, SAF-10, SAF-12, CON-05. WEB-32 is checked by hand
-// (tests run with rate limits switched off).
-import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+// WEB-04, CON-06, WEB-05, PRO-01, ADM-05, ADM-04, SAF-10, SAF-12, CON-05, ADM-16, CON-08, SES-12, PRO-10.
+// WEB-32 is checked by hand (tests run with rate limits switched off). WEB-18 is in auth.test.ts.
+import { and, eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../src/db";
-import { bookings, clients, earningEntries, professionals, supportTickets, users } from "../src/db/schema";
-import { completeBooking } from "../src/features/booking/booking.service";
+import {
+  bookings,
+  clients,
+  earningEntries,
+  licenses,
+  notifications,
+  professionals,
+  supportTickets,
+  users,
+} from "../src/db/schema";
+import { completeBooking, warnHoldExpiring } from "../src/features/booking/booking.service";
 import { mockPayments } from "../src/providers/payments";
+import { mockSms } from "../src/providers/sms";
 import {
   addisDate,
   addisInstant,
@@ -350,5 +360,135 @@ describe("SAF-12: deleting an account handles upcoming sessions", () => {
   it("deletes at once when there is nothing upcoming", async () => {
     const c = await createClient();
     await request().delete("/me").set("Authorization", c.auth).expect(204);
+  });
+});
+
+describe("ADM-16: a failed payment-link SMS does not strand the caller's booking", () => {
+  it("answers with the booking and the link to read out, and the link can be sent again", async () => {
+    const agent = await createStaff("SUPPORT_AGENT");
+    const c = await createClient();
+    const { pro } = await createProfessional();
+    const smsDown = vi.spyOn(mockSms, "send").mockRejectedValueOnce(new Error("provider down"));
+    const res = await request()
+      .post("/agent/bookings")
+      .set("Authorization", agent.auth)
+      .send({
+        clientId: c.client.id,
+        professionalId: pro.id,
+        sessionType: "VIDEO",
+        durationMinutes: 50,
+        startsAt: at("10:00"),
+        currency: "ETB",
+      })
+      .expect(201);
+    smsDown.mockRestore();
+    expect(res.body.booking.status).toBe("HELD");
+    expect(res.body.linkSent).toBe(false);
+    expect(res.body.linkError.code).toBe("SMS_FAILED");
+    expect(res.body.checkoutUrl).toMatch(/^http/);
+    const again = await request()
+      .post(`/agent/bookings/${res.body.booking.id}/payment-link`)
+      .set("Authorization", agent.auth)
+      .expect(200);
+    expect(again.body.linkSent).toBe(true);
+  });
+});
+
+describe("CON-08: the client is reminded before an unpaid hold ends", () => {
+  const holdWarnings = (userId: string) =>
+    db
+      .select()
+      .from(notifications)
+      .where(and(eq(notifications.userId, userId), eq(notifications.event, "hold_expiring")));
+
+  it("warns while the booking is still unpaid", async () => {
+    const c = await createClient();
+    const { pro } = await createProfessional();
+    const b = await book(c.auth, pro.id).expect(201);
+    const [row] = await db.select().from(bookings).where(eq(bookings.id, b.body.id));
+    await warnHoldExpiring(b.body.id, row!.holdExpiresAt!.toISOString());
+    const sent = await holdWarnings(c.user.id);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.link).toBe("/bookings");
+  });
+
+  it("stays quiet once the booking is paid", async () => {
+    const c = await createClient();
+    const { pro } = await createProfessional();
+    const b = await book(c.auth, pro.id).expect(201);
+    const [row] = await db.select().from(bookings).where(eq(bookings.id, b.body.id));
+    await db.update(bookings).set({ status: "CONFIRMED" }).where(eq(bookings.id, b.body.id));
+    await warnHoldExpiring(b.body.id, row!.holdExpiresAt!.toISOString());
+    expect(await holdWarnings(c.user.id)).toHaveLength(0);
+  });
+});
+
+describe("SES-12: support conversations are not lost", () => {
+  it("re-opens a closed ticket when the client writes again", async () => {
+    const c = await createClient();
+    const t = await request()
+      .post("/support/tickets")
+      .set("Authorization", c.auth)
+      .send({ subject: "Refund question", body: "When will my refund arrive?" })
+      .expect(201);
+    await db.update(supportTickets).set({ status: "CLOSED" }).where(eq(supportTickets.id, t.body.id));
+    await request()
+      .post(`/support/tickets/${t.body.id}/messages`)
+      .set("Authorization", c.auth)
+      .send({ body: "It still has not arrived" })
+      .expect(201);
+    const [row] = await db.select().from(supportTickets).where(eq(supportTickets.id, t.body.id));
+    expect(row!.status).toBe("OPEN");
+  });
+
+  it("lets a professional see the tickets they opened", async () => {
+    const { auth } = await createProfessional();
+    const t = await request()
+      .post("/support/tickets")
+      .set("Authorization", auth)
+      .send({ subject: "Payout question", body: "My payout is still pending" })
+      .expect(201);
+    const list = await request().get("/support/tickets").set("Authorization", auth).expect(200);
+    expect(list.body.map((x: { id: string }) => x.id)).toEqual([t.body.id]);
+  });
+});
+
+describe("PRO-10: a live professional's licence expiry change is not dropped", () => {
+  it("sends a changed expiry date to admin review", async () => {
+    const { pro, auth } = await createProfessional();
+    await db.insert(licenses).values({
+      professionalId: pro.id,
+      number: "MH-1",
+      issuedBy: "Ministry of Health",
+      expiresAt: "2027-01-31",
+    });
+    const r = await request()
+      .put("/pro/onboarding")
+      .set("Authorization", auth)
+      .send({
+        data: { license: { number: "MH-1", issuedBy: "Ministry of Health", expiresAt: "2029-01-31" } },
+      })
+      .expect(200);
+    expect(r.body.needsReview).toBe(true);
+    const [p] = await db.select().from(professionals).where(eq(professionals.id, pro.id));
+    expect((p!.pendingChanges as { license: { expiresAt: string } }).license.expiresAt).toBe("2029-01-31");
+  });
+
+  it("does not ask for review when nothing changed", async () => {
+    const { pro, auth } = await createProfessional();
+    await db.insert(licenses).values({
+      professionalId: pro.id,
+      number: "MH-1",
+      issuedBy: "Ministry of Health",
+      expiresAt: "2027-01-31",
+    });
+    const r = await request()
+      .put("/pro/onboarding")
+      .set("Authorization", auth)
+      .send({
+        data: { license: { number: "MH-1", issuedBy: "Ministry of Health", expiresAt: "2027-01-31" } },
+      })
+      .expect(200);
+    expect(r.body.needsReview).toBe(false);
   });
 });

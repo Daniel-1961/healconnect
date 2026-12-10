@@ -313,6 +313,10 @@ function BookForCaller({ clientId, onBooked }: { clientId: string; onBooked: () 
   const [slot, setSlot] = React.useState<string | null>(null);
   const [bookingId, setBookingId] = React.useState<string | null>(null);
   const [linkSent, setLinkSent] = React.useState(false);
+  // ADM-16: the SMS failed but the booking exists; the agent can read this link to the caller
+  const [linkIssue, setLinkIssue] = React.useState<{ message: string; checkoutUrl: string | null } | null>(
+    null,
+  );
 
   React.useEffect(() => {
     const id = setTimeout(() => setQuery(q.trim()), 300);
@@ -350,7 +354,12 @@ function BookForCaller({ clientId, onBooked }: { clientId: string; onBooked: () 
   });
   const book = useMutation({
     mutationFn: () =>
-      api.post<{ booking: { id: string }; linkSent: boolean }>("/agent/bookings", {
+      api.post<{
+        booking: { id: string };
+        linkSent: boolean;
+        checkoutUrl: string | null;
+        linkError: { code: string; message: string } | null;
+      }>("/agent/bookings", {
         clientId,
         professionalId: proId,
         sessionType: fee!.sessionType,
@@ -362,6 +371,7 @@ function BookForCaller({ clientId, onBooked }: { clientId: string; onBooked: () 
       setBookingId(r.booking.id);
       setLinkSent(r.linkSent);
       if (r.linkSent) toast({ title: t("cc.linkSent"), tone: "success" });
+      if (r.linkError) setLinkIssue({ message: r.linkError.message, checkoutUrl: r.checkoutUrl });
       onBooked();
     },
     onError: (e) => toast({ title: errMsg(e), tone: "error" }),
@@ -374,9 +384,11 @@ function BookForCaller({ clientId, onBooked }: { clientId: string; onBooked: () 
     setSlot(null);
     setBookingId(null);
     setLinkSent(false);
+    setLinkIssue(null);
   };
 
-  if (bookingId) return <LiveBooking bookingId={bookingId} linkSent={linkSent} onNew={reset} />;
+  if (bookingId)
+    return <LiveBooking bookingId={bookingId} linkSent={linkSent} linkIssue={linkIssue} onNew={reset} />;
 
   return (
     <Card className="space-y-4 p-4">
@@ -487,10 +499,12 @@ interface LiveStatus {
 function LiveBooking({
   bookingId,
   linkSent,
+  linkIssue,
   onNew,
 }: {
   bookingId: string;
   linkSent: boolean;
+  linkIssue: { message: string; checkoutUrl: string | null } | null;
   onNew: () => void;
 }) {
   const { t } = useTranslation();
@@ -502,9 +516,10 @@ function LiveBooking({
     refetchInterval: (query) =>
       ["HELD", "PENDING_ACCEPT"].includes(query.state.data?.status ?? "HELD") ? 4000 : false,
   });
+  const [resent, setResent] = React.useState(false);
   const resend = useMutation({
     mutationFn: () => api.post(`/agent/bookings/${bookingId}/payment-link`),
-    onSuccess: () => toast({ title: t("cc.linkSent"), tone: "success" }),
+    onSuccess: () => (setResent(true), toast({ title: t("cc.linkSent"), tone: "success" })),
     onError: (e) => toast({ title: errMsg(e), tone: "error" }),
   });
   const b = q.data;
@@ -532,7 +547,15 @@ function LiveBooking({
               {t("cc.holdEnds", { time: formatTime(b.holdExpiresAt) })}
             </p>
           )}
-          {linkSent && b.status === "HELD" && <Alert tone="success">{t("cc.linkSent")}</Alert>}
+          {(linkSent || resent) && b.status === "HELD" && <Alert tone="success">{t("cc.linkSent")}</Alert>}
+          {linkIssue && !resent && b.status === "HELD" && (
+            <Alert tone="warning">
+              <p>{linkIssue.message}</p>
+              {linkIssue.checkoutUrl && (
+                <p className="mt-1 break-all font-mono text-xs">{linkIssue.checkoutUrl}</p>
+              )}
+            </Alert>
+          )}
           <div className="flex flex-wrap gap-2">
             {b.status === "HELD" && (
               <Button variant="secondary" loading={resend.isPending} onClick={() => resend.mutate()}>

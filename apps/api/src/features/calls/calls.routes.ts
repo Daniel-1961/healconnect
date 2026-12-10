@@ -17,7 +17,7 @@ import {
   users,
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
-import { AppError, notFound } from "../../lib/errors";
+import { AppError, badRequest, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
 import { requireAuth, requireStaff } from "../../middleware/auth";
 import { getSmsProvider } from "../../providers/sms";
@@ -185,26 +185,33 @@ async function bookingStatus(bookingId: string) {
   };
 }
 
-async function sendPaymentLink(bookingId: string) {
+/** Starts (or reuses) the checkout and texts its link to the client. Returns the link either way. */
+async function sendPaymentLink(bookingId: string): Promise<{ checkoutUrl: string }> {
   const [b] = await db
     .select({ clientId: bookings.clientId })
     .from(bookings)
     .where(eq(bookings.id, bookingId));
   if (!b) throw notFound("Booking not found", "BOOKING_NOT_FOUND");
   const { checkoutUrl } = await startBookingPayment(b.clientId, bookingId);
+  // The caller paid on the earlier link meanwhile: there is nothing to send (the live status shows it)
+  if (!checkoutUrl) throw badRequest("This booking is already paid", "ALREADY_PAID");
   const [u] = await db
     .select({ phone: users.phone })
     .from(clients)
     .innerJoin(users, eq(users.id, clients.userId))
     .where(eq(clients.id, b.clientId));
-  if (!u?.phone) throw new AppError(400, "CLIENT_NO_PHONE", "This client has no phone number");
+  if (!u?.phone)
+    throw new AppError(400, "CLIENT_NO_PHONE", "This client has no phone number", { checkoutUrl });
   // Discreet text (FR-16): no mention of mental health
   await getSmsProvider()
     .send(u.phone, `HealConnect: your appointment is held for 15 minutes. Pay here: ${checkoutUrl}`)
     .catch((err: Error) => {
       // Tell the agent, who can read the link to the client on the phone instead
-      throw new AppError(502, "SMS_FAILED", `The payment link SMS was not sent: ${err.message}`);
+      throw new AppError(502, "SMS_FAILED", `The payment link SMS was not sent: ${err.message}`, {
+        checkoutUrl,
+      });
     });
+  return { checkoutUrl };
 }
 
 callsRouter.post(
@@ -217,11 +224,25 @@ callsRouter.post(
     const b = await createBooking(clientId, { ...input, createdByAgentId: req.user!.agentId ?? undefined });
     await audit(req, "caller.book", "booking", b.id);
     let linkSent = false;
+    let checkoutUrl: string | null = null;
+    let linkError: { code: string; message: string } | null = null;
     if (send && b.status === "HELD" && b.price > 0) {
-      await sendPaymentLink(b.id);
-      linkSent = true;
+      // ADM-16: the booking exists whatever happens to the SMS. Answer with it so the agent can read the
+      // link to the caller or press "resend", instead of an error that strands the held slot.
+      try {
+        ({ checkoutUrl } = await sendPaymentLink(b.id));
+        linkSent = true;
+      } catch (err) {
+        const e = err instanceof AppError ? err : null;
+        const details = e?.details as { checkoutUrl?: string } | undefined;
+        checkoutUrl = details?.checkoutUrl ?? null;
+        linkError = {
+          code: e?.code ?? "PAYMENT_LINK_FAILED",
+          message: e?.message ?? "The payment link could not be prepared. Try sending it again.",
+        };
+      }
     }
-    res.status(201).json({ booking: await bookingStatus(b.id), linkSent });
+    res.status(201).json({ booking: await bookingStatus(b.id), linkSent, checkoutUrl, linkError });
   }),
 );
 
@@ -229,9 +250,9 @@ callsRouter.post(
   "/agent/bookings/:id/payment-link",
   requireStaff,
   ah(async (req, res) => {
-    await sendPaymentLink(req.params.id!);
+    const { checkoutUrl } = await sendPaymentLink(req.params.id!);
     await audit(req, "caller.payment_link", "booking", req.params.id!);
-    res.json({ linkSent: true });
+    res.json({ linkSent: true, checkoutUrl });
   }),
 );
 

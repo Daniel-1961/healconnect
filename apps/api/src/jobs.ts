@@ -2,7 +2,13 @@
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { bookings, clients, professionals } from "./db/schema";
-import { acceptDeadlinePassed, completeBooking, expireHold, sweep } from "./features/booking/booking.service";
+import {
+  acceptDeadlinePassed,
+  completeBooking,
+  expireHold,
+  sweep,
+  warnHoldExpiring,
+} from "./features/booking/booking.service";
 import { autoBridge, releasePhone } from "./features/calls/phone.service";
 import { deliver, notify, type NotifyEvent } from "./features/notifications/notify";
 import { reconcilePayments } from "./features/payments/payment.service";
@@ -25,6 +31,7 @@ export async function sendReminder(data: Record<string, unknown>) {
 
 export const handlers: Handlers = {
   "expire-hold": async (d) => void (await expireHold(d.bookingId as string)),
+  "hold-warning": async (d) => warnHoldExpiring(d.bookingId as string, d.holdExpiresAt as string),
   "accept-deadline": async (d) => void (await acceptDeadlinePassed(d.bookingId as string)),
   "complete-booking": async (d) => {
     await completeBooking(d.bookingId as string);

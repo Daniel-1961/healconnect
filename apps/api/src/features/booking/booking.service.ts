@@ -391,6 +391,15 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
       { bookingId: booking.id },
       { runAt: booking.holdExpiresAt!, jobId: `hold-${booking.id}` },
     );
+    // CON-08: remind the client shortly before the hold ends, if they have not paid by then
+    await enqueue(
+      "hold-warning",
+      { bookingId: booking.id, holdExpiresAt: booking.holdExpiresAt!.toISOString() },
+      {
+        runAt: new Date(booking.holdExpiresAt!.getTime() - HOLD_WARNING_MINUTES * 60_000),
+        jobId: `hold-warning-${booking.id}`,
+      },
+    );
     return booking;
   } catch (err) {
     if (isSlotConflict(err))
@@ -554,6 +563,21 @@ export async function scheduleBookingJobs(b: Booking) {
 }
 
 /** Job: release an unpaid hold after 15 minutes. */
+/** Minutes before the hold ends that the client is reminded to pay (CON-08). */
+export const HOLD_WARNING_MINUTES = 5;
+
+/** Job: the hold ends soon and the booking is still unpaid. In-app and push only (see notify.ts). */
+export async function warnHoldExpiring(bookingId: string, holdExpiresAt: string) {
+  const [b] = await db
+    .select({ status: bookings.status, holdExpiresAt: bookings.holdExpiresAt, clientId: bookings.clientId })
+    .from(bookings)
+    .where(eq(bookings.id, bookingId));
+  // Paid, cancelled or re-held since: nothing to warn about
+  if (!b || b.status !== "HELD" || b.holdExpiresAt?.toISOString() !== holdExpiresAt) return;
+  const [c] = await db.select({ userId: clients.userId }).from(clients).where(eq(clients.id, b.clientId));
+  if (c) await notify(c.userId, "hold_expiring", {}, "/bookings");
+}
+
 export async function expireHold(bookingId: string): Promise<boolean> {
   // The client may have paid at the last minute while the webhook is late or lost: ask the provider
   // before releasing, so a paid booking is confirmed instead of cancelled.

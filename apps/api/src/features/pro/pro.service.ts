@@ -136,21 +136,23 @@ export async function saveOnboarding(
     }
     if (input.license) {
       const [existing] = await tx.select().from(licenses).where(eq(licenses.professionalId, professionalId));
+      // PRO-10: the expiry date counts too; a renewed licence goes to review like a new number
       const same =
-        existing && existing.number === input.license.number && existing.issuedBy === input.license.issuedBy;
+        existing &&
+        existing.number === input.license.number &&
+        existing.issuedBy === input.license.issuedBy &&
+        (existing.expiresAt ?? null) === (input.license.expiresAt || null);
       if (live && !same) {
         pending.license = input.license;
         needsReview = true;
       } else if (!live) {
         await tx.delete(licenses).where(eq(licenses.professionalId, professionalId));
-        await tx
-          .insert(licenses)
-          .values({
-            professionalId,
-            number: input.license.number,
-            issuedBy: input.license.issuedBy,
-            expiresAt: input.license.expiresAt || null,
-          });
+        await tx.insert(licenses).values({
+          professionalId,
+          number: input.license.number,
+          issuedBy: input.license.issuedBy,
+          expiresAt: input.license.expiresAt || null,
+        });
       }
     }
     if (input.specializations) {
@@ -198,14 +200,12 @@ export async function saveOnboarding(
         .update(professionals)
         .set({ pendingChanges: pending })
         .where(eq(professionals.id, professionalId));
-      await tx
-        .insert(verificationRecords)
-        .values({
-          professionalId,
-          actorUserId,
-          decision: "SUBMITTED",
-          reason: "Change to profession or license",
-        });
+      await tx.insert(verificationRecords).values({
+        professionalId,
+        actorUserId,
+        decision: "SUBMITTED",
+        reason: "Change to profession or license",
+      });
     }
   });
   if (input.fees) await refreshPriceIndex(professionalId);
