@@ -1,17 +1,18 @@
 // Payments (transactions, refunds, payouts), bookings, clients, reviews moderation.
 import {
+  Alert,
   Badge,
   Button,
   Dialog,
   Field,
   Input,
   Select,
+  StatusBadge,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
   Textarea,
-  Alert,
   useToast,
 } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -21,16 +22,9 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { DataTable, fmtDate } from "../components/DataTable";
 import { API_URL, api, tokenStore } from "../lib/api";
+import { errMsg } from "../lib/errors";
 
 type Paged<T> = { items: T[]; total: number; page: number; pageSize: number };
-const tone = (s: string) =>
-  ["SUCCESSFUL", "CONFIRMED", "COMPLETED", "PAID", "PROCESSED", "APPROVED"].includes(s)
-    ? "success"
-    : ["PENDING", "HELD", "PENDING_ACCEPT", "REQUESTED"].includes(s)
-      ? "warning"
-      : ["FAILED", "REJECTED", "NO_SHOW"].includes(s)
-        ? "danger"
-        : "neutral";
 const money = (a: number, c: string) => (c === "USD" ? `$${a}` : `${a.toLocaleString()} ETB`);
 
 // ---------- Payments ----------
@@ -106,7 +100,7 @@ function Transactions() {
     onError: (e) => {
       setRefund(null);
       void qc.invalidateQueries({ queryKey: ["admin-refunds"] });
-      toast({ title: (e as Error).message, tone: "error" });
+      toast({ title: errMsg(e), tone: "error" });
     },
   });
   const exportCsv = async () => {
@@ -187,6 +181,7 @@ function Transactions() {
       <DataTable
         rows={q.data?.items}
         loading={q.isLoading}
+        onRetry={() => void q.refetch()}
         error={q.isError}
         page={page}
         total={q.data?.total}
@@ -214,7 +209,7 @@ function Transactions() {
           {
             key: "status",
             header: t("admin.status"),
-            render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge>,
+            render: (r) => <StatusBadge family="payment" status={r.status} t={t} />,
           },
           {
             key: "actions",
@@ -291,7 +286,7 @@ function Refunds() {
   const retry = useMutation({
     mutationFn: (id: string) => api.post(`/admin/refunds/${id}/retry`),
     onSuccess: () => toast({ title: t("common.saved"), tone: "success" }),
-    onError: (e) => toast({ title: (e as Error).message, tone: "error" }),
+    onError: (e) => toast({ title: errMsg(e), tone: "error" }),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["admin-refunds"] });
       void qc.invalidateQueries({ queryKey: ["admin-payments"] });
@@ -301,6 +296,8 @@ function Refunds() {
     <DataTable
       rows={q.data}
       loading={q.isLoading}
+      error={q.isError}
+      onRetry={() => void q.refetch()}
       columns={[
         {
           key: "ref",
@@ -316,7 +313,7 @@ function Refunds() {
           header: t("admin.status"),
           render: (r) => (
             <div className="space-y-1">
-              <Badge tone={tone(r.status)}>{r.status}</Badge>
+              <StatusBadge family="refund" status={r.status} t={t} />
               {r.status === "FAILED" && r.failureReason && (
                 <p className="max-w-[260px] text-xs text-danger">{r.failureReason}</p>
               )}
@@ -384,7 +381,7 @@ function Payouts() {
       setPending(null);
       void qc.invalidateQueries({ queryKey: ["admin-payouts"] });
     },
-    onError: (e) => toast({ title: (e as Error).message, tone: "error" }),
+    onError: (e) => toast({ title: errMsg(e), tone: "error" }),
   });
   const open = (id: string, action: "mark-paid" | "reject") => (setPending({ id, action }), setText(""));
   const submit = () =>
@@ -399,6 +396,8 @@ function Payouts() {
       <DataTable
         rows={q.data}
         loading={q.isLoading}
+        error={q.isError}
+        onRetry={() => void q.refetch()}
         columns={[
           { key: "pro", header: t("admin.professional"), render: (r) => r.professional },
           { key: "date", header: t("admin.date"), render: (r) => fmtDate(r.createdAt) },
@@ -412,7 +411,7 @@ function Payouts() {
           {
             key: "status",
             header: t("admin.status"),
-            render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge>,
+            render: (r) => <StatusBadge family="payout" status={r.status} t={t} />,
           },
           {
             key: "actions",
@@ -509,6 +508,8 @@ export function BookingsPage() {
       <DataTable
         rows={q.data?.items}
         loading={q.isLoading}
+        error={q.isError}
+        onRetry={() => void q.refetch()}
         page={page}
         total={q.data?.total}
         pageSize={25}
@@ -531,7 +532,7 @@ export function BookingsPage() {
           {
             key: "status",
             header: t("admin.status"),
-            render: (r) => <Badge tone={tone(r.status)}>{t(`bookings.status.${r.status}`)}</Badge>,
+            render: (r) => <StatusBadge family="booking" status={r.status} t={t} />,
           },
         ]}
       />
@@ -580,6 +581,8 @@ export function ClientsPage() {
       <DataTable
         rows={q.data?.items}
         loading={q.isLoading}
+        error={q.isError}
+        onRetry={() => void q.refetch()}
         page={page}
         total={q.data?.total}
         pageSize={25}
@@ -664,6 +667,8 @@ export function ReviewsPage() {
       <DataTable
         rows={q.data}
         loading={q.isLoading}
+        error={q.isError}
+        onRetry={() => void q.refetch()}
         columns={[
           { key: "pro", header: t("admin.professional"), render: (r) => r.professional },
           {
@@ -671,7 +676,7 @@ export function ReviewsPage() {
             header: t("review.rating"),
             render: (r) => (
               <span className="inline-flex items-center gap-1">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-400" aria-hidden />
+                <Star className="h-4 w-4 fill-rating text-rating" aria-hidden />
                 {r.rating}
               </span>
             ),

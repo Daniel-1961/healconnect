@@ -1,6 +1,22 @@
 // Professional portal pages: apply, dashboard, calendar (Prompt 6).
-import { formatDate, formatEthiopian, formatTime, professionalSignupSchema, type AuthResponse } from "@healconnect/shared";
-import { Alert, Badge, Button, Card, Checkbox, EmptyState, Field, Input, Rating, Skeleton, Switch, useToast } from "@healconnect/ui";
+import { fmtMoney, professionalSignupSchema, type AuthResponse } from "@healconnect/shared";
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  EmptyState,
+  ErrorState,
+  Field,
+  Input,
+  PageHeader,
+  PhoneInput,
+  Rating,
+  Skeleton,
+  StatusBadge,
+  Switch,
+  useToast,
+} from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarX, Plus, Star, Trash2 } from "lucide-react";
 import * as React from "react";
@@ -12,6 +28,8 @@ import { useSeo } from "../../lib/seo";
 import { useAuth } from "../auth/auth-context";
 import { AuthShell } from "../auth/AuthShell";
 import { useProMe } from "./api";
+import { ProBookingWhen } from "./ProBookingsEarnings";
+import { useProBookingActions } from "./useProBookingActions";
 import { WeeklyHoursEditor } from "./OnboardingPage";
 
 // ---------- Apply ----------
@@ -28,13 +46,28 @@ export function ProApplyPage() {
     return null;
   }
   return (
-    <AuthShell title={t("pro.applyTitle")} subtitle={t("pro.applyBody")} footer={<>{t("auth.haveAccount")} <Link to="/login?from=/pro" className="font-semibold text-teal">{t("nav.login")}</Link></>}>
+    <AuthShell
+      title={t("pro.applyTitle")}
+      subtitle={t("pro.applyBody")}
+      footer={
+        <>
+          {t("auth.haveAccount")}{" "}
+          <Link to="/login?from=/pro" className="font-semibold text-teal">
+            {t("nav.login")}
+          </Link>
+        </>
+      }
+    >
       <form
         className="space-y-4"
         noValidate
         onSubmit={async (e) => {
           e.preventDefault();
-          const parsed = professionalSignupSchema.safeParse({ ...f, phone: f.phone.replace(/\s/g, ""), consent: f.consent || undefined });
+          const parsed = professionalSignupSchema.safeParse({
+            ...f,
+            phone: f.phone.replace(/\s/g, ""),
+            consent: f.consent || undefined,
+          });
           if (!parsed.success) {
             const field = String(parsed.error.issues[0]?.path[0] ?? "");
             return setError(t(`validation.${field === "fullName" ? "required" : field}`));
@@ -53,18 +86,36 @@ export function ProApplyPage() {
       >
         {error && <Alert tone="danger">{error}</Alert>}
         <Field label={t("account.name")}>
-          <Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} autoComplete="name" />
+          <Input
+            value={f.fullName}
+            onChange={(e) => setF({ ...f, fullName: e.target.value })}
+            autoComplete="name"
+          />
         </Field>
         <Field label={t("auth.email")}>
-          <Input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} autoComplete="email" />
+          <Input
+            type="email"
+            value={f.email}
+            onChange={(e) => setF({ ...f, email: e.target.value })}
+            autoComplete="email"
+          />
         </Field>
         <Field label={t("auth.phone")} hint={t("auth.phoneHint")}>
-          <Input type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} autoComplete="tel" />
+          <PhoneInput value={f.phone} onValueChange={(v) => setF({ ...f, phone: v })} />
         </Field>
         <Field label={t("auth.password")} hint={t("auth.passwordHint")}>
-          <Input type="password" value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} autoComplete="new-password" />
+          <Input
+            type="password"
+            value={f.password}
+            onChange={(e) => setF({ ...f, password: e.target.value })}
+            autoComplete="new-password"
+          />
         </Field>
-        <Checkbox checked={f.consent} onCheckedChange={(v) => setF({ ...f, consent: v === true })} label={t("auth.consentAgree")} />
+        <Checkbox
+          checked={f.consent}
+          onCheckedChange={(v) => setF({ ...f, consent: v === true })}
+          label={t("auth.consentAgree")}
+        />
         <Button type="submit" block size="lg" loading={loading}>
           {t("pro.applySubmit")}
         </Button>
@@ -96,25 +147,49 @@ interface Dashboard {
 
 export function ProDashboardPage() {
   const { t } = useTranslation();
-  const q = useQuery({ queryKey: ["pro-dashboard"], queryFn: () => api.get<Dashboard>("/pro/dashboard"), refetchInterval: 60_000 });
-  if (q.isLoading) return <div className="grid gap-4 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-28" />)}</div>;
+  const q = useQuery({
+    queryKey: ["pro-dashboard"],
+    queryFn: () => api.get<Dashboard>("/pro/dashboard"),
+    refetchInterval: 60_000,
+  });
+  if (q.isLoading)
+    return (
+      <div className="grid gap-4 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-28" />
+        ))}
+      </div>
+    );
   const d = q.data;
-  if (!d) return null;
+  if (!d)
+    return (
+      <ErrorState
+        headingLevel={1}
+        title={t("common.errorTitle")}
+        description={t("common.errorBody")}
+        retryLabel={t("common.retry")}
+        onRetry={() => void q.refetch()}
+      />
+    );
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold text-navy">{t("pro.dashboard")}</h1>
+      <PageHeader title={t("pro.dashboard")} className="mb-0" />
       <div className="grid gap-4 sm:grid-cols-3">
         <Card>
           <p className="text-sm text-ink-muted">{t("pro.earningsMonth")}</p>
-          <p className="mt-1 text-2xl font-bold text-navy">{d.earningsThisMonth.ETB.toLocaleString()} ETB</p>
-          {d.earningsThisMonth.USD > 0 && <p className="text-ink-muted">+ ${d.earningsThisMonth.USD}</p>}
+          <p className="mt-1 text-2xl font-bold text-navy">{fmtMoney(d.earningsThisMonth.ETB, "ETB")}</p>
+          {d.earningsThisMonth.USD > 0 && (
+            <p className="text-ink-muted">+ {fmtMoney(d.earningsThisMonth.USD, "USD")}</p>
+          )}
         </Card>
         <Card>
           <p className="text-sm text-ink-muted">{t("profile.reviews")}</p>
           <p className="mt-1 flex items-center gap-2 text-2xl font-bold text-navy">
-            <Star className="h-6 w-6 fill-amber-400 text-amber-400" aria-hidden />
+            <Star className="h-6 w-6 fill-rating text-rating" aria-hidden />
             {d.rating.average ? d.rating.average.toFixed(1) : "–"}
-            <span className="text-base font-normal text-ink-muted">{t("common.reviews", { count: d.rating.count })}</span>
+            <span className="text-base font-normal text-ink-muted">
+              {t("common.reviews", { count: d.rating.count })}
+            </span>
           </p>
         </Card>
         <Card>
@@ -128,14 +203,24 @@ export function ProDashboardPage() {
 
       <Card>
         <h2 className="text-lg font-semibold text-navy">{t("pro.todaySessions")}</h2>
-        {d.today.length === 0 ? <p className="mt-2 text-ink-muted">{t("pro.noSessionsToday")}</p> : <BookingRows rows={d.today} />}
+        {d.today.length === 0 ? (
+          <p className="mt-2 text-ink-muted">{t("pro.noSessionsToday")}</p>
+        ) : (
+          <BookingRows rows={d.today} />
+        )}
       </Card>
       <Card>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold text-navy">{t("pro.upcoming")}</h2>
-          <Link to="/pro/bookings" className="text-sm font-semibold text-teal">{t("common.seeAll")}</Link>
+          <Link to="/pro/bookings" className="text-sm font-semibold text-teal">
+            {t("common.seeAll")}
+          </Link>
         </div>
-        {d.upcoming.length === 0 ? <p className="mt-2 text-ink-muted">{t("bookings.emptyUpcoming")}</p> : <BookingRows rows={d.upcoming} />}
+        {d.upcoming.length === 0 ? (
+          <p className="mt-2 text-ink-muted">{t("bookings.emptyUpcoming")}</p>
+        ) : (
+          <BookingRows rows={d.upcoming} />
+        )}
       </Card>
       <Card>
         <h2 className="text-lg font-semibold text-navy">{t("pro.latestReviews")}</h2>
@@ -157,54 +242,53 @@ export function ProDashboardPage() {
 }
 
 export function BookingRows({ rows }: { rows: DashBooking[] }) {
-  const { t, i18n } = useTranslation();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const act = useMutation({
-    mutationFn: ({ id, action }: { id: string; action: "accept" | "decline" }) => api.post(`/pro/bookings/${id}/${action}`),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["pro-dashboard"] });
-      void qc.invalidateQueries({ queryKey: ["pro-bookings"] });
-    },
-    onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
-  });
-  const lng = i18n.language as "en" | "am" | "om";
+  const { t } = useTranslation();
+  const actions = useProBookingActions();
   return (
-    <ul className="mt-3 divide-y divide-line">
-      {rows.map((b) => (
-        <li key={b.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <p className="font-medium text-navy">
-              {formatTime(b.startsAt)} · {b.clientName}
-            </p>
-            <p className="text-sm text-ink-muted">
-              {formatDate(b.startsAt)} ({formatEthiopian(new Date(b.startsAt), lng)}) · {t(`sessionTypes.${b.sessionType}`)} · {t("common.minutes", { count: b.durationMinutes })}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {b.status === "PENDING_ACCEPT" ? (
-              <>
-                <Button size="sm" onClick={() => act.mutate({ id: b.id, action: "accept" })} loading={act.isPending}>
-                  {t("pro.accept")}
-                </Button>
-                <Button size="sm" variant="secondary" onClick={() => act.mutate({ id: b.id, action: "decline" })}>
-                  {t("pro.decline")}
-                </Button>
-              </>
-            ) : (
-              <>
-                <Badge tone="success">{t(`bookings.status.${b.status}`)}</Badge>
-                {["VIDEO", "VOICE", "CHAT"].includes(b.sessionType) && (
-                  <Button asChild size="sm" variant="secondary">
-                    <Link to={`/session/${b.id}`}>{t("session.startSession")}</Link>
+    <>
+      <ul className="mt-3 divide-y divide-line">
+        {rows.map((b) => (
+          <li key={b.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <ProBookingWhen
+              startsAt={b.startsAt}
+              clientName={b.clientName}
+              sessionType={b.sessionType}
+              durationMinutes={b.durationMinutes}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              {b.status === "PENDING_ACCEPT" ? (
+                <>
+                  <Button
+                    size="sm"
+                    onClick={() => actions.accept.mutate(b.id)}
+                    loading={actions.accept.isPending && actions.accept.variables === b.id}
+                  >
+                    {t("pro.accept")}
                   </Button>
-                )}
-              </>
-            )}
-          </div>
-        </li>
-      ))}
-    </ul>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => actions.ask("decline", { id: b.id, clientName: b.clientName })}
+                  >
+                    {t("pro.decline")}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <StatusBadge family="booking" status={b.status} t={t} />
+                  {["VIDEO", "VOICE", "CHAT"].includes(b.sessionType) && (
+                    <Button asChild size="sm" variant="secondary">
+                      <Link to={`/session/${b.id}`}>{t("session.startSession")}</Link>
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {actions.dialog}
+    </>
   );
 }
 
@@ -214,11 +298,17 @@ export function ProCalendarPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const me = useProMe();
-  const [hours, setHours] = React.useState<{ weekday: number; startTime: string; endTime: string }[] | null>(null);
+  const [hours, setHours] = React.useState<{ weekday: number; startTime: string; endTime: string }[] | null>(
+    null,
+  );
   React.useEffect(() => {
     if (me.data && !hours) setHours(me.data.weeklyHours);
   }, [me.data, hours]);
-  const off = useQuery({ queryKey: ["time-off"], queryFn: () => api.get<{ id: string; startDate: string; endDate: string; reason: string | null }[]>("/pro/time-off") });
+  const off = useQuery({
+    queryKey: ["time-off"],
+    queryFn: () =>
+      api.get<{ id: string; startDate: string; endDate: string; reason: string | null }[]>("/pro/time-off"),
+  });
   const [range, setRange] = React.useState({ startDate: "", endDate: "" });
   const saveHours = useMutation({
     mutationFn: () => api.put("/pro/availability", { weeklyHours: hours }),
@@ -236,7 +326,10 @@ export function ProCalendarPage() {
     },
     onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
   });
-  const delOff = useMutation({ mutationFn: (id: string) => api.delete(`/pro/time-off/${id}`), onSuccess: () => void qc.invalidateQueries({ queryKey: ["time-off"] }) });
+  const delOff = useMutation({
+    mutationFn: (id: string) => api.delete(`/pro/time-off/${id}`),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["time-off"] }),
+  });
   const mode = useMutation({
     mutationFn: (instantBooking: boolean) => api.put("/pro/settings/booking-mode", { instantBooking }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["pro-me"] }),
@@ -266,12 +359,26 @@ export function ProCalendarPage() {
         <h2 className="text-lg font-semibold text-navy">{t("pro.daysOff")}</h2>
         <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
           <Field label={t("pro.from")}>
-            <Input type="date" value={range.startDate} onChange={(e) => setRange({ ...range, startDate: e.target.value })} />
+            <Input
+              type="date"
+              value={range.startDate}
+              onChange={(e) => setRange({ ...range, startDate: e.target.value })}
+            />
           </Field>
           <Field label={t("pro.to")}>
-            <Input type="date" value={range.endDate} min={range.startDate} onChange={(e) => setRange({ ...range, endDate: e.target.value })} />
+            <Input
+              type="date"
+              value={range.endDate}
+              min={range.startDate}
+              onChange={(e) => setRange({ ...range, endDate: e.target.value })}
+            />
           </Field>
-          <Button variant="secondary" disabled={!range.startDate} onClick={() => addOff.mutate()} loading={addOff.isPending}>
+          <Button
+            variant="secondary"
+            disabled={!range.startDate}
+            onClick={() => addOff.mutate()}
+            loading={addOff.isPending}
+          >
             <Plus className="h-4 w-4" aria-hidden />
             {t("pro.addDayOff")}
           </Button>
@@ -283,7 +390,12 @@ export function ProCalendarPage() {
               <span>
                 {o.startDate} → {o.endDate}
               </span>
-              <Button variant="ghost" size="icon" aria-label={t("common.remove")} onClick={() => delOff.mutate(o.id)}>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("common.remove")}
+                onClick={() => delOff.mutate(o.id)}
+              >
                 <Trash2 className="h-4 w-4" />
               </Button>
             </li>

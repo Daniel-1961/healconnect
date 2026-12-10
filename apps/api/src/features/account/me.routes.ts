@@ -35,6 +35,8 @@ import { checkTotp, encryptTotpSecret, getMe, newTotpSecret, revokeAllForUser } 
 import { getStorage } from "../../providers/storage";
 import { ACTIVE_STATUSES, cancelBooking } from "../booking/booking.service";
 import { refundPercent } from "../booking/policy";
+import { localeOf } from "../../lib/locale";
+import { computeNextAvailable, loadCards } from "../discovery/discovery.service";
 
 export const meRouter = Router();
 meRouter.use("/me", requireAuth);
@@ -152,18 +154,21 @@ meRouter.get(
   "/me/favorites",
   requireClient,
   ah(async (req, res) => {
+    // Same card data as search (WEB-22), newest saved first; only profiles that are still public
     const rows = await db
-      .select({
-        id: professionals.id,
-        slug: professionals.slug,
-        fullName: professionals.fullName,
-        title: professionals.title,
-        type: professionals.type,
-      })
+      .select({ id: professionals.id })
       .from(favoriteProfessionals)
       .innerJoin(professionals, eq(professionals.id, favoriteProfessionals.professionalId))
-      .where(eq(favoriteProfessionals.clientId, clientIdOf(req)));
-    res.json(rows);
+      .where(
+        and(
+          eq(favoriteProfessionals.clientId, clientIdOf(req)),
+          eq(professionals.status, "APPROVED"),
+          eq(professionals.isActive, true),
+        ),
+      )
+      .orderBy(desc(favoriteProfessionals.createdAt));
+    const ids = rows.map((r) => r.id);
+    res.json(await loadCards(ids, localeOf(req), await computeNextAvailable(ids, new Date())));
   }),
 );
 meRouter.put(

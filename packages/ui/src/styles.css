@@ -5,36 +5,51 @@
 
 @layer base {
   :root {
-    --hc-navy: 15 42 68; /* #0F2A44 brand, primary text */
-    --hc-teal: 27 127 121; /* #1B7F79 primary actions */
-    --hc-teal-dark: 20 99 94; /* hover/pressed */
+    --hc-navy: 15 42 68; /* #0F2A44 brand, headings */
+    --hc-teal: 27 127 121; /* #1B7F79 primary actions (white text 4.8:1) */
+    --hc-teal-dark: 20 99 94; /* hover/pressed, teal text on soft teal (6.4:1) */
     --hc-teal-soft: 234 244 243; /* #EAF4F3 backgrounds */
     --hc-surface: 255 255 255; /* cards */
     --hc-page: 247 250 250; /* page background */
     --hc-ink: 15 42 68;
-    --hc-ink-muted: 91 103 112; /* #5B6770 secondary text (5.7:1 on white) */
-    --hc-line: 221 230 232;
+    --hc-ink-muted: 91 103 112; /* #5B6770 secondary text and placeholders (5.7:1 on white) */
+    --hc-line: 221 230 232; /* dividers and card edges (decorative) */
+    --hc-line-strong: 134 146 154; /* edges of inputs, checkboxes, radios, switch off (3.2:1, WCAG 1.4.11) */
     --hc-danger: 190 38 38; /* errors and crisis only */
     --hc-danger-soft: 253 236 236;
-    --hc-success: 22 128 74;
+    --hc-success: 18 112 64; /* #127040: 5.4:1 as badge text on its tint */
     --hc-warning: 138 83 0;
+    --hc-rating: 245 166 35; /* rating stars */
+    --hc-on-teal: 255 255 255; /* text and icons on teal */
+    --hc-on-danger: 255 255 255; /* text and icons on red */
+    --hc-inverse: 15 42 68; /* dark panels (call screen, call-to-action band) */
+    --hc-on-inverse: 255 255 255;
+    --hc-scrim: 15 42 68; /* behind dialogs */
     color-scheme: light;
   }
 
+  /* Dark theme. Checked for WCAG AA: body text, muted text, controls and buttons. */
   .dark {
-    --hc-navy: 226 236 245;
+    --hc-navy: 226 236 245; /* headings become near-white; never used as a background */
     --hc-teal: 77 182 172;
-    --hc-teal-dark: 104 199 190;
+    --hc-teal-dark: 128 208 200;
     --hc-teal-soft: 20 44 48;
     --hc-surface: 22 33 44;
     --hc-page: 13 22 31;
     --hc-ink: 230 238 243;
     --hc-ink-muted: 160 175 186;
     --hc-line: 45 60 72;
+    --hc-line-strong: 107 122 134;
     --hc-danger: 248 113 113;
     --hc-danger-soft: 60 24 24;
     --hc-success: 74 222 128;
     --hc-warning: 251 191 36;
+    --hc-rating: 251 191 36;
+    --hc-on-teal: 13 22 31; /* dark text on light teal (7.5:1) */
+    --hc-on-danger: 13 22 31; /* dark text on light red (6.6:1) */
+    --hc-inverse: 8 14 20;
+    --hc-on-inverse: 255 255 255;
+    --hc-scrim: 0 0 0;
     color-scheme: dark;
   }
 
@@ -78,5 +93,21 @@
   }
   .hc-skeleton {
     @apply animate-pulse rounded-lg bg-line/70;
+  }
+  /* Page widths (DES-04): forms and sign-in, reading pages; wide pages use .hc-container */
+  .hc-container-narrow {
+    @apply mx-auto w-full max-w-xl px-4 sm:px-6;
+  }
+  .hc-container-reading {
+    @apply mx-auto w-full max-w-3xl px-4 sm:px-6;
+  }
+  /* A page with a fixed bar at the bottom on phones: floating buttons (crisis) sit above it */
+  .hc-has-bottom-bar {
+    --hc-bottom-bar: 77px;
+  }
+  @media (min-width: 1024px) {
+    .hc-has-bottom-bar {
+      --hc-bottom-bar: 0px;
+    }
   }
 }

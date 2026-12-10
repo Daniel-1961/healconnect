@@ -1,6 +1,14 @@
 // FR-15 / Prompt 13: "Get matched". One question per screen, big options, progress bar.
 // Safety: any sign of risk opens the crisis dialog first; results are still shown (never blocks booking).
-import { CITIES, type MatchingAnswers, type ProfessionalCardDto } from "@healconnect/shared";
+import {
+  CITIES,
+  LANGUAGE_CODES,
+  MAIN_CONCERNS,
+  type MatchingAnswers,
+  type ProfessionalCardDto,
+  SESSION_TYPES,
+  fmtMoney,
+} from "@healconnect/shared";
 import { Alert, Button, Card, ProfessionalCard, RadioGroup, Select, Spinner } from "@healconnect/ui";
 import { useMutation } from "@tanstack/react-query";
 import { HeartHandshake, Info } from "lucide-react";
@@ -22,18 +30,15 @@ interface Result {
 const BUDGETS = { ETB: [600, 1000, 1500], USD: [15, 25, 40] } as const;
 
 export default function MatchPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const currency = useCurrency();
   const openCrisis = useCrisis();
   const toCard = useProCardProps();
   useSeo(t("match.title"), t("match.intro"));
   const [step, setStep] = React.useState(-1);
-  const [a, setA] = React.useState<Answers>({
-    currency,
-    language: i18n.language === "en" ? "en" : i18n.language,
-    genderPreference: "ANY",
-    thoughtsOfHarm: "no",
-  });
+  // Every question starts unanswered (SAF-03): nothing is chosen for the person, least of all the
+  // self-harm question, and Next stays off until they pick.
+  const [a, setA] = React.useState<Answers>({ currency });
   const submit = useMutation({
     mutationFn: (answers: MatchingAnswers) =>
       api.post<{ results: Result[]; showCrisis: boolean; recommendPsychiatrist: boolean }>(
@@ -47,23 +52,7 @@ export default function MatchPage() {
   const questions: { key: keyof MatchingAnswers | "budget"; render: () => React.ReactNode }[] = [
     {
       key: "mainConcern",
-      render: () => (
-        <Options
-          k="mainConcern"
-          values={[
-            "anxiety",
-            "depression",
-            "stress",
-            "relationship",
-            "trauma",
-            "grief",
-            "addiction",
-            "sleep",
-            "other",
-          ]}
-          labels="match.concerns"
-        />
-      ),
+      render: () => <Options k="mainConcern" values={[...MAIN_CONCERNS]} labels="match.concerns" />,
     },
     {
       key: "duration",
@@ -83,7 +72,7 @@ export default function MatchPage() {
     },
     {
       key: "language",
-      render: () => <Options k="language" values={["am", "om", "en", "ti", "so"]} labels="languages" />,
+      render: () => <Options k="language" values={[...LANGUAGE_CODES]} labels="languages" />,
     },
     {
       key: "genderPreference",
@@ -92,12 +81,7 @@ export default function MatchPage() {
     {
       key: "sessionType",
       render: () => (
-        <Options
-          k="sessionType"
-          values={["VIDEO", "VOICE", "CHAT", "PHONE", "IN_PERSON"]}
-          labels="sessionTypes"
-          hints="sessionTypeHints"
-        />
+        <Options k="sessionType" values={[...SESSION_TYPES]} labels="sessionTypes" hints="sessionTypeHints" />
       ),
     },
     ...(a.sessionType === "IN_PERSON"
@@ -130,7 +114,7 @@ export default function MatchPage() {
           options={[
             ...BUDGETS[currency].map((n) => ({
               value: String(n),
-              label: t("match.budgets.mid", { amount: currency === "ETB" ? `${n} ETB` : `$${n}` }),
+              label: t("match.budgets.mid", { amount: fmtMoney(n, currency) }),
             })),
             { value: currency === "ETB" ? "100000" : "2000", label: t("match.budgets.any") },
           ]}

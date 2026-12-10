@@ -7,6 +7,7 @@ import { RequireAuth } from "./features/auth/RequireAuth";
 import { ProLayout } from "./features/pro/ProLayout";
 import i18n from "./i18n";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { RouteErrorPage } from "./pages/RouteErrorPage";
 
 // Pages are lazy-loaded to keep the first download small on 3G (Prompt 0 rule 10).
 const lazy = (load: () => Promise<{ default: React.ComponentType }>) => {
@@ -30,6 +31,12 @@ function Root() {
 export const router = createBrowserRouter([
   {
     element: <Root />,
+    // Root failed: the crisis provider is gone with it, so the error page brings its own
+    errorElement: (
+      <CrisisProvider>
+        <RouteErrorPage />
+      </CrisisProvider>
+    ),
     children: [
       {
         // Call screen: full screen, no header/footer
@@ -42,6 +49,7 @@ export const router = createBrowserRouter([
       },
       {
         element: <AppLayout />,
+        errorElement: <RouteErrorPage />,
         children: [
           { path: "/", element: lazy(() => import("./pages/HomePage")) },
           { path: "/find", element: lazy(() => import("./features/discovery/FindPage")) },
@@ -175,6 +183,14 @@ export const router = createBrowserRouter([
           },
           { path: "/match", element: lazy(() => import("./features/matching/MatchPage")) },
           {
+            path: "/saved",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() => import("./features/discovery/SavedPage"))}
+              </RequireAuth>
+            ),
+          },
+          {
             path: "/documents",
             element: (
               <RequireAuth roles={["CLIENT"]}>
@@ -203,7 +219,7 @@ export const router = createBrowserRouter([
           {
             path: "/account",
             element: (
-              <RequireAuth roles={["CLIENT"]}>
+              <RequireAuth roles={["CLIENT", "PROFESSIONAL"]}>
                 {lazy(() => import("./features/account/AccountPage"))}
               </RequireAuth>
             ),

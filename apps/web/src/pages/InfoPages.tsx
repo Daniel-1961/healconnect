@@ -5,6 +5,7 @@ import { CalendarCheck, CreditCard, RotateCcw, Search, Video } from "lucide-reac
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "../lib/api";
+import { LoadError } from "../components/Query";
 import { useSeo } from "../lib/seo";
 
 export function SpecializationsPage() {
@@ -18,13 +19,24 @@ export function SpecializationsPage() {
     <div className="hc-container py-10">
       <h1 className="text-3xl font-bold text-navy">{t("specsPage.title")}</h1>
       <p className="mt-2 text-ink-muted">{t("specsPage.subtitle")}</p>
+      {q.isError && !q.data && <LoadError onRetry={q.refetch} />}
       <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {q.isLoading && Array.from({ length: 9 }, (_, i) => <li key={i}><Skeleton className="h-20" /></li>)}
+        {q.isLoading &&
+          Array.from({ length: 9 }, (_, i) => (
+            <li key={i}>
+              <Skeleton className="h-20" />
+            </li>
+          ))}
         {q.data?.map((s) => (
           <li key={s.id}>
-            <Link to={`/find?specialization=${s.slug}`} className="hc-card flex min-h-[80px] items-center justify-between gap-3 p-5 hover:border-teal hover:shadow-lift">
+            <Link
+              to={`/find?specialization=${s.slug}`}
+              className="hc-card flex min-h-[80px] items-center justify-between gap-3 p-5 hover:border-teal hover:shadow-lift"
+            >
               <span className="text-lg font-semibold text-navy">{s.name}</span>
-              <span className="rounded-full bg-teal-soft px-3 py-1 text-sm font-medium text-teal-dark">{s.count}</span>
+              <span className="rounded-full bg-teal-soft px-3 py-1 text-sm font-medium text-teal-dark">
+                {s.count}
+              </span>
             </Link>
           </li>
         ))}
@@ -50,7 +62,9 @@ export function HowItWorksPage() {
         {steps.map((s, i) => (
           <li key={s.title}>
             <Card className="flex gap-4">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal font-bold text-white">{i + 1}</span>
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal font-bold text-on-teal">
+                {i + 1}
+              </span>
               <div>
                 <h2 className="flex items-center gap-2 font-semibold text-navy">
                   <s.icon className="h-5 w-5 text-teal" aria-hidden />

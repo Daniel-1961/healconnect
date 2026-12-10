@@ -28,8 +28,9 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { DataTable } from "../components/DataTable";
 import { api } from "../lib/api";
+import { LoadError } from "../components/Query";
+import { errMsg } from "../lib/errors";
 
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const etb = (n: number) => formatMoney(n, "ETB");
 
 interface Program {
@@ -107,6 +108,8 @@ function Applications() {
       </div>
       {q.isLoading ? (
         <Spinner label={t("common.loading")} />
+      ) : q.isError && !q.data ? (
+        <LoadError onRetry={q.refetch} />
       ) : !q.data?.length ? (
         <EmptyState title={t("sponsorAdmin.noRequests")} />
       ) : (
@@ -196,7 +199,12 @@ export function SponsorPortalPage() {
     queryKey: ["sponsor-report"],
     queryFn: () => api.get<Report>("/sponsor/report"),
   });
-  if (!me.data) return <Spinner label={t("common.loading")} className="py-24" />;
+  if (!me.data)
+    return me.isError ? (
+      <LoadError headingLevel={1} onRetry={me.refetch} />
+    ) : (
+      <Spinner label={t("common.loading")} className="py-24" />
+    );
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -213,7 +221,13 @@ export function SponsorPortalPage() {
           <TabsTrigger value="programs">{t("sponsorAdmin.programs")}</TabsTrigger>
         </TabsList>
         <TabsContent value="report">
-          {report.data ? <ReportView report={report.data} /> : <Spinner label={t("common.loading")} />}
+          {report.data ? (
+            <ReportView report={report.data} />
+          ) : report.isError ? (
+            <LoadError headingLevel={3} onRetry={report.refetch} />
+          ) : (
+            <Spinner label={t("common.loading")} />
+          )}
         </TabsContent>
         <TabsContent value="requests">
           <Applications />
@@ -295,6 +309,8 @@ function SponsorsList() {
       </div>
       {q.isLoading ? (
         <Spinner label={t("common.loading")} />
+      ) : q.isError && !q.data ? (
+        <LoadError onRetry={q.refetch} />
       ) : !q.data?.length ? (
         <EmptyState title={t("sponsorAdmin.noSponsors")} />
       ) : (
@@ -615,6 +631,7 @@ function ProgramDialog({
         >
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("admin.search")} />
         </Field>
+        {list.isError && !list.data && <LoadError headingLevel={3} onRetry={list.refetch} />}
         <ul className="max-h-56 space-y-1 overflow-y-auto rounded-card border border-line p-2">
           {list.data?.items.map((p) => (
             <li key={p.id}>
@@ -661,7 +678,13 @@ function AdminReportDialog({ sponsor, onClose }: { sponsor: Sponsor; onClose: ()
       closeLabel={t("common.close")}
       className="sm:max-w-4xl"
     >
-      {q.data ? <ReportView report={q.data} /> : <Spinner label={t("common.loading")} />}
+      {q.data ? (
+        <ReportView report={q.data} />
+      ) : q.isError ? (
+        <LoadError headingLevel={3} onRetry={q.refetch} />
+      ) : (
+        <Spinner label={t("common.loading")} />
+      )}
     </Dialog>
   );
 }

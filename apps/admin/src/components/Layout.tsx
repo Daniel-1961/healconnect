@@ -1,4 +1,4 @@
-import { LanguageSwitcher, Spinner } from "@healconnect/ui";
+import { LanguageSwitcher, Spinner, ThemeSwitcher } from "@healconnect/ui";
 import {
   BarChart3,
   BadgeCheck,
@@ -70,7 +70,7 @@ export function Layout() {
               to={l.to}
               end={l.end}
               className={({ isActive }) =>
-                `flex min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-sm font-medium ${isActive ? "bg-teal text-white" : "text-ink hover:bg-page"}`
+                `flex min-h-touch items-center gap-2.5 rounded-lg px-3 text-sm font-medium ${isActive ? "bg-teal text-on-teal" : "text-ink hover:bg-page"}`
               }
             >
               <l.icon className="h-4 w-4" aria-hidden />
@@ -84,11 +84,20 @@ export function Layout() {
             onChange={(l) => void i18n.changeLanguage(l)}
             label={t("nav.language")}
           />
+          <ThemeSwitcher
+            label={t("common.theme")}
+            labels={{
+              light: t("common.themeLight"),
+              dark: t("common.themeDark"),
+              system: t("common.themeSystem"),
+            }}
+            className="w-full [&>button]:flex-1"
+          />
           <p className="truncate px-1 text-xs text-ink-muted">{user.email}</p>
           <button
             type="button"
             onClick={() => void logout()}
-            className="flex min-h-[40px] w-full items-center gap-2 rounded-lg px-3 text-sm text-ink hover:bg-page"
+            className="flex min-h-touch w-full items-center gap-2 rounded-lg px-3 text-sm text-ink hover:bg-page"
           >
             <LogOut className="h-4 w-4" aria-hidden />
             {t("common.signOut")}
@@ -106,7 +115,7 @@ export function Layout() {
               to={l.to}
               end={l.end}
               className={({ isActive }) =>
-                `shrink-0 rounded-lg px-3 py-2 text-sm ${isActive ? "bg-teal text-white" : "text-ink"}`
+                `flex min-h-touch shrink-0 items-center rounded-lg px-3 text-sm ${isActive ? "bg-teal text-on-teal" : "text-ink"}`
               }
             >
               {l.label}

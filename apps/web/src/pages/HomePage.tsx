@@ -1,7 +1,17 @@
 // Prompt 5: calm home page. One sentence hero, search, "Get matched", 4 steps, specialties, trust, call center.
 import { Button, Card, SearchBar, Skeleton } from "@healconnect/ui";
 import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, CalendarCheck, CreditCard, EyeOff, Globe2, MessageSquareLock, Phone, Search, Video } from "lucide-react";
+import {
+  BadgeCheck,
+  CalendarCheck,
+  CreditCard,
+  EyeOff,
+  Globe2,
+  MessageSquareLock,
+  Phone,
+  Search,
+  Video,
+} from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
@@ -20,8 +30,16 @@ export default function HomePage() {
   const navigate = useNavigate();
   const [q, setQ] = React.useState("");
   useSeo("", t("home.subtitle"));
-  const specs = useQuery({ queryKey: ["specializations"], queryFn: () => api.get<Spec[]>("/specializations"), staleTime: 300_000 });
-  const settings = useQuery({ queryKey: ["public-settings"], queryFn: () => api.get<{ callCenterNumber: string | null }>("/public-settings"), staleTime: 300_000 });
+  const specs = useQuery({
+    queryKey: ["specializations"],
+    queryFn: () => api.get<Spec[]>("/specializations"),
+    staleTime: 300_000,
+  });
+  const settings = useQuery({
+    queryKey: ["public-settings"],
+    queryFn: () => api.get<{ callCenterNumber: string | null }>("/public-settings"),
+    staleTime: 300_000,
+  });
 
   const steps = [
     { icon: Search, title: t("home.step1"), body: t("home.step1Body") },
@@ -43,6 +61,7 @@ export default function HomePage() {
               onChange={setQ}
               onSubmit={() => navigate(q.trim() ? `/find?q=${encodeURIComponent(q.trim())}` : "/find")}
               placeholder={t("home.searchPlaceholder")}
+              placeholderShort={t("home.searchPlaceholderShort")}
               label={t("home.searchLabel")}
               buttonLabel={t("common.search")}
             />
@@ -65,7 +84,9 @@ export default function HomePage() {
             <li key={s.title}>
               <Card className="h-full">
                 <div className="flex items-center gap-3">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-soft font-bold text-teal">{i + 1}</span>
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-soft font-bold text-teal-dark">
+                    {i + 1}
+                  </span>
                   <s.icon className="h-5 w-5 text-teal" aria-hidden />
                 </div>
                 <h3 className="mt-3 font-semibold text-navy">{s.title}</h3>
@@ -157,10 +178,10 @@ export default function HomePage() {
       </section>
 
       <section className="hc-container">
-        <div className="flex flex-col items-start justify-between gap-4 rounded-card bg-navy p-6 text-white sm:flex-row sm:items-center sm:p-8">
+        <div className="flex flex-col items-start justify-between gap-4 rounded-card bg-inverse p-6 text-inverse-fg sm:flex-row sm:items-center sm:p-8">
           <div>
             <h2 className="text-xl font-semibold">{t("home.proCta")}</h2>
-            <p className="mt-1 text-white/80">{t("home.proCtaBody")}</p>
+            <p className="mt-1 text-inverse-fg/80">{t("home.proCtaBody")}</p>
           </div>
           <Button asChild variant="secondary" size="lg" className="shrink-0">
             <Link to="/pro/apply">{t("home.proCtaButton")}</Link>

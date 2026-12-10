@@ -1,5 +1,15 @@
-import { type AuthResponse, emailLoginSchema, phoneSchema } from "@healconnect/shared";
-import { Alert, Button, Field, Input, Tabs, TabsContent, TabsList, TabsTrigger } from "@healconnect/ui";
+import { type AuthResponse, emailLoginSchema, normalizePhone, phoneSchema } from "@healconnect/shared";
+import {
+  Alert,
+  Button,
+  Field,
+  Input,
+  PhoneInput,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@healconnect/ui";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as React from "react";
 import { useForm } from "react-hook-form";
@@ -12,7 +22,12 @@ import { useAuth } from "./auth-context";
 import { AuthShell, postLoginPath } from "./AuthShell";
 import { OtpInput } from "./OtpInput";
 
-type VerifyResponse = Partial<AuthResponse> & { needsProfile?: boolean; signupTicket?: string; twoFactorRequired?: boolean; ticket?: string };
+type VerifyResponse = Partial<AuthResponse> & {
+  needsProfile?: boolean;
+  signupTicket?: string;
+  twoFactorRequired?: boolean;
+  ticket?: string;
+};
 
 export default function LoginPage() {
   const { t } = useTranslation();
@@ -24,7 +39,8 @@ export default function LoginPage() {
 
   const done = (r: VerifyResponse) => {
     if (r.twoFactorRequired && r.ticket) return setTotpTicket(r.ticket);
-    if (r.needsProfile && r.signupTicket) return navigate(`/signup${location.search}`, { state: { signupTicket: r.signupTicket } });
+    if (r.needsProfile && r.signupTicket)
+      return navigate(`/signup${location.search}`, { state: { signupTicket: r.signupTicket } });
     if (r.accessToken && r.user) {
       setSession(r as AuthResponse);
       navigate(postLoginPath(r.user.role, from), { replace: true });
@@ -62,7 +78,13 @@ export default function LoginPage() {
   );
 }
 
-export function PhoneLogin({ onDone, purpose = "LOGIN" }: { onDone: (r: VerifyResponse) => void; purpose?: "LOGIN" | "SIGNUP" }) {
+export function PhoneLogin({
+  onDone,
+  purpose = "LOGIN",
+}: {
+  onDone: (r: VerifyResponse) => void;
+  purpose?: "LOGIN" | "SIGNUP";
+}) {
   const { t } = useTranslation();
   const [phone, setPhone] = React.useState("+251");
   const [sentTo, setSentTo] = React.useState<string | null>(null);
@@ -101,7 +123,7 @@ export function PhoneLogin({ onDone, purpose = "LOGIN" }: { onDone: (r: VerifyRe
       className="space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
-        const clean = phone.replace(/[\s-]/g, "");
+        const clean = normalizePhone(phone);
         if (!phoneSchema.safeParse(clean).success) return setError(t("validation.phone"));
         setLoading(true);
         setError(undefined);
@@ -116,7 +138,7 @@ export function PhoneLogin({ onDone, purpose = "LOGIN" }: { onDone: (r: VerifyRe
       }}
     >
       <Field label={t("auth.phone")} hint={t("auth.phoneHint")} error={error}>
-        <Input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <PhoneInput value={phone} onValueChange={setPhone} />
       </Field>
       <Button type="submit" block size="lg" loading={loading}>
         {t("auth.sendCode")}
@@ -184,7 +206,14 @@ function TotpStep({ ticket, onDone }: { ticket: string; onDone: (r: VerifyRespon
         }}
       >
         <Field label={t("auth.otpLabel")} error={error}>
-          <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} autoFocus />
+          <Input
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+            autoFocus
+          />
         </Field>
         <Button type="submit" block size="lg" loading={loading} disabled={code.length !== 6}>
           {t("auth.verify")}

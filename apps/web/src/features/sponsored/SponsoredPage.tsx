@@ -17,6 +17,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
+import { LoadError } from "../../components/Query";
 import { apiErrorMessage } from "../../lib/forms";
 import { useSeo } from "../../lib/seo";
 import { useAuth } from "../auth/auth-context";
@@ -109,6 +110,8 @@ export default function SponsoredPage() {
         <h2 className="text-lg font-semibold text-navy">{t("sponsor.programs")}</h2>
         {programs.isLoading ? (
           <Skeleton className="mt-3 h-32" />
+        ) : programs.isError && !programs.data ? (
+          <LoadError onRetry={programs.refetch} />
         ) : !programs.data?.length ? (
           <EmptyState title={t("sponsor.noPrograms")} icon={HeartHandshake} />
         ) : (

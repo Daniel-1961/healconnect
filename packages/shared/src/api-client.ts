@@ -27,6 +27,9 @@ export interface ApiClientOptions {
   client?: "web" | "mobile";
 }
 
+/** Ordinary requests give up after this long (not uploads). */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
 type Query = Record<string, string | number | boolean | undefined | null | string[]>;
 
 export function createApiClient(opts: ApiClientOptions) {
@@ -93,6 +96,11 @@ export function createApiClient(opts: ApiClientOptions) {
       headers,
       credentials: "include",
       body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+      // A stalled request must end, so screens can show "Try again" (SAF-02). Uploads may take longer on 3G.
+      signal:
+        !isForm && typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+          ? AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+          : undefined,
     });
 
     if (res.status === 401 && retry && !path.startsWith("/auth/")) {

@@ -8,8 +8,8 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { DataTable } from "../components/DataTable";
 import { api } from "../lib/api";
+import { errMsg } from "../lib/errors";
 
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const CATEGORIES = ["anxiety", "depression", "stress", "sleep", "relationships", "grief"] as const;
 
 interface ContentRow {

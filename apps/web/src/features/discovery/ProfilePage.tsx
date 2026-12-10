@@ -1,5 +1,5 @@
 // Prompt 5: professional profile. Clearly shows who can prescribe. City only (privacy). One big "Book a session" button.
-import { type ProfessionalProfileDto, type SlotDayDto, canPrescribe, formatTime } from "@healconnect/shared";
+import { type ProfessionalProfileDto, type SlotDayDto, canPrescribe } from "@healconnect/shared";
 import {
   Avatar,
   Badge,
@@ -12,7 +12,7 @@ import {
   VerifiedBadge,
   sessionTypeIcons,
 } from "@healconnect/ui";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
   CalendarClock,
@@ -24,25 +24,29 @@ import {
   RotateCcw,
   Zap,
 } from "lucide-react";
-import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../lib/api";
+import { useFormat } from "../../lib/format";
 import { useSeo } from "../../lib/seo";
+import { useBottomBar } from "../../lib/useBottomBar";
 import { useAuth } from "../auth/auth-context";
 import { NotFoundPage } from "../../pages/NotFoundPage";
+import { useFavorites, useToggleFavorite } from "./favorites";
 import { useCurrency } from "./useProCard";
 
 export default function ProfilePage() {
   const { slug } = useParams();
   const { t, i18n } = useTranslation();
   const currency = useCurrency();
+  const f = useFormat();
   const { user } = useAuth();
   const q = useQuery({
     queryKey: ["professional", slug, i18n.language],
     queryFn: () => api.get<ProfessionalProfileDto>(`/professionals/${slug}`),
   });
   const p = q.data;
+  useBottomBar(!!p);
   useSeo(
     p ? `${[p.title, p.fullName].filter(Boolean).join(" ")} – ${t(`types.${p.type}`)}` : "",
     p?.bio ?? undefined,
@@ -59,22 +63,26 @@ export default function ProfilePage() {
       }),
     enabled: !!p,
   });
-  const [saved, setSaved] = React.useState(false);
-  const fav = useMutation({
-    mutationFn: () => (saved ? api.delete(`/me/favorites/${p!.id}`) : api.put(`/me/favorites/${p!.id}`)),
-    onSuccess: () => setSaved((s) => !s),
-  });
+  // The heart shows the real saved state (WEB-22)
+  const favorites = useFavorites();
+  const toggleFav = useToggleFavorite();
+  const saved = !!p && !!favorites.data?.some((f) => f.id === p.id);
 
   if (q.isError) {
     return (q.error as { status?: number }).status === 404 ? (
       <NotFoundPage />
     ) : (
-      <ErrorState title={t("common.errorTitle")} retryLabel={t("common.retry")} onRetry={() => q.refetch()} />
+      <ErrorState
+        headingLevel={1}
+        title={t("common.errorTitle")}
+        description={t("common.errorBody")}
+        retryLabel={t("common.retry")}
+        onRetry={() => q.refetch()}
+      />
     );
   }
   if (!p) return <ProfileSkeleton />;
 
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const nextSlots = (slots.data?.days ?? [])
     .flatMap((d) => d.slots.map((s) => ({ ...s, ethiopian: d.ethiopianDate })))
     .slice(0, 6);
@@ -95,7 +103,9 @@ export default function ProfilePage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      onClick={() => fav.mutate()}
+                      onClick={() => toggleFav.mutate({ id: p.id, save: !saved })}
+                      loading={toggleFav.isPending}
+                      disabled={favorites.isPending}
                       aria-pressed={saved}
                       aria-label={saved ? t("profile.saved") : t("profile.save")}
                     >
@@ -148,7 +158,10 @@ export default function ProfilePage() {
             <ul className="mt-3 flex flex-wrap gap-2">
               {p.specializations.map((s) => (
                 <li key={s.slug}>
-                  <Link to={`/find?specialization=${s.slug}`}>
+                  <Link
+                    to={`/find?specialization=${s.slug}`}
+                    className="inline-flex min-h-touch items-center"
+                  >
                     <Badge tone="teal">{s.name}</Badge>
                   </Link>
                 </li>
@@ -214,9 +227,7 @@ export default function ProfilePage() {
                     <li key={r.id} className="py-4">
                       <div className="flex items-center justify-between">
                         <Rating value={r.rating} label={t("common.ratingLabel", { value: r.rating })} />
-                        <span className="text-sm text-ink-muted">
-                          {new Date(r.createdAt).toLocaleDateString()}
-                        </span>
+                        <span className="text-sm text-ink-muted">{f.date(r.createdAt)}</span>
                       </div>
                       {r.text && <p className="mt-2 text-ink">{r.text}</p>}
                       {r.authorName && <p className="mt-1 text-sm text-ink-muted">— {r.authorName}</p>}
@@ -282,6 +293,13 @@ export default function ProfilePage() {
             </h2>
             {slots.isLoading ? (
               <Skeleton className="mt-3 h-20" />
+            ) : slots.isError ? (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-muted" role="alert">
+                <span>{t("booking.slotsError")}</span>
+                <Button variant="secondary" size="sm" onClick={() => void slots.refetch()}>
+                  {t("common.retry")}
+                </Button>
+              </div>
             ) : nextSlots.length === 0 ? (
               <p className="mt-2 text-sm text-ink-muted">{t("booking.noSlotsAtAll")}</p>
             ) : (
@@ -290,17 +308,15 @@ export default function ProfilePage() {
                   <li key={s.startsAt}>
                     <Link
                       to={`${bookHref}?start=${encodeURIComponent(s.startsAt)}`}
-                      className="block rounded-[10px] border border-line px-2 py-2 text-center text-sm hover:border-teal"
+                      className="block rounded-control border border-line-strong px-2 py-2 text-center text-sm hover:border-teal"
                     >
-                      <span className="block font-semibold text-navy">{formatTime(s.startsAt, tz)}</span>
-                      <span className="block text-xs text-ink-muted">
-                        {new Date(s.startsAt).toLocaleDateString(undefined, {
-                          timeZone: tz,
-                          weekday: "short",
-                          day: "numeric",
-                          month: "short",
-                        })}
+                      <span className="block whitespace-nowrap font-semibold text-navy">
+                        {f.time(s.startsAt)}
                       </span>
+                      {f.ethClock(s.startsAt) && (
+                        <span className="block text-xs text-ink-muted">{f.ethClock(s.startsAt)}</span>
+                      )}
+                      <span className="block text-xs text-ink-muted">{f.day(s.startsAt)}</span>
                     </Link>
                   </li>
                 ))}
@@ -317,8 +333,8 @@ export default function ProfilePage() {
         </aside>
       </div>
 
-      {/* Sticky book button on phones (above the crisis button) */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 p-3 pr-44 backdrop-blur lg:hidden">
+      {/* Sticky book button on phones; the crisis button floats above it (WEB-23) */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 p-3 backdrop-blur lg:hidden">
         <Button asChild size="lg" block>
           <Link to={bookHref}>{t("profile.book")}</Link>
         </Button>

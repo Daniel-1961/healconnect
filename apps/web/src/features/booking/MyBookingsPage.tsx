@@ -1,27 +1,20 @@
 // Prompt 7: My bookings (upcoming, past). Join, change time, cancel within policy, one-tap rebook, pay now,
 // rate, free follow-up, contact details (section 5).
-import {
-  type BookingDto,
-  type PaymentStartDto,
-  dualTime,
-  formatEthiopian,
-  formatMoney,
-} from "@healconnect/shared";
+import { type BookingDto, type PaymentStartDto, fmtMoney } from "@healconnect/shared";
 import {
   Alert,
   Avatar,
-  Badge,
   Button,
   Card,
   Dialog,
   EmptyState,
   ErrorState,
   Skeleton,
+  StatusBadge,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-  TimeSlotPicker,
   sessionTypeIcons,
   useToast,
 } from "@healconnect/ui";
@@ -31,20 +24,11 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
+import { BookingTime } from "./BookingTime";
 import { apiErrorMessage } from "../../lib/forms";
 import { PhoneSessionPanel, inPhoneWindow } from "../session/PhoneSessionPanel";
 import { ReviewDialog } from "../reviews/ReviewDialog";
-import { clientTimezone, useSlotDays } from "./useSlots";
-
-const TONE: Record<string, "success" | "warning" | "danger" | "neutral" | "teal"> = {
-  CONFIRMED: "success",
-  PENDING_ACCEPT: "warning",
-  HELD: "warning",
-  COMPLETED: "teal",
-  CANCELLED: "neutral",
-  REFUNDED: "neutral",
-  NO_SHOW: "danger",
-};
+import { RescheduleDialog } from "./RescheduleDialog";
 
 export default function MyBookingsPage() {
   const { t } = useTranslation();
@@ -116,14 +100,12 @@ function BookingList({ scope }: { scope: "upcoming" | "past" }) {
 }
 
 function BookingCard({ b }: { b: BookingDto }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [moveOpen, setMoveOpen] = React.useState(false);
   const [reviewOpen, setReviewOpen] = React.useState(false);
-  const tz = clientTimezone();
-  const times = dualTime(b.startsAt, tz);
   const Icon = sessionTypeIcons[b.sessionType];
   const minutesToStart = (new Date(b.startsAt).getTime() - Date.now()) / 60_000;
   const online = ["VIDEO", "VOICE", "CHAT"].includes(b.sessionType);
@@ -165,22 +147,16 @@ function BookingCard({ b }: { b: BookingDto }) {
               </p>
               <p className="text-sm text-ink-muted">{t(`types.${b.professional.type}`)}</p>
             </div>
-            <Badge tone={TONE[b.status] ?? "neutral"}>{t(`bookings.status.${b.status}`)}</Badge>
+            <StatusBadge family="booking" status={b.status} t={t} />
           </div>
-          <p className="mt-2 font-medium text-ink">{times.local}</p>
-          {!times.same && (
-            <p className="text-sm text-ink-muted">
-              {t("common.addisTime")}: {times.addis}
-            </p>
-          )}
+          <BookingTime startsAt={b.startsAt} className="mt-2 block" />
           <p className="text-sm text-ink-muted">
-            {formatEthiopian(new Date(b.startsAt), i18n.language as "en" | "am" | "om")} ·{" "}
             <span className="inline-flex items-center gap-1">
               <Icon className="h-3.5 w-3.5" aria-hidden />
               {t(`sessionTypes.${b.sessionType}`)}
             </span>{" "}
             · {t("common.minutes", { count: b.durationMinutes })} ·{" "}
-            {b.price === 0 ? t("common.free") : formatMoney(b.price, b.currency)}
+            {b.price === 0 ? t("common.free") : fmtMoney(b.price, b.currency)}
           </p>
           {b.client.displayName && b.client.displayName.includes("(") && (
             <p className="text-sm text-ink-muted">{b.client.displayName}</p>
@@ -299,58 +275,19 @@ function BookingCard({ b }: { b: BookingDto }) {
           </Button>
         </div>
       </Dialog>
-      {moveOpen && <RescheduleDialog b={b} onClose={() => (setMoveOpen(false), void refresh())} />}
+      {moveOpen && (
+        <RescheduleDialog
+          b={b}
+          endpoint={`/bookings/${b.id}/reschedule`}
+          title={t("bookings.reschedule")}
+          successMessage={t("common.saved")}
+          onClose={() => setMoveOpen(false)}
+          onMoved={() => void refresh()}
+        />
+      )}
       {reviewOpen && b.sessionId && (
         <ReviewDialog sessionId={b.sessionId} onClose={() => setReviewOpen(false)} />
       )}
     </Card>
-  );
-}
-
-function RescheduleDialog({ b, onClose }: { b: BookingDto; onClose: () => void }) {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const slots = useSlotDays(b.professional.id, b.durationMinutes);
-  const [date, setDate] = React.useState<string | null>(null);
-  const [slot, setSlot] = React.useState<string | null>(null);
-  const move = useMutation({
-    mutationFn: () => api.post(`/bookings/${b.id}/reschedule`, { startsAt: slot }),
-    onSuccess: () => {
-      toast({ title: t("common.saved"), tone: "success" });
-      onClose();
-    },
-    onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
-  });
-  return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={t("bookings.reschedule")}
-      closeLabel={t("common.close")}
-    >
-      {slots.isLoading ? (
-        <Skeleton className="h-40" />
-      ) : (
-        <TimeSlotPicker
-          label={t("booking.chooseTime")}
-          days={slots.days}
-          selectedDate={date ?? slots.days.find((d) => d.slots.length)?.date ?? null}
-          onSelectDate={setDate}
-          selectedSlot={slot}
-          onSelectSlot={setSlot}
-          emptyLabel={t("booking.noSlots")}
-        />
-      )}
-      <Button
-        block
-        size="lg"
-        className="mt-4"
-        disabled={!slot}
-        loading={move.isPending}
-        onClick={() => move.mutate()}
-      >
-        {t("common.save")}
-      </Button>
-    </Dialog>
   );
 }

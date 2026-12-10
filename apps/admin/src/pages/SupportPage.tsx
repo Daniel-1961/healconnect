@@ -9,6 +9,7 @@ import {
   type ProfessionalCardDto,
   type ProfessionalProfileDto,
   type SlotDayDto,
+  normalizePhone,
 } from "@healconnect/shared";
 import {
   Alert,
@@ -21,8 +22,11 @@ import {
   EmptyState,
   Field,
   Input,
+  PhoneInput,
   Select,
+  type SlotDay,
   Spinner,
+  StatusBadge,
   Switch,
   Tabs,
   TabsContent,
@@ -31,7 +35,6 @@ import {
   Textarea,
   TimeSlotPicker,
   useToast,
-  type SlotDay,
 } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Phone, Search, ShieldCheck } from "lucide-react";
@@ -40,8 +43,8 @@ import { useTranslation } from "react-i18next";
 import { DataTable } from "../components/DataTable";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { errMsg } from "../lib/errors";
 
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const tone = (s: string) =>
   ["CONFIRMED", "COMPLETED", "SUCCESSFUL", "RESOLVED", "answered", "completed"].includes(s)
     ? "success"
@@ -144,7 +147,8 @@ function CallerTab() {
       setClient(r.client);
     },
   });
-  const valid = /^\+[1-9]\d{7,14}$/.test(phone.trim());
+  const normalized = normalizePhone(phone);
+  const valid = /^\+[1-9]\d{7,14}$/.test(normalized);
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,380px)_1fr]">
       <div className="space-y-4">
@@ -153,17 +157,11 @@ function CallerTab() {
             className="flex items-end gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              if (valid) lookup.mutate(phone.trim());
+              if (valid) lookup.mutate(normalized);
             }}
           >
             <Field label={t("cc.callerPhone")} className="flex-1">
-              <Input
-                type="tel"
-                inputMode="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, ""))}
-                autoComplete="off"
-              />
+              <PhoneInput value={phone} onValueChange={setPhone} autoComplete="off" />
             </Field>
             <Button type="submit" disabled={!valid} loading={lookup.isPending}>
               <Search className="h-4 w-4" aria-hidden />
@@ -263,7 +261,7 @@ function CallerCard({ client, onNewTicket }: { client: CallerSummary; onNewTicke
                 <span>
                   {formatDate(b.startsAt)} {formatTime(b.startsAt)} · {b.professional}
                 </span>
-                <Badge tone={tone(b.status)}>{b.status}</Badge>
+                <StatusBadge family="booking" status={b.status} t={t} />
               </li>
             ))}
           </ul>
@@ -473,6 +471,7 @@ function BookForCaller({ clientId, onBooked }: { clientId: string; onBooked: () 
               onSelectSlot={setSlot}
               emptyLabel={t("cc.noSlots")}
               label={t("cc.pickTime")}
+              slotsLabel={t("booking.timesLabel")}
             />
           )}
           <Button block disabled={!slot || !fee} loading={book.isPending} onClick={() => book.mutate()}>
@@ -531,10 +530,10 @@ function LiveBooking({
       ) : (
         <>
           <div className="flex items-center gap-2">
-            <Badge tone={tone(b.status)}>{b.status}</Badge>
+            <StatusBadge family="booking" status={b.status} t={t} />
             {b.paymentStatus && (
               <span className="text-sm text-ink-muted">
-                {t("cc.payment")}: <Badge tone={tone(b.paymentStatus)}>{b.paymentStatus}</Badge>
+                {t("cc.payment")}: <StatusBadge family="payment" status={b.paymentStatus} t={t} />
               </span>
             )}
           </div>
@@ -646,7 +645,7 @@ function TicketsTab() {
           {
             key: "status",
             header: t("admin.status"),
-            render: (r) => <Badge tone={tone(r.status)}>{t(`cc.statuses.${r.status}`)}</Badge>,
+            render: (r) => <StatusBadge family="ticket" status={r.status} t={t} />,
           },
           { key: "channel", header: t("cc.channel"), render: (r) => r.channel },
           { key: "agent", header: t("cc.assignTo"), render: (r) => r.agent ?? t("cc.unassigned") },

@@ -5,6 +5,7 @@ import {
   Drawer,
   Field,
   Input,
+  Skeleton,
   Tabs,
   TabsContent,
   TabsList,
@@ -17,6 +18,7 @@ import { FileText, Lock, Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
+import { LoadError } from "../../components/Query";
 import { apiErrorMessage } from "../../lib/forms";
 
 export function ProToolsDrawer({
@@ -110,6 +112,8 @@ function SharedDocs({ clientId }: { clientId: string }) {
     const { url } = await api.get<{ url: string }>(`/documents/${id}/url`);
     if (w) w.location.href = url;
   };
+  if (q.isLoading) return <Skeleton className="h-16" />;
+  if (q.isError && !q.data) return <LoadError headingLevel={3} onRetry={q.refetch} />;
   if (!q.data?.length) return <p className="text-ink-muted">{t("docs.noShared")}</p>;
   return (
     <ul className="divide-y divide-line">

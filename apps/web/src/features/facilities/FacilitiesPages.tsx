@@ -1,5 +1,5 @@
 // Partner hospitals and clinics (FR-23): list and detail pages, light and fast.
-import type { FacilityCardDto, FacilityDto, OpdHoursDto } from "@healconnect/shared";
+import { type FacilityCardDto, type FacilityDto, type OpdHoursDto, weekdayName } from "@healconnect/shared";
 import {
   Avatar,
   Badge,
@@ -17,12 +17,6 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useSeo } from "../../lib/seo";
 import { useCurrency, useProCardProps } from "../discovery/useProCard";
-
-const weekdayName = (d: number, lng: string) =>
-  new Date(Date.UTC(2024, 0, 7 + d)).toLocaleDateString(
-    lng === "am" ? "am-ET" : lng === "om" ? "om-ET" : "en-US",
-    { weekday: "long", timeZone: "UTC" },
-  );
 
 function FacilityCard({ f }: { f: FacilityCardDto }) {
   const { t } = useTranslation();

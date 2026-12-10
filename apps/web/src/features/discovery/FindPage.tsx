@@ -1,5 +1,12 @@
 // Prompt 5: Find professionals. Filters as chips in a drawer on mobile, sidebar on desktop. State lives in the URL.
-import { CITIES, type Paginated, PROFESSIONAL_TYPES, type ProfessionalCardDto, SESSION_TYPES } from "@healconnect/shared";
+import {
+  CITIES,
+  type Paginated,
+  PROFESSIONAL_TYPES,
+  type ProfessionalCardDto,
+  SESSION_TYPES,
+  LANGUAGE_CODES,
+} from "@healconnect/shared";
 import {
   Button,
   Drawer,
@@ -39,7 +46,13 @@ export default function FindPage() {
   const query = Object.fromEntries([...params.entries()].filter(([, v]) => v !== ""));
   const list = useInfiniteQuery({
     queryKey: ["professionals", query, currency],
-    queryFn: ({ pageParam }) => api.get<Paginated<ProfessionalCardDto>>("/professionals", { ...query, currency, page: pageParam, pageSize: PAGE_SIZE }),
+    queryFn: ({ pageParam }) =>
+      api.get<Paginated<ProfessionalCardDto>>("/professionals", {
+        ...query,
+        currency,
+        page: pageParam,
+        pageSize: PAGE_SIZE,
+      }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
   });
@@ -72,6 +85,7 @@ export default function FindPage() {
           onChange={setQ}
           onSubmit={() => update({ q: q.trim() || null })}
           placeholder={t("home.searchPlaceholder")}
+          placeholderShort={t("home.searchPlaceholderShort")}
           label={t("home.searchLabel")}
           buttonLabel={t("common.search")}
         />
@@ -84,17 +98,26 @@ export default function FindPage() {
 
         <section aria-live="polite" aria-busy={list.isLoading}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="font-medium text-ink">{list.isLoading ? t("common.loading") : t("find.results", { count: total })}</p>
+            <p className="font-medium text-ink">
+              {list.isLoading ? t("common.loading") : t("find.results", { count: total })}
+            </p>
             <div className="flex items-center gap-2">
               <Button variant="secondary" size="sm" className="lg:hidden" onClick={() => setDrawer(true)}>
                 <SlidersHorizontal className="h-4 w-4" aria-hidden />
                 {t("find.filters")}
-                {activeCount > 0 && <span className="rounded-full bg-teal px-2 text-xs text-white">{activeCount}</span>}
+                {activeCount > 0 && (
+                  <span className="rounded-full bg-teal px-2 text-xs text-on-teal">{activeCount}</span>
+                )}
               </Button>
               <label className="sr-only" htmlFor="sort">
                 {t("find.sort")}
               </label>
-              <Select id="sort" value={params.get("sort") ?? "best"} onChange={(e) => update({ sort: e.target.value === "best" ? null : e.target.value })} className="min-h-[40px] text-sm">
+              <Select
+                id="sort"
+                value={params.get("sort") ?? "best"}
+                onChange={(e) => update({ sort: e.target.value === "best" ? null : e.target.value })}
+                className="text-sm"
+              >
                 <option value="best">{t("find.sortBest")}</option>
                 <option value="price_asc">{t("find.sortPriceAsc")}</option>
                 <option value="price_desc">{t("find.sortPriceDesc")}</option>
@@ -111,7 +134,14 @@ export default function FindPage() {
               ))}
             </div>
           )}
-          {list.isError && <ErrorState title={t("common.errorTitle")} description={t("common.errorBody")} retryLabel={t("common.retry")} onRetry={() => list.refetch()} />}
+          {list.isError && (
+            <ErrorState
+              title={t("common.errorTitle")}
+              description={t("common.errorBody")}
+              retryLabel={t("common.retry")}
+              onRetry={() => list.refetch()}
+            />
+          )}
           {list.isSuccess && items.length === 0 && (
             <EmptyState
               icon={SearchX}
@@ -135,7 +165,11 @@ export default function FindPage() {
           </ul>
           {list.hasNextPage && (
             <div className="mt-6 text-center">
-              <Button variant="secondary" onClick={() => list.fetchNextPage()} loading={list.isFetchingNextPage}>
+              <Button
+                variant="secondary"
+                onClick={() => list.fetchNextPage()}
+                loading={list.isFetchingNextPage}
+              >
                 {t("find.loadMore")}
               </Button>
             </div>
@@ -150,7 +184,10 @@ export default function FindPage() {
         closeLabel={t("common.close")}
         footer={
           <div className="flex gap-2">
-            <Button variant="secondary" onClick={() => setParams(params.get("q") ? { q: params.get("q")! } : {}, { replace: true })}>
+            <Button
+              variant="secondary"
+              onClick={() => setParams(params.get("q") ? { q: params.get("q")! } : {}, { replace: true })}
+            >
               {t("find.clearFilters")}
             </Button>
             <Button className="flex-1" onClick={() => setDrawer(false)}>
@@ -178,7 +215,11 @@ function Filters({
 }) {
   const { t } = useTranslation();
   const list = (k: string) => (params.get(k) ?? "").split(",").filter(Boolean);
-  const specs = useQuery({ queryKey: ["specializations"], queryFn: () => api.get<{ slug: string; name: string }[]>("/specializations"), staleTime: 300_000 });
+  const specs = useQuery({
+    queryKey: ["specializations"],
+    queryFn: () => api.get<{ slug: string; name: string }[]>("/specializations"),
+    staleTime: 300_000,
+  });
   const group = (title: string, children: React.ReactNode) => (
     <fieldset>
       <legend className="hc-label mb-2">{title}</legend>
@@ -189,7 +230,12 @@ function Filters({
     <>
       {group(
         t("find.type"),
-        <FilterChips label={t("find.type")} selected={list("type")} onToggle={(v) => toggleList("type", v)} options={PROFESSIONAL_TYPES.map((v) => ({ value: v, label: t(`types.${v}`) }))} />,
+        <FilterChips
+          label={t("find.type")}
+          selected={list("type")}
+          onToggle={(v) => toggleList("type", v)}
+          options={PROFESSIONAL_TYPES.map((v) => ({ value: v, label: t(`types.${v}`) }))}
+        />,
       )}
       {group(
         t("find.sessionType"),
@@ -202,12 +248,22 @@ function Filters({
       )}
       {group(
         t("find.language"),
-        <FilterChips label={t("find.language")} selected={list("language")} onToggle={(v) => toggleList("language", v)} options={["am", "om", "en", "ti", "so"].map((v) => ({ value: v, label: t(`languages.${v}`) }))} />,
+        <FilterChips
+          label={t("find.language")}
+          selected={list("language")}
+          onToggle={(v) => toggleList("language", v)}
+          options={LANGUAGE_CODES.map((v) => ({ value: v, label: t(`languages.${v}`) }))}
+        />,
       )}
       {specs.data &&
         group(
           t("find.specialization"),
-          <FilterChips label={t("find.specialization")} selected={list("specialization")} onToggle={(v) => toggleList("specialization", v)} options={specs.data.map((s) => ({ value: s.slug, label: s.name }))} />,
+          <FilterChips
+            label={t("find.specialization")}
+            selected={list("specialization")}
+            onToggle={(v) => toggleList("specialization", v)}
+            options={specs.data.map((s) => ({ value: s.slug, label: s.name }))}
+          />,
         )}
       <Field label={t("find.city")}>
         <Select value={params.get("city") ?? ""} onChange={(e) => update({ city: e.target.value || null })}>
@@ -218,7 +274,10 @@ function Filters({
         </Select>
       </Field>
       <Field label={t("find.gender")}>
-        <Select value={params.get("gender") ?? ""} onChange={(e) => update({ gender: e.target.value || null })}>
+        <Select
+          value={params.get("gender") ?? ""}
+          onChange={(e) => update({ gender: e.target.value || null })}
+        >
           <option value="">{t("find.anyGender")}</option>
           <option value="FEMALE">{t("genders.FEMALE")}</option>
           <option value="MALE">{t("genders.MALE")}</option>
@@ -241,15 +300,43 @@ function Filters({
             ]}
           />
           <div className="grid grid-cols-2 gap-2">
-            <Input type="number" inputMode="numeric" min={0} aria-label={t("find.minFee")} placeholder={t("find.minFee")} defaultValue={params.get("minFee") ?? ""} onBlur={(e) => update({ minFee: e.target.value || null })} />
-            <Input type="number" inputMode="numeric" min={0} aria-label={t("find.maxFee")} placeholder={t("find.maxFee")} defaultValue={params.get("maxFee") ?? ""} onBlur={(e) => update({ maxFee: e.target.value || null })} />
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              aria-label={t("find.minFee")}
+              placeholder={t("find.minFee")}
+              defaultValue={params.get("minFee") ?? ""}
+              onBlur={(e) => update({ minFee: e.target.value || null })}
+            />
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={0}
+              aria-label={t("find.maxFee")}
+              placeholder={t("find.maxFee")}
+              defaultValue={params.get("maxFee") ?? ""}
+              onBlur={(e) => update({ maxFee: e.target.value || null })}
+            />
           </div>
         </div>,
       )}
       <div className="space-y-1">
-        <Switch checked={params.get("availableToday") === "true"} onCheckedChange={(v) => update({ availableToday: v ? "true" : null })} label={t("find.availableToday")} />
-        <Switch checked={params.get("minRating") === "4"} onCheckedChange={(v) => update({ minRating: v ? "4" : null })} label={t("find.minRating")} />
-        <Switch checked={params.get("acceptsAbroad") === "true"} onCheckedChange={(v) => update({ acceptsAbroad: v ? "true" : null })} label={t("find.acceptsAbroad")} />
+        <Switch
+          checked={params.get("availableToday") === "true"}
+          onCheckedChange={(v) => update({ availableToday: v ? "true" : null })}
+          label={t("find.availableToday")}
+        />
+        <Switch
+          checked={params.get("minRating") === "4"}
+          onCheckedChange={(v) => update({ minRating: v ? "4" : null })}
+          label={t("find.minRating")}
+        />
+        <Switch
+          checked={params.get("acceptsAbroad") === "true"}
+          onCheckedChange={(v) => update({ acceptsAbroad: v ? "true" : null })}
+          label={t("find.acceptsAbroad")}
+        />
       </div>
     </>
   );

@@ -9,8 +9,8 @@ import {
   SESSION_TYPES,
   UI_LOCALES,
 } from "./constants";
+import { normalizePhone } from "./format";
 
-// E.164 phone. Ethiopian numbers +2519XXXXXXXX / +2517XXXXXXXX; diaspora numbers allowed (FR-26).
 /** IANA time zone name such as "Africa/Addis_Ababa" or "America/New_York" (WEB-04). */
 export const timezoneSchema = z
   .string()
@@ -24,10 +24,12 @@ export const timezoneSchema = z
     }
   }, "Unknown time zone");
 
+// E.164 phone. Ethiopian numbers +2519XXXXXXXX / +2517XXXXXXXX; diaspora numbers allowed (FR-26).
+// Local forms ("0911 23 45 67") are accepted and stored in international form (CON-13).
 export const phoneSchema = z
   .string()
-  .trim()
-  .regex(/^\+[1-9]\d{7,14}$/, "Use international format, for example +251911234567");
+  .transform(normalizePhone)
+  .pipe(z.string().regex(/^\+[1-9]\d{7,14}$/, "Use international format, for example +251911234567"));
 
 export const passwordSchema = z
   .string()

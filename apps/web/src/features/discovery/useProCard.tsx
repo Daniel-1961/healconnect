@@ -1,7 +1,8 @@
-import { type ProfessionalCardDto, canPrescribe, formatTime } from "@healconnect/shared";
+import { type ProfessionalCardDto, canPrescribe } from "@healconnect/shared";
 import { type ProfessionalCardProps } from "@healconnect/ui";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { isAbroad, useFormat } from "../../lib/format";
 
 export function useCurrency(): "ETB" | "USD" {
   // Diaspora clients (outside Africa/Addis_Ababa) see USD first (FR-26). They can switch.
@@ -11,8 +12,7 @@ export function useCurrency(): "ETB" | "USD" {
   } catch {
     /* ignore */
   }
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  return tz === "Africa/Addis_Ababa" ? "ETB" : "USD";
+  return isAbroad() ? "USD" : "ETB";
 }
 
 export function setCurrencyPref(c: "ETB" | "USD") {
@@ -24,15 +24,12 @@ export function setCurrencyPref(c: "ETB" | "USD") {
 }
 
 export function useNextLabel() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
+  const f = useFormat();
   return (iso: string | null): string | null => {
     if (!iso) return null;
-    const d = new Date(iso);
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const sameDay = d.toLocaleDateString("en-CA", { timeZone: tz }) === new Date().toLocaleDateString("en-CA", { timeZone: tz });
-    const locale = i18n.language === "am" ? "am-ET" : i18n.language === "om" ? "om-ET" : "en-US";
-    if (sameDay) return t("find.nextToday", { time: formatTime(d, tz, locale) });
-    return t("find.nextOn", { date: d.toLocaleDateString(locale, { timeZone: tz, weekday: "short", month: "short", day: "numeric" }) + " " + formatTime(d, tz, locale) });
+    if (f.isToday(iso)) return t("find.nextToday", { time: f.time(iso) });
+    return t("find.nextOn", { date: f.dayTime(iso) });
   };
 }
 
@@ -48,13 +45,11 @@ export function useProCardProps() {
     canPrescribe: canPrescribe(p.type),
     prescribeLabel: t("common.canPrescribe"),
     photoUrl: p.photoUrl,
-    city: p.city,
     verifiedLabel: t("common.verified"),
     specializations: p.specializations.map((s) => s.name),
-    languages: p.languages.map((l) => t(`languages.${l}`)),
-    sessionTypes: p.sessionTypes,
-    sessionTypeLabels: t("sessionTypes", { returnObjects: true }) as Record<string, string>,
+    specializationsLabel: t("find.specialization"),
     rating: p.rating,
+    reviewCount: p.reviewCount,
     ratingLabel: t("common.ratingLabel", { value: p.rating.toFixed(1) }),
     reviewCountLabel: t("common.reviews", { count: p.reviewCount }),
     price: currency === "USD" ? p.fromPriceUsd : p.fromPriceEtb,

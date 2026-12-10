@@ -19,6 +19,8 @@ import {
   Brain,
   ChevronLeft,
   ClipboardCheck,
+  HeartHandshake,
+  Phone,
   PlayCircle,
   Volume2,
   VolumeX,
@@ -223,7 +225,12 @@ export function ArticlePage() {
           {a.coverUrl && <img src={a.coverUrl} alt="" className="mt-6 w-full rounded-card object-cover" />}
           {a.videoUrl &&
             (/\.(mp4|webm)(\?|$)/.test(a.videoUrl) ? (
-              <video src={a.videoUrl} controls preload="none" className="mt-6 w-full rounded-card bg-navy" />
+              <video
+                src={a.videoUrl}
+                controls
+                preload="none"
+                className="mt-6 w-full rounded-card bg-inverse"
+              />
             ) : (
               <Button asChild variant="secondary" className="mt-6">
                 <a href={a.videoUrl} target="_blank" rel="noopener noreferrer">
@@ -262,9 +269,24 @@ export function SelfCheckPage() {
   const toast = useToast();
   const def = SELF_CHECKS[tool as "phq9" | "gad7"];
   const lng = (["en", "am", "om"].includes(i18n.language) ? i18n.language : "en") as "en" | "am" | "om";
-  const [answers, setAnswers] = React.useState<(number | null)[]>(() =>
-    def ? def.text.en.items.map(() => null) : [],
-  );
+  // Answers live in this tab's session storage, so opening a crisis option and coming back keeps them (SAF-04).
+  const storeKey = `hc-selfcheck-${tool}`;
+  const [answers, setAnswers] = React.useState<(number | null)[]>(() => {
+    const empty = def ? def.text.en.items.map(() => null) : [];
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storeKey) ?? "null") as (number | null)[] | null;
+      return saved && saved.length === empty.length ? saved : empty;
+    } catch {
+      return empty;
+    }
+  });
+  React.useEffect(() => {
+    try {
+      sessionStorage.setItem(storeKey, JSON.stringify(answers));
+    } catch {
+      /* storage blocked: answers stay in memory only */
+    }
+  }, [storeKey, answers]);
   const [result, setResult] = React.useState<SelfCheckResult | null>(null);
   const crisisShown = React.useRef(false);
   useSeo(def ? t(`selfHelp.${def.slug}Title`) : t("selfHelp.title"));
@@ -289,23 +311,41 @@ export function SelfCheckPage() {
     return (
       <div className="hc-container max-w-2xl py-8" aria-live="polite">
         <h1 className="text-2xl font-bold text-navy">{t(`selfHelp.${def.slug}Title`)}</h1>
-        {result.crisis && (
-          <Alert tone="danger" className="mt-4" title={t("selfHelp.crisisTitle")}>
-            {t("selfHelp.crisisBody")}{" "}
-            <button type="button" className="font-semibold underline" onClick={openCrisis}>
-              {t("crisis.button")}
-            </button>
-          </Alert>
+        {result.crisis ? (
+          // A self-harm answer: supportive, action-first text instead of the score summary (SAF-04)
+          <Card className="mt-4 space-y-4 border-danger/40 bg-danger-soft">
+            <h2 className="flex items-start gap-2 text-xl font-semibold text-navy">
+              <HeartHandshake className="mt-0.5 h-6 w-6 shrink-0 text-danger" aria-hidden />
+              {t("selfHelp.crisisResultTitle")}
+            </h2>
+            <p className="text-ink">{t("selfHelp.crisisResultBody")}</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Button variant="danger" size="lg" onClick={openCrisis}>
+                <Phone className="h-5 w-5" aria-hidden />
+                {t("selfHelp.crisisResultCall")}
+              </Button>
+              <Button asChild variant="secondary" size="lg">
+                <Link to="/support">{t("selfHelp.crisisResultChat")}</Link>
+              </Button>
+            </div>
+            <Button asChild variant="ghost" block>
+              <Link to="/match">{t("selfHelp.crisisResultBook")}</Link>
+            </Button>
+            <p className="text-sm text-ink-muted">
+              {t("selfHelp.crisisResultScore", { score: result.score, max: def.maxScore })}
+            </p>
+          </Card>
+        ) : (
+          <Card className="mt-4 space-y-3">
+            <p className="text-sm text-ink-muted">
+              {t("selfHelp.yourScore", { score: result.score, max: def.maxScore })}
+            </p>
+            <p className="text-xl font-semibold text-navy">{t(`selfHelp.band.${result.band}`)}</p>
+            <p className="text-ink">{t(`selfHelp.bandText.${result.band}`)}</p>
+            <p className="text-sm text-ink-muted">{t("selfHelp.notDiagnosis")}</p>
+          </Card>
         )}
-        <Card className="mt-4 space-y-3">
-          <p className="text-sm text-ink-muted">
-            {t("selfHelp.yourScore", { score: result.score, max: def.maxScore })}
-          </p>
-          <p className="text-xl font-semibold text-navy">{t(`selfHelp.band.${result.band}`)}</p>
-          <p className="text-ink">{t(`selfHelp.bandText.${result.band}`)}</p>
-          <p className="text-sm text-ink-muted">{t("selfHelp.notDiagnosis")}</p>
-        </Card>
-        {result.suggestHelp ? (
+        {result.crisis ? null : result.suggestHelp ? (
           <Card className="mt-4 bg-teal-soft">
             <p className="font-semibold text-navy">{t("selfHelp.suggestTitle")}</p>
             <p className="mt-1 text-ink-muted">{t("selfHelp.suggestBody")}</p>
@@ -487,7 +527,7 @@ export function BreathingPage() {
             transition: `transform ${running ? cur.seconds : 0.5}s ease-in-out`,
           }}
         />
-        <span className="relative text-5xl font-semibold text-white">{running ? left : ""}</span>
+        <span className="relative text-5xl font-semibold text-on-teal">{running ? left : ""}</span>
       </div>
       <p className="mt-6 text-2xl font-semibold text-navy" aria-live="polite">
         {running ? t(`selfHelp.phase.${cur.key}`) : t("selfHelp.ready")}

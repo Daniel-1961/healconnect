@@ -26,8 +26,8 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { DataTable } from "../components/DataTable";
 import { api } from "../lib/api";
+import { errMsg } from "../lib/errors";
 
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const weekdayName = (d: number, lng: string) =>
   new Date(Date.UTC(2024, 0, 7 + d)).toLocaleDateString(
     lng === "am" ? "am-ET" : lng === "om" ? "om-ET" : "en-US",

@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { useCrisis } from "../../components/crisis-context";
 import { api } from "../../lib/api";
+import { apiErrorMessage } from "../../lib/forms";
 import { useSocket } from "../../lib/socket";
 import { useAuth } from "../auth/auth-context";
 import { ReviewDialog } from "../reviews/ReviewDialog";
@@ -86,7 +87,8 @@ export default function SessionPage() {
       setConfirmLeave(false);
       setEnded(true);
     },
-    onError: (e) => toast({ title: (e as Error).message, tone: "error" }),
+    // If ending fails, say so and stay in the session (SES-01)
+    onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
   });
   const leaveForNow = () => {
     setConfirmLeave(false);
@@ -118,7 +120,7 @@ export default function SessionPage() {
             ? t("session.tooEarly")
             : e.code === "SESSION_OVER"
               ? t("session.ended")
-              : e.message}
+              : apiErrorMessage(t, e)}
         </h1>
         <Button asChild className="mt-6">
           <Link to={user?.role === "PROFESSIONAL" ? "/pro/bookings" : "/bookings"}>{t("common.back")}</Link>

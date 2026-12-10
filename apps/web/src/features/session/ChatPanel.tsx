@@ -6,6 +6,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import type { Socket } from "socket.io-client";
 import { api } from "../../lib/api";
+import { useFormat } from "../../lib/format";
 
 export interface ChatMessage {
   id: string;
@@ -17,11 +18,25 @@ export interface ChatMessage {
   createdAt: string;
 }
 
-export function ChatPanel({ sessionId, socket, otherName, className = "" }: { sessionId: string; socket: Socket | null; otherName: string; className?: string }) {
+export function ChatPanel({
+  sessionId,
+  socket,
+  otherName,
+  className = "",
+}: {
+  sessionId: string;
+  socket: Socket | null;
+  otherName: string;
+  className?: string;
+}) {
   const { t } = useTranslation();
+  const f = useFormat();
   const qc = useQueryClient();
   const key = ["messages", sessionId];
-  const { data: messages = [] } = useQuery({ queryKey: key, queryFn: () => api.get<ChatMessage[]>(`/sessions/${sessionId}/messages`) });
+  const { data: messages = [] } = useQuery({
+    queryKey: key,
+    queryFn: () => api.get<ChatMessage[]>(`/sessions/${sessionId}/messages`),
+  });
   const [text, setText] = React.useState("");
   const [otherTyping, setOtherTyping] = React.useState(false);
   const listRef = React.useRef<HTMLDivElement>(null);
@@ -35,7 +50,9 @@ export function ChatPanel({ sessionId, socket, otherName, className = "" }: { se
     };
     const onTyping = ({ typing }: { typing: boolean }) => setOtherTyping(typing);
     const onRead = ({ ids }: { ids: string[] }) =>
-      qc.setQueryData<ChatMessage[]>(key, (old = []) => old.map((m) => (ids.includes(m.id) ? { ...m, readAt: new Date().toISOString() } : m)));
+      qc.setQueryData<ChatMessage[]>(key, (old = []) =>
+        old.map((m) => (ids.includes(m.id) ? { ...m, readAt: new Date().toISOString() } : m)),
+      );
     socket.on("session:message", onMsg);
     socket.on("session:typing", onTyping);
     socket.on("session:read", onRead);
@@ -57,7 +74,9 @@ export function ChatPanel({ sessionId, socket, otherName, className = "" }: { se
     if (!body) return;
     setText("");
     socket?.emit("session:typing", { sessionId, typing: false });
-    const ack = socket?.connected ? await socket.emitWithAck("session:message", { sessionId, body }).catch(() => ({ ok: false })) : { ok: false };
+    const ack = socket?.connected
+      ? await socket.emitWithAck("session:message", { sessionId, body }).catch(() => ({ ok: false }))
+      : { ok: false };
     if (!ack.ok) {
       // Weak network fallback: REST
       await api.post(`/sessions/${sessionId}/messages`, { body });
@@ -70,11 +89,24 @@ export function ChatPanel({ sessionId, socket, otherName, className = "" }: { se
       <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto p-4" aria-live="polite">
         {messages.map((m) => (
           <div key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"}`}>
-            <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 ${m.mine ? "rounded-br-sm bg-teal text-white" : "rounded-bl-sm bg-surface text-ink shadow-soft"}`}>
-              {m.kind === "VOICE" ? <VoiceMessage sessionId={sessionId} id={m.id} seconds={m.voiceSeconds ?? 0} /> : <p className="whitespace-pre-wrap break-words">{m.body}</p>}
-              <p className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${m.mine ? "text-white/80" : "text-ink-muted"}`}>
-                {new Date(m.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
-                {m.mine && (m.readAt ? <CheckCheck className="h-3.5 w-3.5" aria-label={t("session.read")} /> : <Check className="h-3.5 w-3.5" aria-hidden />)}
+            <div
+              className={`max-w-[80%] rounded-2xl px-3.5 py-2 ${m.mine ? "rounded-br-sm bg-teal text-on-teal" : "rounded-bl-sm bg-surface text-ink shadow-soft"}`}
+            >
+              {m.kind === "VOICE" ? (
+                <VoiceMessage sessionId={sessionId} id={m.id} seconds={m.voiceSeconds ?? 0} />
+              ) : (
+                <p className="whitespace-pre-wrap break-words">{m.body}</p>
+              )}
+              <p
+                className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${m.mine ? "text-on-teal/80" : "text-ink-muted"}`}
+              >
+                {f.time(m.createdAt)}
+                {m.mine &&
+                  (m.readAt ? (
+                    <CheckCheck className="h-3.5 w-3.5" aria-label={t("session.read")} />
+                  ) : (
+                    <Check className="h-3.5 w-3.5" aria-hidden />
+                  ))}
               </p>
             </div>
           </div>
@@ -106,7 +138,10 @@ export function ChatPanel({ sessionId, socket, otherName, className = "" }: { se
             setText(e.target.value);
             socket?.emit("session:typing", { sessionId, typing: true });
             clearTimeout(typingTimer.current);
-            typingTimer.current = setTimeout(() => socket?.emit("session:typing", { sessionId, typing: false }), 2000);
+            typingTimer.current = setTimeout(
+              () => socket?.emit("session:typing", { sessionId, typing: false }),
+              2000,
+            );
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
@@ -114,7 +149,7 @@ export function ChatPanel({ sessionId, socket, otherName, className = "" }: { se
               void send();
             }
           }}
-          className="max-h-32 min-h-touch flex-1 resize-none rounded-[10px] border border-line bg-page px-3 py-2.5 text-base focus:border-teal focus:outline-none"
+          className="max-h-32 min-h-touch flex-1 resize-none rounded-control border border-line-strong bg-page px-3 py-2.5 text-base focus:border-teal focus:outline-none"
         />
         <Button type="submit" size="icon" aria-label={t("session.send")} disabled={!text.trim()}>
           <Send className="h-5 w-5" />
@@ -130,7 +165,11 @@ function VoiceMessage({ sessionId, id, seconds }: { sessionId: string; id: strin
   return src ? (
     <audio src={src} controls autoPlay className="h-10 max-w-[220px]" />
   ) : (
-    <button type="button" className="flex min-h-touch items-center gap-2 font-medium" onClick={async () => setSrc((await api.get<{ url: string }>(`/sessions/${sessionId}/voice/${id}`)).url)}>
+    <button
+      type="button"
+      className="flex min-h-touch items-center gap-2 font-medium"
+      onClick={async () => setSrc((await api.get<{ url: string }>(`/sessions/${sessionId}/voice/${id}`)).url)}
+    >
       <Mic className="h-4 w-4" aria-hidden />
       {t("session.voiceMessage")} · {seconds}s
     </button>
@@ -162,11 +201,23 @@ function VoiceRecorder({ sessionId, onSent }: { sessionId: string; onSent: () =>
     setTimeout(() => mr.state === "recording" && mr.stop(), 120_000);
   };
   return rec ? (
-    <Button type="button" variant="danger" size="icon" aria-label={t("session.stopRecording")} onClick={() => (rec.stop(), setRec(null))}>
+    <Button
+      type="button"
+      variant="danger"
+      size="icon"
+      aria-label={t("session.stopRecording")}
+      onClick={() => (rec.stop(), setRec(null))}
+    >
       <Square className="h-4 w-4" />
     </Button>
   ) : (
-    <Button type="button" variant="secondary" size="icon" aria-label={t("session.recordVoice")} onClick={() => void start()}>
+    <Button
+      type="button"
+      variant="secondary"
+      size="icon"
+      aria-label={t("session.recordVoice")}
+      onClick={() => void start()}
+    >
       <Mic className="h-5 w-5" />
     </Button>
   );

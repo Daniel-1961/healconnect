@@ -1,4 +1,5 @@
-// Prompt 7: booking flow in 4 screens max: session -> time -> review -> pay.
+// Prompt 7: booking flow in 3 screens: session -> time -> review and pay.
+// The step and the choices live in the address (WEB-07), so Back, refresh and sharing the link all work.
 // The slot is held for 15 minutes when the client presses Pay (the booking is created at that moment).
 import {
   type BookingDto,
@@ -6,9 +7,7 @@ import {
   type ProfessionalProfileDto,
   SESSION_TYPES,
   type SessionType,
-  dualTime,
-  formatEthiopian,
-  formatMoney,
+  fmtMoney,
 } from "@healconnect/shared";
 import {
   Alert,
@@ -21,22 +20,22 @@ import {
   Input,
   RadioGroup,
   Select,
-  Skeleton,
   Spinner,
   Stepper,
   Textarea,
-  TimeSlotPicker,
 } from "@healconnect/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Clock, Info, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Building2, Clock, Info, ShieldCheck } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
+import { BookingTime } from "./BookingTime";
 import { apiErrorMessage } from "../../lib/forms";
 import { useAuth } from "../auth/auth-context";
 import { useCurrency } from "../discovery/useProCard";
-import { clientTimezone, isAbroad, useSlotDays } from "./useSlots";
+import { SlotPicker } from "./SlotPicker";
+import { useSlotDays } from "./useSlots";
 
 export default function BookingPage() {
   const { slug } = useParams();
@@ -44,7 +43,23 @@ export default function BookingPage() {
   const { user, ready } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  // One call per change: React Router 6 keeps only the last of two quick search-param updates
+  const setParam = React.useCallback(
+    (patch: Record<string, string | null>, push = false) =>
+      setParams(
+        (prev) => {
+          const n = new URLSearchParams(prev);
+          for (const [k, v] of Object.entries(patch)) {
+            if (v === null) n.delete(k);
+            else n.set(k, v);
+          }
+          return n;
+        },
+        { replace: !push },
+      ),
+    [setParams],
+  );
   const defaultCurrency = useCurrency();
   const followUp = params.get("followUp") === "1";
 
@@ -58,12 +73,18 @@ export default function BookingPage() {
     enabled: user?.role === "CLIENT",
   });
 
-  const [step, setStep] = React.useState(0);
-  const [sessionType, setSessionType] = React.useState<SessionType | null>(null);
-  const [duration, setDuration] = React.useState<number | null>(null);
+  const sessionType = (params.get("type") as SessionType | null) ?? null;
+  const duration = params.get("len") ? Number(params.get("len")) : null;
+  const slot = params.get("start");
+  const cur = params.get("cur");
+  const currency: "ETB" | "USD" = cur === "USD" || cur === "ETB" ? cur : defaultCurrency;
+  const setCurrency = (c: "ETB" | "USD") => setParam({ cur: c });
+  const setSlot = (v: string | null) => setParam({ start: v });
+  // A step needs the choices before it; an address with a later step but missing choices starts earlier
+  const wanted = Math.min(2, Math.max(0, Number(params.get("step") ?? 0) || 0));
+  const step = wanted >= 1 && (!sessionType || !duration) ? 0 : wanted >= 2 && !slot ? 1 : wanted;
+  const setStep = (n: number) => setParam({ step: n ? String(n) : null }, true);
   const [date, setDate] = React.useState<string | null>(null);
-  const [slot, setSlot] = React.useState<string | null>(params.get("start"));
-  const [currency, setCurrency] = React.useState<"ETB" | "USD">(defaultCurrency);
   const [forWhom, setForWhom] = React.useState("me");
   const [shareName, setShareName] = React.useState(!!user?.client?.shareRealNameByDefault);
   const [note, setNote] = React.useState("");
@@ -92,6 +113,15 @@ export default function BookingPage() {
   });
   const [error, setError] = React.useState<string>();
   const [paying, setPaying] = React.useState(false);
+  const errorRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [error]);
+  // A code was checked for one session type, length and currency: any change needs a new check (WEB-09)
+  React.useEffect(() => {
+    setApplied(null);
+    setCodeError(undefined);
+  }, [sessionType, duration, currency]);
 
   const p = pro.data;
   // Booking at a partner facility (FR-23): ?facility=<id>
@@ -118,19 +148,16 @@ export default function BookingPage() {
           x.sessionType === (facility && !facility.isInternational ? "IN_PERSON" : "VIDEO") &&
           x.durationMinutes === 50,
       ) ?? fees[0];
-    if (f) {
-      setSessionType(f.sessionType);
-      setDuration(f.durationMinutes);
-    }
-  }, [p, sessionType, fees, facility]);
+    if (f) setParam({ type: f.sessionType, len: String(f.durationMinutes) });
+  }, [p, sessionType, fees, facility, setParam]);
   React.useEffect(() => {
     // International partners are paid in USD
     if (facility?.isInternational) {
-      if (currency !== "USD") setCurrency("USD");
+      if (currency !== "USD") setParam({ cur: "USD" });
       // CON-06: paying in USD means living abroad, which this professional does not accept. Clients abroad
       // can still pay in ETB (for example through family in Ethiopia).
-    } else if (p && !p.acceptsAbroad && currency === "USD") setCurrency("ETB");
-  }, [p, currency, facility]);
+    } else if (p && !p.acceptsAbroad && currency === "USD") setParam({ cur: "ETB" });
+  }, [p, currency, facility, setParam]);
 
   const slots = useSlotDays(p?.id, duration ?? 50, facility?.id);
   React.useEffect(() => {
@@ -148,7 +175,9 @@ export default function BookingPage() {
   if (pro.isError)
     return (
       <ErrorState
+        headingLevel={1}
         title={t("common.errorTitle")}
+        description={t("common.errorBody")}
         retryLabel={t("common.retry")}
         onRetry={() => pro.refetch()}
       />
@@ -171,7 +200,8 @@ export default function BookingPage() {
     canUseSpecial && currency === "ETB" ? eligible.find((x) => x.id === sponsorshipId) : undefined;
   const sponsorCover = sponsorship ? Math.round((basePrice * sponsorship.subsidyPercent) / 100) : 0;
   const discount = canUseSpecial && !sponsorship && applied ? applied.discount : 0;
-  const price = basePrice - sponsorCover - discount;
+  // Never below zero, whatever the code and the sponsorship add up to
+  const price = Math.max(0, basePrice - sponsorCover - discount);
   const applyCode = async () => {
     setCodeError(undefined);
     try {
@@ -188,9 +218,7 @@ export default function BookingPage() {
       setCodeError(apiErrorMessage(t, e));
     }
   };
-  const tz = clientTimezone();
-  const lng = i18n.language as "en" | "am" | "om";
-  const steps = [t("booking.stepType"), t("booking.stepTime"), t("booking.stepReview"), t("booking.stepPay")];
+  const steps = [t("booking.stepType"), t("booking.stepTime"), t("booking.stepReview")];
 
   const pay = async () => {
     if (!slot || !sessionType || !duration) return;
@@ -224,8 +252,7 @@ export default function BookingPage() {
       const code = (e as { code?: string }).code;
       if (code === "SLOT_TAKEN" || code === "SLOT_UNAVAILABLE") {
         setError(t("booking.slotTaken"));
-        setSlot(null);
-        setStep(1);
+        setParam({ start: null, step: "1" });
         void slots.refetch();
       } else setError(apiErrorMessage(t, e));
     } finally {
@@ -255,12 +282,6 @@ export default function BookingPage() {
       <div className="mt-6">
         <Stepper label={t("booking.title")} steps={steps} current={step} />
       </div>
-      {error && (
-        <Alert tone="danger" className="mt-4">
-          {error}
-        </Alert>
-      )}
-
       <Card className="mt-6 space-y-5 sm:p-6">
         {step === 0 && (
           <>
@@ -270,10 +291,9 @@ export default function BookingPage() {
               aria-label={t("booking.chooseType")}
               value={sessionType ?? undefined}
               onValueChange={(v) => {
-                setSessionType(v as SessionType);
                 const ds = p.fees.filter((f) => f.sessionType === v).map((f) => f.durationMinutes);
-                if (!ds.includes(duration ?? -1)) setDuration(ds[0] ?? null);
-                setSlot(null);
+                const len = ds.includes(duration ?? -1) ? duration : (ds[0] ?? null);
+                setParam({ type: v, len: len ? String(len) : null, start: null });
               }}
               options={offered.map((s) => {
                 const min = Math.min(
@@ -283,7 +303,7 @@ export default function BookingPage() {
                 );
                 return {
                   value: s,
-                  label: `${t(`sessionTypes.${s}`)} · ${followUp ? t("common.free") : `${t("common.from")} ${formatMoney(min, currency)}`}`,
+                  label: `${t(`sessionTypes.${s}`)} · ${followUp ? t("common.free") : `${t("common.from")} ${fmtMoney(min, currency)}`}`,
                   description: t(`sessionTypeHints.${s}`),
                 };
               })}
@@ -292,7 +312,7 @@ export default function BookingPage() {
               <Field label={t("booking.chooseDuration")}>
                 <Select
                   value={duration ?? ""}
-                  onChange={(e) => (setDuration(Number(e.target.value)), setSlot(null))}
+                  onChange={(e) => setParam({ len: e.target.value, start: null })}
                 >
                   {durations.map((d) => (
                     <option key={d} value={d}>
@@ -316,28 +336,7 @@ export default function BookingPage() {
         {step === 1 && (
           <>
             <h2 className="text-lg font-semibold text-navy">{t("booking.chooseTime")}</h2>
-            {isAbroad() && (
-              <p className="text-sm text-ink-muted">
-                {t("common.yourTime")}: {tz}
-              </p>
-            )}
-            {slots.isLoading ? (
-              <Skeleton className="h-40" />
-            ) : slots.days.every((d) => d.slots.length === 0) ? (
-              <p className="rounded-card bg-page p-6 text-center text-ink-muted">
-                {t("booking.noSlotsAtAll")}
-              </p>
-            ) : (
-              <TimeSlotPicker
-                label={t("booking.chooseTime")}
-                days={slots.days}
-                selectedDate={date}
-                onSelectDate={setDate}
-                selectedSlot={slot}
-                onSelectSlot={setSlot}
-                emptyLabel={t("booking.noSlots")}
-              />
-            )}
+            <SlotPicker slots={slots} date={date} onDate={setDate} slot={slot} onSlot={setSlot} />
           </>
         )}
 
@@ -349,22 +348,7 @@ export default function BookingPage() {
                 label={t("booking.professional")}
                 value={[p.title, p.fullName].filter(Boolean).join(" ")}
               />
-              <Row
-                label={t("booking.when")}
-                value={
-                  <>
-                    <span className="block">{dualTime(slot, tz).local}</span>
-                    {!dualTime(slot, tz).same && (
-                      <span className="block text-sm text-ink-muted">
-                        {t("common.addisTime")}: {dualTime(slot, tz).addis}
-                      </span>
-                    )}
-                    <span className="block text-sm text-ink-muted" lang={lng}>
-                      {formatEthiopian(new Date(slot), lng)}
-                    </span>
-                  </>
-                }
-              />
+              <Row label={t("booking.when")} value={<BookingTime startsAt={slot} />} />
               <Row
                 label={t("booking.sessionType")}
                 value={`${t(`sessionTypes.${sessionType}`)} · ${t("common.minutes", { count: duration })}`}
@@ -373,7 +357,7 @@ export default function BookingPage() {
                 label={t("booking.price")}
                 value={
                   <span className="text-lg font-bold">
-                    {price === 0 ? t("common.free") : formatMoney(price, currency)}
+                    {price === 0 ? t("common.free") : fmtMoney(price, currency)}
                   </span>
                 }
               />
@@ -382,10 +366,8 @@ export default function BookingPage() {
                   label={sponsorCover > 0 ? t("sponsor.covers") : t("sponsor.discount")}
                   value={
                     <span className="text-success">
-                      −{formatMoney(sponsorCover || discount, currency)}{" "}
-                      <s className="ms-1 whitespace-nowrap text-ink-muted">
-                        {formatMoney(basePrice, currency)}
-                      </s>
+                      −{fmtMoney(sponsorCover || discount, currency)}{" "}
+                      <s className="ms-1 whitespace-nowrap text-ink-muted">{fmtMoney(basePrice, currency)}</s>
                     </span>
                   }
                 />
@@ -488,15 +470,18 @@ export default function BookingPage() {
             )}
           </>
         )}
-        {step === 3 && (
-          <div className="py-6 text-center">
-            <Spinner label={t("payment.processing")} />
-          </div>
-        )}
       </Card>
 
+      {/* Errors sit next to the button that caused them (WEB-07) */}
+      <div ref={errorRef} aria-live="assertive">
+        {error && (
+          <Alert tone="danger" className="mt-4">
+            {error}
+          </Alert>
+        )}
+      </div>
       <div className="mt-5 flex gap-3">
-        {step > 0 && step < 3 && (
+        {step > 0 && (
           <Button variant="secondary" size="lg" onClick={() => setStep(step - 1)}>
             {t("common.back")}
           </Button>
@@ -521,8 +506,10 @@ export default function BookingPage() {
             {price === 0
               ? sponsorCover > 0
                 ? t("sponsor.confirmSponsored")
-                : t("booking.confirmFree")
-              : t("booking.pay", { amount: formatMoney(price, currency) })}
+                : followUp
+                  ? t("booking.confirmFree")
+                  : t("booking.confirmBooking")
+              : t("booking.pay", { amount: fmtMoney(price, currency) })}
           </Button>
         )}
       </div>
@@ -539,8 +526,12 @@ export default function BookingPage() {
         </div>
       )}
       <p className="mt-6 text-center">
-        <Link to={`/professionals/${p.slug}`} className="text-sm text-teal hover:underline">
-          {t("common.back")}
+        <Link
+          to={`/professionals/${p.slug}`}
+          className="inline-flex min-h-touch items-center gap-1.5 px-2 text-sm font-medium text-teal-dark hover:underline"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+          {t("booking.backToProfile")}
         </Link>
       </p>
     </div>

@@ -248,7 +248,7 @@ export function CallView({
   const showVideo = !voiceOnly && otherHere && otherVideo;
   return (
     <div
-      className="relative flex min-h-0 flex-1 flex-col bg-navy"
+      className="relative flex min-h-0 flex-1 flex-col bg-inverse"
       data-call-phase={phase}
       data-voice-only={voiceOnly}
       data-muted={muted}
@@ -262,8 +262,8 @@ export function CallView({
           className={showVideo ? "absolute inset-0 h-full w-full object-contain" : "hidden"}
         />
         {!showVideo && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-white">
-            <span className="flex h-28 w-28 animate-breathe items-center justify-center rounded-full bg-white/10">
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-inverse-fg">
+            <span className="flex h-28 w-28 animate-breathe items-center justify-center rounded-full bg-inverse-fg/10">
               {phase === "reconnecting" ? (
                 <WifiOff className="h-12 w-12" aria-hidden />
               ) : (
@@ -271,7 +271,7 @@ export function CallView({
               )}
             </span>
             <p className="mt-5 text-xl font-semibold">{otherName}</p>
-            {phase === "connecting" && <p className="mt-1 text-white/70">{t("session.joining")}</p>}
+            {phase === "connecting" && <p className="mt-1 text-inverse-fg/70">{t("session.joining")}</p>}
           </div>
         )}
         <video
@@ -318,7 +318,7 @@ export function CallView({
           </Alert>
         )}
       </div>
-      <div className="flex items-center justify-center gap-4 bg-navy/90 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="flex items-center justify-center gap-4 bg-inverse/90 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <CallButton
           label={muted ? t("session.unmute") : t("session.mute")}
           onClick={toggleMute}
@@ -339,7 +339,7 @@ export function CallView({
           type="button"
           onClick={onHangUp}
           aria-label={t("session.end")}
-          className="flex h-16 w-16 items-center justify-center rounded-full bg-danger text-white hover:bg-danger/90"
+          className="flex h-16 w-16 items-center justify-center rounded-full bg-danger text-on-danger hover:bg-danger/90"
         >
           <PhoneOff className="h-7 w-7" />
         </button>
@@ -366,7 +366,7 @@ function CallButton({
       aria-label={label}
       aria-pressed={active}
       title={label}
-      className={`flex h-14 w-14 items-center justify-center rounded-full ${active ? "bg-white text-navy" : "bg-white/15 text-white hover:bg-white/25"}`}
+      className={`flex h-14 w-14 items-center justify-center rounded-full ${active ? "bg-inverse-fg text-inverse" : "bg-inverse-fg/15 text-inverse-fg hover:bg-inverse-fg/25"}`}
     >
       {children}
     </button>

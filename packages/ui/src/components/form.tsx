@@ -4,10 +4,11 @@ import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import * as SwitchPrimitive from "@radix-ui/react-switch";
 import { Check, ChevronDown } from "lucide-react";
 import * as React from "react";
+import { normalizePhone } from "@healconnect/shared";
 import { cn } from "../lib/cn";
 
 const controlBase =
-  "w-full rounded-[10px] border bg-surface px-3.5 text-base text-ink placeholder:text-ink-muted/70 transition-colors focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal/30 disabled:opacity-60";
+  "w-full rounded-control border bg-surface px-3.5 text-base text-ink placeholder:text-ink-muted transition-colors focus:border-teal focus:outline-none focus:ring-2 focus:ring-teal/30 disabled:opacity-disabled";
 
 /** Label + control + hint + error, wired with ids for screen readers. */
 export function Field({
@@ -58,23 +59,62 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
   ({ className, ...props }, ref) => (
     <input
       ref={ref}
-      className={cn(controlBase, "min-h-touch", props["aria-invalid"] ? "border-danger" : "border-line", className)}
+      className={cn(
+        controlBase,
+        "min-h-touch",
+        props["aria-invalid"] ? "border-danger" : "border-line-strong",
+        className,
+      )}
       {...props}
     />
   ),
 );
 Input.displayName = "Input";
 
-export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(
-  ({ className, rows = 4, ...props }, ref) => (
-    <textarea
-      ref={ref}
-      rows={rows}
-      className={cn(controlBase, "py-2.5", props["aria-invalid"] ? "border-danger" : "border-line", className)}
-      {...props}
-    />
-  ),
-);
+/**
+ * Phone number field (CON-13). Takes "0911 23 45 67", "0911-234567", "+251…" or "00…"; when the person leaves
+ * the field, a number it understands is shown in international form, so they see what will be saved.
+ */
+export const PhoneInput = React.forwardRef<
+  HTMLInputElement,
+  Omit<React.InputHTMLAttributes<HTMLInputElement>, "value" | "onChange"> & {
+    value: string;
+    onValueChange: (value: string) => void;
+  }
+>(({ value, onValueChange, onBlur, ...props }, ref) => (
+  <Input
+    ref={ref}
+    type="tel"
+    inputMode="tel"
+    autoComplete="tel"
+    {...props}
+    value={value}
+    onChange={(e) => onValueChange(e.target.value)}
+    onBlur={(e) => {
+      const n = normalizePhone(value);
+      if (n !== value && /^\+[1-9]\d{7,14}$/.test(n)) onValueChange(n);
+      onBlur?.(e);
+    }}
+  />
+));
+PhoneInput.displayName = "PhoneInput";
+
+export const Textarea = React.forwardRef<
+  HTMLTextAreaElement,
+  React.TextareaHTMLAttributes<HTMLTextAreaElement>
+>(({ className, rows = 4, ...props }, ref) => (
+  <textarea
+    ref={ref}
+    rows={rows}
+    className={cn(
+      controlBase,
+      "py-2.5",
+      props["aria-invalid"] ? "border-danger" : "border-line-strong",
+      className,
+    )}
+    {...props}
+  />
+));
 Textarea.displayName = "Textarea";
 
 /** Native select: lightest and most accessible option on cheap Android phones. */
@@ -86,14 +126,17 @@ export const Select = React.forwardRef<HTMLSelectElement, React.SelectHTMLAttrib
         className={cn(
           controlBase,
           "min-h-touch appearance-none pr-10",
-          props["aria-invalid"] ? "border-danger" : "border-line",
+          props["aria-invalid"] ? "border-danger" : "border-line-strong",
           className,
         )}
         {...props}
       >
         {children}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted" aria-hidden />
+      <ChevronDown
+        className="pointer-events-none absolute right-3 top-1/2 h-5 w-5 -translate-y-1/2 text-ink-muted"
+        aria-hidden
+      />
     </div>
   ),
 );
@@ -111,13 +154,13 @@ export const Checkbox = React.forwardRef<
         ref={ref}
         id={cid}
         className={cn(
-          "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 border-line bg-surface data-[state=checked]:border-teal data-[state=checked]:bg-teal",
+          "flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 border-line-strong bg-surface data-[state=checked]:border-teal data-[state=checked]:bg-teal",
           className,
         )}
         {...props}
       >
         <CheckboxPrimitive.Indicator>
-          <Check className="h-4 w-4 text-white" strokeWidth={3} />
+          <Check className="h-4 w-4 text-on-teal" strokeWidth={3} />
         </CheckboxPrimitive.Indicator>
       </CheckboxPrimitive.Root>
       {label && (
@@ -164,7 +207,7 @@ export function RadioGroup({
             "min-h-[52px] border-line bg-surface hover:border-teal/60 data-[state=checked]:border-teal data-[state=checked]:bg-teal-soft",
           )}
         >
-          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-line group-data-[state=checked]:border-teal">
+          <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-line-strong group-data-[state=checked]:border-teal">
             <RadioGroupPrimitive.Indicator className="h-2.5 w-2.5 rounded-full bg-teal" />
           </span>
           <span>
@@ -179,7 +222,10 @@ export function RadioGroup({
 
 export const Switch = React.forwardRef<
   React.ElementRef<typeof SwitchPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof SwitchPrimitive.Root> & { label?: React.ReactNode; description?: React.ReactNode }
+  React.ComponentPropsWithoutRef<typeof SwitchPrimitive.Root> & {
+    label?: React.ReactNode;
+    description?: React.ReactNode;
+  }
 >(({ className, label, description, id, ...props }, ref) => {
   const autoId = React.useId();
   const sid = id ?? autoId;
@@ -195,7 +241,8 @@ export const Switch = React.forwardRef<
         ref={ref}
         id={sid}
         className={cn(
-          "relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full bg-line transition-colors data-[state=checked]:bg-teal",
+          // 48 x 28 visible, 64 x 44 to tap (the ::before extends the target)
+          "relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full bg-line-strong transition-colors before:absolute before:-inset-x-2 before:-inset-y-2 before:content-[''] disabled:cursor-not-allowed disabled:opacity-disabled data-[state=checked]:bg-teal",
           className,
         )}
         {...props}

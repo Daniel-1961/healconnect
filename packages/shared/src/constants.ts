@@ -70,6 +70,8 @@ export const LANGUAGES = [
   { code: "so", name: "Somali", native: "Soomaali" },
 ] as const;
 
+export const LANGUAGE_CODES = LANGUAGES.map((l) => l.code);
+
 export const UI_LOCALES = ["en", "am", "om"] as const;
 export type UiLocale = (typeof UI_LOCALES)[number];
 
@@ -108,5 +110,11 @@ export const TIMEZONE_ADDIS = "Africa/Addis_Ababa";
 export const SLOT_HOLD_MINUTES = 15; // FR-13
 export const MANUAL_ACCEPT_HOURS = 12; // Prompt 7
 export const DISCREET_PAYMENT_DESCRIPTION = "HealConnect appointment"; // FR-16
+
+// Choice lists for forms (CON-11, CON-12): screens import these instead of keeping their own copies.
+export const FAMILY_RELATIONSHIPS = ["CHILD", "PARENT", "SPOUSE", "SIBLING", "RELATIVE", "OTHER"] as const;
+/** Document kinds a client can upload (the others are professional application files). */
+export const CLIENT_DOCUMENT_KINDS = ["DIAGNOSIS", "PRESCRIPTION", "LAB_RESULT", "OTHER"] as const;
+export const PAYOUT_METHODS = ["TELEBIRR", "BANK"] as const;
 
 export const REVIEW_TAGS = ["good_listener", "on_time", "explains_clearly", "made_me_feel_safe"] as const;

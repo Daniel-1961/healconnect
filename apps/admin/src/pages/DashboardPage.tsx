@@ -1,5 +1,6 @@
 // Admin dashboard: cards and two simple charts (SVG, no heavy chart library).
-import { Card, Skeleton } from "@healconnect/ui";
+import { fmtMoney } from "@healconnect/shared";
+import { Card, ErrorState, Skeleton } from "@healconnect/ui";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +8,13 @@ import { Link } from "react-router-dom";
 import { api } from "../lib/api";
 
 interface Stats {
-  professionals: { total: number; active: number; pendingReview: number; telehealth: number; averageFeeEtb: number };
+  professionals: {
+    total: number;
+    active: number;
+    pendingReview: number;
+    telehealth: number;
+    averageFeeEtb: number;
+  };
   bookings: { today: number; week: number; completedSessions: number };
   revenue30d: { ETB: number; USD: number };
   failedOrPendingPayments7d: number;
@@ -19,20 +26,54 @@ interface Stats {
 
 export default function DashboardPage() {
   const { t } = useTranslation();
-  const q = useQuery({ queryKey: ["admin-stats"], queryFn: () => api.get<Stats>("/admin/stats"), refetchInterval: 60_000 });
-  if (q.isLoading) return <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-24" />)}</div>;
-  const s = q.data!;
+  const q = useQuery({
+    queryKey: ["admin-stats"],
+    queryFn: () => api.get<Stats>("/admin/stats"),
+    refetchInterval: 60_000,
+  });
+  if (q.isLoading)
+    return (
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 8 }, (_, i) => (
+          <Skeleton key={i} className="h-24" />
+        ))}
+      </div>
+    );
+  if (!q.data)
+    return (
+      <ErrorState
+        headingLevel={1}
+        title={t("common.errorTitle")}
+        description={t("common.errorBody")}
+        retryLabel={t("common.retry")}
+        onRetry={() => void q.refetch()}
+      />
+    );
+  const s = q.data;
   const cards: { label: string; value: string | number; to?: string; tone?: "warn" }[] = [
     { label: t("admin.stats.totalPros"), value: s.professionals.total, to: "/professionals" },
     { label: t("admin.stats.activePros"), value: s.professionals.active },
-    { label: t("admin.stats.pendingReview"), value: s.professionals.pendingReview, to: "/verification", tone: s.professionals.pendingReview ? "warn" : undefined },
+    {
+      label: t("admin.stats.pendingReview"),
+      value: s.professionals.pendingReview,
+      to: "/verification",
+      tone: s.professionals.pendingReview ? "warn" : undefined,
+    },
     { label: t("admin.stats.telehealth"), value: s.professionals.telehealth },
-    { label: t("admin.stats.avgFee"), value: `${s.professionals.averageFeeEtb.toLocaleString()} ETB` },
+    { label: t("admin.stats.avgFee"), value: fmtMoney(s.professionals.averageFeeEtb, "ETB") },
     { label: t("admin.stats.bookingsToday"), value: s.bookings.today, to: "/bookings" },
     { label: t("admin.stats.bookingsWeek"), value: s.bookings.week },
     { label: t("admin.stats.completed"), value: s.bookings.completedSessions },
-    { label: t("admin.stats.revenue"), value: `${s.revenue30d.ETB.toLocaleString()} ETB${s.revenue30d.USD ? ` + $${s.revenue30d.USD}` : ""}`, to: "/payments" },
-    { label: t("admin.stats.failedPayments"), value: s.failedOrPendingPayments7d, to: "/payments?status=FAILED,PENDING" },
+    {
+      label: t("admin.stats.revenue"),
+      value: `${fmtMoney(s.revenue30d.ETB, "ETB")}${s.revenue30d.USD ? ` + ${fmtMoney(s.revenue30d.USD, "USD")}` : ""}`,
+      to: "/payments",
+    },
+    {
+      label: t("admin.stats.failedPayments"),
+      value: s.failedOrPendingPayments7d,
+      to: "/payments?status=FAILED,PENDING",
+    },
     { label: t("admin.stats.newClients"), value: s.newClients7d, to: "/clients" },
     { label: t("admin.stats.openTickets"), value: s.openTickets, to: "/support" },
   ];
@@ -40,7 +81,10 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy">{t("admin.dashboard")}</h1>
       {s.openCrisisTickets > 0 && (
-        <Link to="/support" className="flex items-center gap-3 rounded-card border border-danger/40 bg-danger-soft p-4 font-semibold text-danger">
+        <Link
+          to="/support"
+          className="flex items-center gap-3 rounded-card border border-danger/40 bg-danger-soft p-4 font-semibold text-danger"
+        >
           <AlertTriangle className="h-5 w-5" aria-hidden />
           {t("admin.stats.crisisTickets")}: {s.openCrisisTickets}
         </Link>
@@ -63,8 +107,14 @@ export default function DashboardPage() {
         })}
       </div>
       <div className="grid gap-4 lg:grid-cols-2">
-        <BarChart title={t("admin.stats.chartBookings")} data={s.daily.map((d) => ({ label: d.day.slice(5), value: d.bookings }))} />
-        <BarChart title={t("admin.stats.chartRevenue")} data={s.daily.map((d) => ({ label: d.day.slice(5), value: d.revenue }))} />
+        <BarChart
+          title={t("admin.stats.chartBookings")}
+          data={s.daily.map((d) => ({ label: d.day.slice(5), value: d.bookings }))}
+        />
+        <BarChart
+          title={t("admin.stats.chartRevenue")}
+          data={s.daily.map((d) => ({ label: d.day.slice(5), value: d.revenue }))}
+        />
       </div>
     </div>
   );
@@ -83,11 +133,23 @@ function BarChart({ title, data }: { title: string; data: { label: string; value
           const bh = (d.value / max) * h;
           return (
             <g key={d.label}>
-              <rect x={i * bw + 4} y={h - bh} width={bw - 8} height={Math.max(bh, 1)} rx={4} className="fill-teal">
+              <rect
+                x={i * bw + 4}
+                y={h - bh}
+                width={bw - 8}
+                height={Math.max(bh, 1)}
+                rx={4}
+                className="fill-teal"
+              >
                 <title>{`${d.label}: ${d.value.toLocaleString()}`}</title>
               </rect>
               {i % 2 === 0 && (
-                <text x={i * bw + bw / 2} y={h + 16} textAnchor="middle" className="fill-ink-muted text-[11px]">
+                <text
+                  x={i * bw + bw / 2}
+                  y={h + 16}
+                  textAnchor="middle"
+                  className="fill-ink-muted text-[11px]"
+                >
                   {d.label}
                 </text>
               )}

@@ -1,12 +1,15 @@
 // Payment return screen (polls the server-side verify), confirmed screen, and the dev-only mock checkout.
-import { type ApiError, formatMoney } from "@healconnect/shared";
-import { Alert, Button, Card, Spinner } from "@healconnect/ui";
+import { type ApiError, type BookingDto, fmtMoney } from "@healconnect/shared";
+import { Alert, Button, Card, Spinner, StatusBadge } from "@healconnect/ui";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, CircleX, Clock, FlaskConical } from "lucide-react";
+import { CheckCircle2, CircleX, Clock, FlaskConical, MapPin } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { LoadError } from "../../components/Query";
 import { API_URL, api } from "../../lib/api";
+import { useFormat } from "../../lib/format";
+import { BookingTime } from "./BookingTime";
 
 interface PayStatus {
   reference: string;
@@ -176,29 +179,125 @@ export function PaymentReturnPage() {
   );
 }
 
+/**
+ * The confirmation is built from the booking as it is now (WEB-06): it can be confirmed, waiting for the
+ * professional, still unpaid, or cancelled and refunded by the time the client lands here. The text also
+ * depends on how the session happens: in person shows the address, phone says we will call.
+ */
 export function BookingConfirmedPage() {
   const { t } = useTranslation();
+  const f = useFormat();
   const { id } = useParams();
   const q = useQuery({
     queryKey: ["booking", id],
-    queryFn: () => api.get<{ status: string }>(`/bookings/${id}`),
+    queryFn: () => api.get<BookingDto>(`/bookings/${id}`),
+    enabled: !!id,
   });
-  const pending = q.data?.status === "PENDING_ACCEPT";
-  return (
-    <div className="hc-container flex justify-center py-16">
-      <Card className="max-w-md p-8 text-center">
-        <CheckCircle2 className="mx-auto h-14 w-14 text-success" aria-hidden />
-        <h1 className="mt-4 text-2xl font-bold text-navy">
-          {pending ? t("payment.success") : t("booking.confirmed")}
-        </h1>
-        <p className="mt-2 text-ink-muted">
-          {pending ? t("booking.pendingAccept") : t("booking.confirmedBody")}
-        </p>
-        <Button asChild size="lg" className="mt-6">
+  const b = q.data;
+  const bookingsLink = (
+    <Button asChild size="lg">
+      <Link to="/bookings">{t("booking.seeBookings")}</Link>
+    </Button>
+  );
+
+  if (q.isLoading)
+    return (
+      <div className="hc-container flex justify-center py-24">
+        <Spinner label={t("common.loading")} />
+      </div>
+    );
+  if (!b)
+    return (
+      <div className="hc-container flex justify-center py-16">
+        <div className="w-full max-w-md">
+          <LoadError headingLevel={1} onRetry={() => q.refetch()} />
+          <p className="mt-4 text-center">
+            <Link
+              to="/bookings"
+              className="inline-flex min-h-touch items-center text-teal-dark hover:underline"
+            >
+              {t("booking.seeBookings")}
+            </Link>
+          </p>
+        </div>
+      </div>
+    );
+
+  const summary = (
+    <div className="rounded-card bg-page p-4 text-left">
+      <p className="font-semibold text-navy">
+        {[b.professional.title, b.professional.fullName].filter(Boolean).join(" ")}
+      </p>
+      <p className="text-sm text-ink-muted">
+        {t(`sessionTypes.${b.sessionType}`)} · {t("common.minutes", { count: b.durationMinutes })}
+      </p>
+      <BookingTime startsAt={b.startsAt} className="mt-2 block" />
+      <div className="mt-2">
+        <StatusBadge family="booking" status={b.status} t={t} />
+      </div>
+    </div>
+  );
+
+  if (b.status === "CANCELLED" || b.status === "REFUNDED") {
+    const refunded =
+      b.status === "REFUNDED" ||
+      b.payment?.status === "REFUNDED" ||
+      b.payment?.status === "PARTIALLY_REFUNDED";
+    return (
+      <ResultCard
+        ok={false}
+        title={t("booking.confirmCancelledTitle")}
+        body={refunded ? t("booking.confirmRefundBody") : t("booking.confirmCancelledBody")}
+      >
+        {summary}
+        <Button asChild size="lg" className="mt-2">
+          <Link to={`/book/${b.professional.slug}`}>{t("booking.confirmFindAnother")}</Link>
+        </Button>
+        <Button asChild variant="secondary">
           <Link to="/bookings">{t("booking.seeBookings")}</Link>
         </Button>
-      </Card>
-    </div>
+      </ResultCard>
+    );
+  }
+
+  if (b.status === "HELD")
+    return (
+      <ResultCard
+        title={t("booking.confirmHeldTitle")}
+        body={t("booking.confirmHeldBody", { time: b.holdExpiresAt ? f.time(b.holdExpiresAt) : "" })}
+      >
+        {summary}
+        <div className="mt-2 flex flex-col">{bookingsLink}</div>
+      </ResultCard>
+    );
+
+  const pending = b.status === "PENDING_ACCEPT";
+  const paid = b.price > 0;
+  const title = pending
+    ? paid
+      ? t("payment.success")
+      : t("booking.confirmRequestSent")
+    : t("booking.confirmed");
+  const how =
+    b.sessionType === "PHONE"
+      ? t("session.phoneSession")
+      : b.sessionType === "IN_PERSON"
+        ? t("session.inPersonSession")
+        : t("booking.confirmedBody");
+  return (
+    <ResultCard ok={!pending} title={title} body={pending ? t("booking.pendingAccept") : how}>
+      {summary}
+      {!pending && b.sessionType === "IN_PERSON" && b.contact?.clinicAddress && (
+        <p className="flex items-start gap-2 rounded-card border border-line p-3 text-left text-sm">
+          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden />
+          <span>
+            <span className="block font-medium text-navy">{t("bookings.clinicAddress")}</span>
+            {b.contact.clinicAddress}
+          </span>
+        </p>
+      )}
+      <div className="mt-2 flex flex-col">{bookingsLink}</div>
+    </ResultCard>
   );
 }
 
@@ -226,7 +325,7 @@ export function MockCheckoutPage() {
           {t("payment.mockBody")}
         </Alert>
         <p className="mt-6 text-sm text-ink-muted">HealConnect appointment</p>
-        <p className="text-3xl font-bold text-navy">{formatMoney(amount, currency)}</p>
+        <p className="text-3xl font-bold text-navy">{fmtMoney(amount, currency)}</p>
         <p className="mt-1 text-xs text-ink-muted">{ref}</p>
         <div className="mt-6 grid gap-2">
           <Button size="lg" loading={busy} onClick={() => complete("SUCCESSFUL")}>

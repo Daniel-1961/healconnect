@@ -36,14 +36,17 @@ export function ProLayout() {
         </Card>
       )}
       <div className="grid gap-6 lg:grid-cols-[220px_1fr]">
-        <nav aria-label={t("pro.portal")} className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:px-0">
+        <nav
+          aria-label={t("pro.portal")}
+          className="-mx-4 flex gap-1 overflow-x-auto px-4 lg:mx-0 lg:flex-col lg:px-0"
+        >
           {links.map((l) => (
             <NavLink
               key={l.to}
               to={l.to}
               end={l.end}
               className={({ isActive }) =>
-                `flex min-h-touch shrink-0 items-center gap-2 rounded-[10px] px-3 text-sm font-medium ${isActive ? "bg-teal text-white" : "text-ink hover:bg-surface"}`
+                `flex min-h-touch shrink-0 items-center gap-2 rounded-control px-3 text-sm font-medium ${isActive ? "bg-teal text-on-teal" : "text-ink hover:bg-surface"}`
               }
             >
               <l.icon className="h-4 w-4" aria-hidden />

@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { errMsg } from "../lib/errors";
 
 type Step =
   | { kind: "password" }
@@ -30,7 +31,7 @@ export default function LoginPage() {
     try {
       await fn();
     } catch (e) {
-      setError((e as Error).message);
+      setError(errMsg(e));
     } finally {
       setLoading(false);
     }

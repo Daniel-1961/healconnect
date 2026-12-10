@@ -7,6 +7,7 @@ import {
   SESSION_TYPES,
   type SessionType,
   phoneSchema,
+  LANGUAGE_CODES,
 } from "@healconnect/shared";
 import {
   Alert,
@@ -14,6 +15,7 @@ import {
   Card,
   Field,
   Input,
+  PhoneInput,
   RadioGroup,
   Select,
   Spinner,
@@ -29,6 +31,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../lib/api";
+import { LoadError } from "../../components/Query";
 import { apiErrorMessage } from "../../lib/forms";
 import { type ProMe, saveSection, useProMe } from "./api";
 
@@ -59,7 +62,12 @@ const MISSING_TO_STEP: Record<string, StepKey> = {
 export default function OnboardingPage() {
   const me = useProMe();
   const { t } = useTranslation();
-  if (!me.data) return <Spinner label={t("common.loading")} className="py-24" />;
+  if (!me.data)
+    return me.isError ? (
+      <LoadError headingLevel={1} onRetry={me.refetch} />
+    ) : (
+      <Spinner label={t("common.loading")} className="py-24" />
+    );
   return <Wizard me={me.data} />;
 }
 
@@ -210,7 +218,7 @@ function Wizard({ me }: { me: ProMe }) {
                 key={k}
                 type="button"
                 onClick={() => setStep(i)}
-                className={`min-h-[40px] shrink-0 rounded-full border px-4 text-sm font-medium ${i === step ? "border-teal bg-teal text-white" : "border-line bg-surface"}`}
+                className={`min-h-touch shrink-0 rounded-full border px-4 text-sm font-medium ${i === step ? "border-teal bg-teal text-on-teal" : "border-line-strong bg-surface"}`}
               >
                 {t(`pro.steps.${k}`)}
               </button>
@@ -331,11 +339,7 @@ function StepBody({
             </Select>
           </Field>
           <Field label={t("pro.phone")} hint={t("auth.phoneHint")}>
-            <Input
-              type="tel"
-              value={p.phone ?? ""}
-              onChange={(e) => setP({ phone: e.target.value.replace(/\s/g, "") })}
-            />
+            <PhoneInput value={p.phone ?? ""} onValueChange={(v) => setP({ phone: v })} />
           </Field>
         </div>
       );
@@ -499,7 +503,7 @@ function StepBody({
                     : [...(x.languages ?? []), v],
                 }))
               }
-              options={["am", "om", "en", "ti", "so"].map((v) => ({ value: v, label: t(`languages.${v}`) }))}
+              options={LANGUAGE_CODES.map((v) => ({ value: v, label: t(`languages.${v}`) }))}
             />
           </fieldset>
           <Field label={t("pro.yearsExperience")} className="max-w-[200px]">
@@ -580,12 +584,9 @@ function StepBody({
                 />
               </Field>
               <Field label={t("pro.clinicPhone")}>
-                <Input
-                  type="tel"
+                <PhoneInput
                   value={d.clinicPhone ?? ""}
-                  onChange={(e) =>
-                    setD((x) => ({ ...x, clinicPhone: e.target.value.replace(/\s/g, "") || undefined }))
-                  }
+                  onValueChange={(v) => setD((x) => ({ ...x, clinicPhone: v || undefined }))}
                 />
               </Field>
             </div>
@@ -795,7 +796,7 @@ function UploadBox({
       )}
       <label
         htmlFor={id}
-        className="mt-3 inline-flex min-h-touch cursor-pointer items-center gap-2 rounded-[10px] border border-line bg-surface px-4 text-sm font-semibold text-navy hover:bg-teal-soft"
+        className="mt-3 inline-flex min-h-touch cursor-pointer items-center gap-2 rounded-control border border-line-strong bg-surface px-4 text-sm font-semibold text-navy hover:bg-teal-soft"
       >
         <Upload className="h-4 w-4" aria-hidden />
         {busy ? t("common.loading") : t("pro.upload")}
