@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   Checkbox,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   Field,
@@ -28,8 +29,9 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { DataTable } from "../components/DataTable";
 import { api } from "../lib/api";
+import { LoadError } from "../components/Query";
+import { errMsg } from "../lib/errors";
 
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const etb = (n: number) => formatMoney(n, "ETB");
 
 interface Program {
@@ -85,11 +87,18 @@ function Applications() {
     queryKey: ["applications", status],
     queryFn: () => api.get<Application[]>("/sponsorship-applications", { status }),
   });
+  // Sponsorship decisions move a sponsor's money: they ask first (SAF-11)
+  const [deciding, setDeciding] = React.useState<{ id: string; approve: boolean; program: string } | null>(
+    null,
+  );
   const decide = useMutation({
     mutationFn: (p: { id: string; approve: boolean }) =>
       api.post(`/sponsorship-applications/${p.id}/decide`, { approve: p.approve }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["applications"] }),
-    onError: (e) => toast({ title: errMsg(e), tone: "error" }),
+    onSuccess: () => {
+      setDeciding(null);
+      toast({ title: t("common.saved"), tone: "success" });
+      void qc.invalidateQueries({ queryKey: ["applications"] });
+    },
   });
   return (
     <div className="space-y-3">
@@ -107,6 +116,8 @@ function Applications() {
       </div>
       {q.isLoading ? (
         <Spinner label={t("common.loading")} />
+      ) : q.isError && !q.data ? (
+        <LoadError onRetry={q.refetch} />
       ) : !q.data?.length ? (
         <EmptyState title={t("sponsorAdmin.noRequests")} />
       ) : (
@@ -123,13 +134,22 @@ function Applications() {
                 <p className="whitespace-pre-wrap text-ink">{a.reason}</p>
                 {a.status === "PENDING" ? (
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => decide.mutate({ id: a.id, approve: true })}>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        decide.reset();
+                        setDeciding({ id: a.id, approve: true, program: a.programName });
+                      }}
+                    >
                       {t("admin.approve")}
                     </Button>
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => decide.mutate({ id: a.id, approve: false })}
+                      onClick={() => {
+                        decide.reset();
+                        setDeciding({ id: a.id, approve: false, program: a.programName });
+                      }}
                     >
                       {t("admin.reject")}
                     </Button>
@@ -145,6 +165,23 @@ function Applications() {
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={!!deciding}
+        onOpenChange={(o) => !o && !decide.isPending && setDeciding(null)}
+        title={deciding?.approve ? t("admin.approveApplicationTitle") : t("admin.rejectApplicationTitle")}
+        description={
+          deciding?.approve
+            ? t("admin.approveApplicationBody", { program: deciding.program })
+            : t("admin.rejectApplicationBody")
+        }
+        confirmLabel={deciding?.approve ? t("admin.approve") : t("admin.reject")}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        tone={deciding?.approve ? "default" : "danger"}
+        loading={decide.isPending}
+        error={decide.isError ? errMsg(decide.error) : null}
+        onConfirm={() => deciding && decide.mutate(deciding)}
+      />
     </div>
   );
 }
@@ -196,7 +233,12 @@ export function SponsorPortalPage() {
     queryKey: ["sponsor-report"],
     queryFn: () => api.get<Report>("/sponsor/report"),
   });
-  if (!me.data) return <Spinner label={t("common.loading")} className="py-24" />;
+  if (!me.data)
+    return me.isError ? (
+      <LoadError headingLevel={1} onRetry={me.refetch} />
+    ) : (
+      <Spinner label={t("common.loading")} className="py-24" />
+    );
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
@@ -213,7 +255,13 @@ export function SponsorPortalPage() {
           <TabsTrigger value="programs">{t("sponsorAdmin.programs")}</TabsTrigger>
         </TabsList>
         <TabsContent value="report">
-          {report.data ? <ReportView report={report.data} /> : <Spinner label={t("common.loading")} />}
+          {report.data ? (
+            <ReportView report={report.data} />
+          ) : report.isError ? (
+            <LoadError headingLevel={3} onRetry={report.refetch} />
+          ) : (
+            <Spinner label={t("common.loading")} />
+          )}
         </TabsContent>
         <TabsContent value="requests">
           <Applications />
@@ -295,6 +343,8 @@ function SponsorsList() {
       </div>
       {q.isLoading ? (
         <Spinner label={t("common.loading")} />
+      ) : q.isError && !q.data ? (
+        <LoadError onRetry={q.refetch} />
       ) : !q.data?.length ? (
         <EmptyState title={t("sponsorAdmin.noSponsors")} />
       ) : (
@@ -549,12 +599,16 @@ function ProgramDialog({
     queryFn: () =>
       api.get<Paginated<ProfessionalCardDto>>("/professionals", { q: q || undefined, pageSize: 20 }),
   });
+  // Once created, a retry updates that programme instead of creating a second one (ADM-19)
+  const createdId = React.useRef<string | null>(null);
   const save = useMutation({
     mutationFn: async () => {
       const body = { ...form, description: form.description || null, eligibility: form.eligibility || null };
-      const p = program
-        ? await api.patch<Program>(`/admin/programs/${program.id}`, body)
+      const existingId = program?.id ?? createdId.current;
+      const p = existingId
+        ? await api.patch<Program>(`/admin/programs/${existingId}`, body)
         : await api.post<Program>(`/admin/sponsors/${sponsor.id}/programs`, body);
+      createdId.current = p.id;
       await api.put(`/admin/programs/${p.id}/professionals`, { professionalIds: pros });
     },
     onSuccess: () => {
@@ -615,6 +669,7 @@ function ProgramDialog({
         >
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("admin.search")} />
         </Field>
+        {list.isError && !list.data && <LoadError headingLevel={3} onRetry={list.refetch} />}
         <ul className="max-h-56 space-y-1 overflow-y-auto rounded-card border border-line p-2">
           {list.data?.items.map((p) => (
             <li key={p.id}>
@@ -661,7 +716,13 @@ function AdminReportDialog({ sponsor, onClose }: { sponsor: Sponsor; onClose: ()
       closeLabel={t("common.close")}
       className="sm:max-w-4xl"
     >
-      {q.data ? <ReportView report={q.data} /> : <Spinner label={t("common.loading")} />}
+      {q.data ? (
+        <ReportView report={q.data} />
+      ) : q.isError ? (
+        <LoadError headingLevel={3} onRetry={q.refetch} />
+      ) : (
+        <Spinner label={t("common.loading")} />
+      )}
     </Dialog>
   );
 }

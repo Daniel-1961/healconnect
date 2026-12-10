@@ -52,7 +52,12 @@ services:
     depends_on: *after-migrate
 
   web:
-    build: { context: ., dockerfile: apps/web/Dockerfile, args: { VITE_API_URL: "https://${API_HOST}" } }
+    build: { context: ., dockerfile: apps/web/Dockerfile, args: {
+            VITE_API_URL: "https://${API_HOST}",
+            VITE_ADMIN_URL: "https://${ADMIN_HOST}",
+            # Set to true only while staging runs PAYMENT_PROVIDER=mock
+            VITE_MOCK_PAYMENTS: "${VITE_MOCK_PAYMENTS:-false}",
+          } }
     environment:
       {
         API_ORIGIN: "https://${API_HOST}",

@@ -54,7 +54,7 @@ test("book a session and pay with the mock provider", async ({ page }) => {
   await loginWithEmail(page, "client3@example.com");
   await page.goto("/book/hanna-girma-3");
   await page.getByRole("button", { name: "Continue" }).click();
-  await page.locator("[role=radiogroup] button[role=radio]").first().click();
+  await page.getByRole("group", { name: "Available times" }).getByRole("button").first().click();
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByRole("button", { name: /^Pay / }).click();
   await page.waitForURL(/\/pay\/mock/);

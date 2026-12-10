@@ -32,12 +32,13 @@ import {
   TabsList,
   TabsTrigger,
   Textarea,
+  ThemeSwitcher,
   TimeSlotPicker,
   VerifiedBadge,
   useToast,
 } from "@healconnect/ui";
 import { formatEthiopian } from "@healconnect/shared";
-import { Info, Moon, Sun } from "lucide-react";
+import { Info } from "lucide-react";
 import * as React from "react";
 import { Link } from "react-router-dom";
 
@@ -53,7 +54,6 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function DesignPage() {
-  const [dark, setDark] = React.useState(false);
   const [dialog, setDialog] = React.useState(false);
   const [drawer, setDrawer] = React.useState(false);
   const [chips, setChips] = React.useState<string[]>(["VIDEO"]);
@@ -65,11 +65,6 @@ export default function DesignPage() {
   const [slot, setSlot] = React.useState<string | null>(null);
   const toast = useToast();
 
-  React.useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    return () => document.documentElement.classList.remove("dark");
-  }, [dark]);
-
   const days = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(Date.UTC(2026, 11, 7 + i, 9));
     return {
@@ -77,7 +72,13 @@ export default function DesignPage() {
       weekdayLabel: d.toLocaleDateString("en-US", { weekday: "short" }),
       dayLabel: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
       ethiopianLabel: formatEthiopian(d, "am").replace(/, \d+$/, ""),
-      slots: i === 2 ? [] : ["09:00", "10:00", "11:00", "14:00", "15:00", "16:00"].map((h) => ({ startsAt: `${d.toISOString().slice(0, 10)}T${h}`, label: h })),
+      slots:
+        i === 2
+          ? []
+          : ["09:00", "10:00", "11:00", "14:00", "15:00", "16:00"].map((h) => ({
+              startsAt: `${d.toISOString().slice(0, 10)}T${h}`,
+              label: h,
+            })),
     };
   });
 
@@ -88,10 +89,7 @@ export default function DesignPage() {
           <h1 className="text-3xl font-bold text-navy">Design system</h1>
           <p className="text-ink-muted">HealConnect components. Calm, simple, accessible.</p>
         </div>
-        <Button variant="secondary" onClick={() => setDark((d) => !d)}>
-          {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          {dark ? "Light mode" : "Dark mode"}
-        </Button>
+        <ThemeSwitcher label="Theme" labels={{ light: "Light", dark: "Dark", system: "Device" }} />
       </div>
 
       <Section title="Colors">
@@ -104,7 +102,11 @@ export default function DesignPage() {
             ["Page", "bg-page"],
             ["Muted text", "bg-ink-muted"],
             ["Line", "bg-line"],
+            ["Control edge", "bg-line-strong"],
             ["Danger", "bg-danger"],
+            ["Success", "bg-success"],
+            ["Rating", "bg-rating"],
+            ["Inverse", "bg-inverse"],
           ].map(([n, c]) => (
             <div key={n}>
               <div className={`h-16 rounded-card border border-line ${c}`} />
@@ -118,7 +120,9 @@ export default function DesignPage() {
         <h1 className="text-3xl font-bold text-navy">Find the right professional, privately.</h1>
         <p className="text-lg text-ink">Body large: plain words and short sentences.</p>
         <p className="text-ink-muted">Secondary text in gray #5B6770.</p>
-        <p lang="am" className="text-lg">{LONG_AM}</p>
+        <p lang="am" className="text-lg">
+          {LONG_AM}
+        </p>
         <p lang="om">Ogeessa fayyaa sammuu sirrii ta’e dhuunfaan argadhu.</p>
       </Section>
 
@@ -173,7 +177,13 @@ export default function DesignPage() {
       </Section>
 
       <Section title="Search and filters">
-        <SearchBar value={search} onChange={setSearch} placeholder="Name, concern or specialty" buttonLabel="Search" label="Search" />
+        <SearchBar
+          value={search}
+          onChange={setSearch}
+          placeholder="Name, concern or specialty"
+          buttonLabel="Search"
+          label="Search"
+        />
         <FilterChips
           label="Session type"
           selected={chips}
@@ -210,7 +220,8 @@ export default function DesignPage() {
 
       <Section title="Time slot picker">
         <TimeSlotPicker
-          label="Choose a date"
+          label="Days"
+          slotsLabel="Available times"
           days={days}
           selectedDate={date}
           onSelectDate={setDate}
@@ -230,13 +241,19 @@ export default function DesignPage() {
             typeLabel="Psychiatrist"
             canPrescribe
             prescribeLabel="Can prescribe medicine"
-            city="Addis Ababa"
             verifiedLabel="Verified"
             specializations={["Depression", "Anxiety", "Mood swings"]}
+            specializationsLabel="Specialty"
+            city="Addis Ababa"
             languages={["Amharic", "English"]}
-            sessionTypes={["VIDEO", "VOICE", "IN_PERSON"]}
-            sessionTypeLabels={{ VIDEO: "Video", VOICE: "Voice", IN_PERSON: "In person", CHAT: "Chat", PHONE: "Phone" }}
+            sessionTypes={[
+              { type: "VIDEO", label: "Video" },
+              { type: "VOICE", label: "Voice" },
+              { type: "CHAT", label: "Chat" },
+            ]}
+            sessionTypesLabel="Session types"
             rating={4.8}
+            reviewCount={31}
             ratingLabel="Rating 4.8 out of 5"
             reviewCountLabel="(31 reviews)"
             price={1200}
@@ -251,13 +268,17 @@ export default function DesignPage() {
             typeLabel="ክሊኒካል ሳይኮሎጂስት"
             canPrescribe={false}
             prescribeLabel=""
-            city="አዲስ አበባ"
             verifiedLabel="የተረጋገጠ"
             specializations={["ጭንቀት", "የስሜት ቁስለት"]}
+            specializationsLabel="ሙያ"
+            city="አዲስ አበባ"
             languages={["አማርኛ"]}
-            sessionTypes={["CHAT", "VOICE"]}
-            sessionTypeLabels={{ VIDEO: "ቪዲዮ", VOICE: "ድምፅ", IN_PERSON: "በአካል", CHAT: "ጽሑፍ", PHONE: "ስልክ" }}
+            sessionTypes={[
+              { type: "VIDEO", label: "ቪዲዮ" },
+              { type: "PHONE", label: "ስልክ" },
+            ]}
             rating={0}
+            reviewCount={0}
             ratingLabel="No rating"
             reviewCountLabel=""
             price={650}
@@ -286,10 +307,19 @@ export default function DesignPage() {
       <Section title="States">
         <div className="grid gap-4 md:grid-cols-3">
           <Card>
-            <EmptyState title="No upcoming sessions" description="When you book a session, it shows here." action={<Button>Find a professional</Button>} />
+            <EmptyState
+              title="No upcoming sessions"
+              description="When you book a session, it shows here."
+              action={<Button>Find a professional</Button>}
+            />
           </Card>
           <Card>
-            <ErrorState title="Something went wrong" description="Please check your internet and try again." retryLabel="Try again" onRetry={() => undefined} />
+            <ErrorState
+              title="Something went wrong"
+              description="Please check your internet and try again."
+              retryLabel="Try again"
+              onRetry={() => undefined}
+            />
           </Card>
           <Card className="space-y-3">
             <Skeleton className="h-6 w-2/3" />
@@ -301,25 +331,48 @@ export default function DesignPage() {
         <Alert tone="info" icon={Info} title="We hold this time for 15 minutes">
           Complete payment to confirm.
         </Alert>
-        <Alert tone="danger" title="Payment did not go through">No money was taken.</Alert>
+        <Alert tone="danger" title="Payment did not go through">
+          No money was taken.
+        </Alert>
       </Section>
 
       <Section title="Overlays">
         <div className="flex flex-wrap gap-3">
-          <Button variant="secondary" onClick={() => setDialog(true)}>Open dialog</Button>
-          <Button variant="secondary" onClick={() => setDrawer(true)}>Open drawer</Button>
-          <Button variant="secondary" onClick={() => toast({ title: "Saved", description: "Your changes are saved.", tone: "success" })}>
+          <Button variant="secondary" onClick={() => setDialog(true)}>
+            Open dialog
+          </Button>
+          <Button variant="secondary" onClick={() => setDrawer(true)}>
+            Open drawer
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={() => toast({ title: "Saved", description: "Your changes are saved.", tone: "success" })}
+          >
             Show toast
           </Button>
           <CrisisButton label="Need help now?" onClick={() => setDialog(true)} floating={false} />
         </div>
-        <Dialog open={dialog} onOpenChange={setDialog} title="Cancel this booking?" description="You will get 100% back." closeLabel="Close">
+        <Dialog
+          open={dialog}
+          onOpenChange={setDialog}
+          title="Cancel this booking?"
+          description="You will get 100% back."
+          closeLabel="Close"
+        >
           <div className="flex gap-2">
             <Button variant="danger">Yes, cancel</Button>
-            <Button variant="secondary" onClick={() => setDialog(false)}>Keep booking</Button>
+            <Button variant="secondary" onClick={() => setDialog(false)}>
+              Keep booking
+            </Button>
           </div>
         </Dialog>
-        <Drawer open={drawer} onOpenChange={setDrawer} title="Filters" closeLabel="Close" footer={<Button block>Show results</Button>}>
+        <Drawer
+          open={drawer}
+          onOpenChange={setDrawer}
+          title="Filters"
+          closeLabel="Close"
+          footer={<Button block>Show results</Button>}
+        >
           <p className="text-ink-muted">Filter content goes here.</p>
         </Drawer>
       </Section>

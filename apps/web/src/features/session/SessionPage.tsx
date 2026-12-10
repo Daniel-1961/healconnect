@@ -1,14 +1,26 @@
 // Session screen: waiting room -> call or chat -> end screen. Very simple and calm (Prompt 9).
 import type { ApiError, SessionJoinDto } from "@healconnect/shared";
-import { Button, Card, Dialog, Drawer, RadioGroup, Spinner, useToast } from "@healconnect/ui";
+import { Alert, Button, Card, Dialog, Drawer, RadioGroup, Spinner, useToast } from "@healconnect/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckCircle2, Clock, FileText, Flag, Lock, MessageCircle, PhoneOff, X } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  FileText,
+  Flag,
+  LifeBuoy,
+  Lock,
+  MessageCircle,
+  PhoneOff,
+  X,
+} from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { useCrisis } from "../../components/crisis-context";
 import { api } from "../../lib/api";
+import { apiErrorMessage } from "../../lib/forms";
 import { useSocket } from "../../lib/socket";
+import { useNow } from "../../lib/useNow";
 import { useAuth } from "../auth/auth-context";
 import { ReviewDialog } from "../reviews/ReviewDialog";
 import { type CallCredentials, CallView } from "./CallView";
@@ -40,6 +52,10 @@ export default function SessionPage() {
   const [confirmLeave, setConfirmLeave] = React.useState(false);
   const [left, setLeft] = React.useState(false);
   const [callKey, setCallKey] = React.useState(0);
+  // Messages that arrive while the chat is closed during a call (SES-09)
+  const [unread, setUnread] = React.useState(0);
+  const chatOpenRef = React.useRef(chatOpen);
+  chatOpenRef.current = chatOpen;
   const [now, setNow] = React.useState(Date.now());
   const warned = React.useRef(false);
   const j = join.data;
@@ -61,10 +77,13 @@ export default function SessionPage() {
       if (s === "ENDED") setEnded(true);
     });
     socket.on("session:presence", setPresence);
+    const onMessage = (m: { mine?: boolean }) => !m.mine && !chatOpenRef.current && setUnread((n) => n + 1);
+    socket.on("session:message", onMessage);
     return () => {
       socket.off("connect", doJoin);
       socket.off("session:status");
       socket.off("session:presence");
+      socket.off("session:message", onMessage);
     };
   }, [socket, j]);
 
@@ -86,7 +105,8 @@ export default function SessionPage() {
       setConfirmLeave(false);
       setEnded(true);
     },
-    onError: (e) => toast({ title: (e as Error).message, tone: "error" }),
+    // If ending fails, say so and stay in the session (SES-01)
+    onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
   });
   const leaveForNow = () => {
     setConfirmLeave(false);
@@ -108,24 +128,15 @@ export default function SessionPage() {
   }, [bookingId]);
 
   if (join.isLoading) return <Spinner label={t("session.joining")} className="py-32" />;
-  if (join.isError) {
-    const e = join.error as ApiError;
+  if (join.isError)
     return (
-      <Centered>
-        <Clock className="mx-auto h-12 w-12 text-teal" aria-hidden />
-        <h1 className="mt-4 text-xl font-bold text-navy">
-          {e.code === "TOO_EARLY"
-            ? t("session.tooEarly")
-            : e.code === "SESSION_OVER"
-              ? t("session.ended")
-              : e.message}
-        </h1>
-        <Button asChild className="mt-6">
-          <Link to={user?.role === "PROFESSIONAL" ? "/pro/bookings" : "/bookings"}>{t("common.back")}</Link>
-        </Button>
-      </Centered>
+      <CannotJoin
+        error={join.error as ApiError}
+        retrying={join.isFetching}
+        onRetry={() => void join.refetch()}
+        backTo={user?.role === "PROFESSIONAL" ? "/pro/bookings" : "/bookings"}
+      />
     );
-  }
   if (!j) return null;
   if (ended) return <EndScreen j={j} />;
   if (left)
@@ -174,17 +185,33 @@ export default function SessionPage() {
             <Button
               variant="ghost"
               size="icon"
-              aria-label={t("session.chat")}
-              onClick={() => setChatOpen(true)}
+              className="relative"
+              aria-label={
+                unread > 0
+                  ? `${t("session.chat")} (${t("session.newMessages", { count: unread })})`
+                  : t("session.chat")
+              }
+              onClick={() => {
+                setUnread(0);
+                setChatOpen(true);
+              }}
             >
-              <MessageCircle className="h-5 w-5" />
+              <MessageCircle className="h-5 w-5" aria-hidden />
+              {unread > 0 && (
+                <span
+                  className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-on-danger"
+                  aria-hidden
+                >
+                  {unread > 9 ? "9+" : unread}
+                </span>
+              )}
             </Button>
           )}
           {isPro && (
             <Button
               variant="ghost"
               size="icon"
-              aria-label={t("session.notes")}
+              aria-label={t("session.toolsTitle")}
               onClick={() => setNotesOpen(true)}
             >
               <FileText className="h-5 w-5" />
@@ -234,8 +261,31 @@ export default function SessionPage() {
             <>
               <h1 className="mt-6 text-2xl font-bold text-navy">{t("session.waitingTitle")}</h1>
               <p className="mt-2 max-w-sm text-ink-muted">{t("session.waitingBody")}</p>
+              {/* A few minutes past the start: what to do now (SES-05) */}
+              {now > new Date(j.startsAt).getTime() + LATE_AFTER_MS && (
+                <Alert
+                  tone="info"
+                  icon={LifeBuoy}
+                  title={t("session.lateTitle")}
+                  className="mt-6 max-w-sm text-left"
+                >
+                  <p>{t("session.lateBody")}</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button size="sm" variant="secondary" onClick={() => setChatOpen(true)}>
+                      {t("session.sendMessage")}
+                    </Button>
+                    <Button asChild size="sm" variant="secondary">
+                      <Link to="/support">{t("session.contactSupport")}</Link>
+                    </Button>
+                  </div>
+                </Alert>
+              )}
             </>
           )}
+          {/* Leave the waiting room; the session stays open to come back to */}
+          <Button variant="ghost" className="mt-4" onClick={leaveForNow}>
+            {t("session.leave")}
+          </Button>
         </div>
       ) : j.type === "CHAT" ? (
         <ChatPanel sessionId={j.sessionId} socket={socket} otherName={j.otherName} className="flex-1" />
@@ -302,6 +352,81 @@ export default function SessionPage() {
       </Dialog>
     </div>
   );
+}
+
+const LATE_AFTER_MS = 5 * 60_000;
+
+/**
+ * Why the session cannot be opened, in the reader's language, with Try again (SES-07). When it is only too
+ * early, a countdown runs and the page joins by itself when the room opens.
+ */
+function CannotJoin({
+  error,
+  retrying,
+  onRetry,
+  backTo,
+}: {
+  error: ApiError;
+  retrying: boolean;
+  onRetry: () => void;
+  backTo: string;
+}) {
+  const { t } = useTranslation();
+  const opensAt =
+    error.code === "TOO_EARLY"
+      ? Date.parse((error.details as { opensAt?: string } | undefined)?.opensAt ?? "")
+      : NaN;
+  const waiting = Number.isFinite(opensAt);
+  const now = useNow(waiting ? 1000 : 60_000);
+  const left = waiting ? Math.max(0, opensAt - now) : 0;
+  const tried = React.useRef(false);
+  React.useEffect(() => {
+    // A second's margin so the server's clock agrees
+    if (waiting && left === 0 && !tried.current) {
+      tried.current = true;
+      const id = setTimeout(onRetry, 1000);
+      return () => clearTimeout(id);
+    }
+  }, [waiting, left, onRetry]);
+  const title =
+    error.code === "TOO_EARLY"
+      ? t("session.tooEarly")
+      : error.code === "SESSION_OVER"
+        ? t("session.ended")
+        : apiErrorMessage(t, error);
+  return (
+    <Centered>
+      <Clock className="mx-auto h-12 w-12 text-teal" aria-hidden />
+      <h1 className="mt-4 text-xl font-bold text-navy">{title}</h1>
+      {waiting && left > 0 && (
+        <p className="mt-2 text-ink-muted">
+          <span role="timer" className="font-semibold tabular-nums text-navy">
+            {t("session.opensIn", { time: clock(left) })}
+          </span>
+          <span className="block">{t("session.joinsByItself")}</span>
+        </p>
+      )}
+      <div className="mt-6 grid gap-2">
+        {error.code !== "SESSION_OVER" && (
+          <Button size="lg" loading={retrying} onClick={onRetry}>
+            {t("common.retry")}
+          </Button>
+        )}
+        <Button asChild variant="ghost">
+          <Link to={backTo}>{t("common.back")}</Link>
+        </Button>
+      </div>
+    </Centered>
+  );
+}
+
+/** "9:05" or "1:02:05". */
+function clock(ms: number) {
+  const total = Math.ceil(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const sec = String(total % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
 }
 
 function Centered({ children }: { children: React.ReactNode }) {

@@ -37,7 +37,18 @@ export function DataTable<T extends { id: string }>({
 }) {
   const { t } = useTranslation();
   const pages = total && pageSize ? Math.max(1, Math.ceil(total / pageSize)) : 1;
-  if (error) return <ErrorState title={t("common.errorTitle")} retryLabel={t("common.retry")} onRetry={onRetry} />;
+  // A failed refresh keeps the rows on screen; only a failed first load shows the error.
+  if (error && !rows)
+    return (
+      <ErrorState
+        headingLevel={2}
+        title={t("common.errorTitle")}
+        description={t("common.errorBody")}
+        retryLabel={t("common.retry")}
+        onRetry={onRetry}
+        className="hc-card"
+      />
+    );
   return (
     <div className="hc-card overflow-hidden">
       <div className="overflow-x-auto">
@@ -79,15 +90,27 @@ export function DataTable<T extends { id: string }>({
           </tbody>
         </table>
       </div>
-      {!loading && rows?.length === 0 && <EmptyState title={emptyTitle ?? t("notifications.empty")} className="py-10" />}
+      {!loading && rows?.length === 0 && (
+        <EmptyState title={emptyTitle ?? t("admin.emptyList")} className="py-10" />
+      )}
       {onPage && pages > 1 && (
         <div className="flex items-center justify-between border-t border-line px-4 py-2 text-sm">
           <span className="text-ink-muted">{t("admin.pageOf", { page, pages })}</span>
           <div className="flex gap-2">
-            <Button size="sm" variant="secondary" disabled={(page ?? 1) <= 1} onClick={() => onPage((page ?? 1) - 1)}>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={(page ?? 1) <= 1}
+              onClick={() => onPage((page ?? 1) - 1)}
+            >
               {t("admin.previous")}
             </Button>
-            <Button size="sm" variant="secondary" disabled={(page ?? 1) >= pages} onClick={() => onPage((page ?? 1) + 1)}>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={(page ?? 1) >= pages}
+              onClick={() => onPage((page ?? 1) + 1)}
+            >
               {t("admin.next")}
             </Button>
           </div>
@@ -97,4 +120,9 @@ export function DataTable<T extends { id: string }>({
   );
 }
 
-export const fmtDate = (d: string | Date) => new Date(d).toLocaleString("en-GB", { timeZone: "Africa/Addis_Ababa", dateStyle: "medium", timeStyle: "short" });
+export const fmtDate = (d: string | Date) =>
+  new Date(d).toLocaleString("en-GB", {
+    timeZone: "Africa/Addis_Ababa",
+    dateStyle: "medium",
+    timeStyle: "short",
+  });

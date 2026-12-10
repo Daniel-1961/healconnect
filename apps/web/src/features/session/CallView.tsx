@@ -60,14 +60,31 @@ export function CallView({
   const [otherHere, setOtherHere] = React.useState(false);
   const [otherVideo, setOtherVideo] = React.useState(false);
   const [attemptKey, setAttemptKey] = React.useState(0);
+  // A blocked or missing microphone or camera gets its own instructions (SES-08)
+  const [mediaError, setMediaError] = React.useState<MediaProblem | null>(null);
+  // "Failed" after the call was up means it dropped: shown as "Call disconnected. Rejoin" (SES-09)
+  const everConnected = React.useRef(false);
 
   /** Make the room match what the user chose (after joining, after every reconnect, after a toggle). */
   const applyMedia = React.useCallback(
     async (room: Room) => {
       const lk = await import("livekit-client");
-      await room.localParticipant.setMicrophoneEnabled(wantMic.current).catch(() => undefined);
+      const ok = await room.localParticipant
+        .setMicrophoneEnabled(wantMic.current)
+        .then(() => true)
+        .catch((e: unknown) => {
+          if (wantMic.current) setMediaError(blocked(e) ? "micBlocked" : "micMissing");
+          return false;
+        });
+      if (ok) setMediaError((m) => (m === "micBlocked" || m === "micMissing" ? null : m));
       if (!voiceOnlySession) {
-        await room.localParticipant.setCameraEnabled(wantCamera.current).catch(() => undefined);
+        await room.localParticipant.setCameraEnabled(wantCamera.current).catch((e: unknown) => {
+          if (!wantCamera.current) return;
+          // No camera: the call carries on with voice, and says why
+          wantCamera.current = false;
+          setVoiceOnly(true);
+          setMediaError(blocked(e) ? "camBlocked" : "camMissing");
+        });
         const cam = room.localParticipant.getTrackPublication(lk.Track.Source.Camera);
         if (wantCamera.current && cam?.track && localVideo.current) cam.track.attach(localVideo.current);
       }
@@ -187,6 +204,7 @@ export function CallView({
             return;
           }
           joined = true;
+          everConnected.current = true;
           poorSince.current = null;
           setPhase("connected");
           setOtherHere(room.remoteParticipants.size > 0);
@@ -248,7 +266,7 @@ export function CallView({
   const showVideo = !voiceOnly && otherHere && otherVideo;
   return (
     <div
-      className="relative flex min-h-0 flex-1 flex-col bg-navy"
+      className="relative flex min-h-0 flex-1 flex-col bg-inverse"
       data-call-phase={phase}
       data-voice-only={voiceOnly}
       data-muted={muted}
@@ -262,8 +280,8 @@ export function CallView({
           className={showVideo ? "absolute inset-0 h-full w-full object-contain" : "hidden"}
         />
         {!showVideo && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-white">
-            <span className="flex h-28 w-28 animate-breathe items-center justify-center rounded-full bg-white/10">
+          <div className="absolute inset-0 flex flex-col items-center justify-center text-center text-inverse-fg">
+            <span className="flex h-28 w-28 animate-breathe items-center justify-center rounded-full bg-inverse-fg/10">
               {phase === "reconnecting" ? (
                 <WifiOff className="h-12 w-12" aria-hidden />
               ) : (
@@ -271,7 +289,7 @@ export function CallView({
               )}
             </span>
             <p className="mt-5 text-xl font-semibold">{otherName}</p>
-            {phase === "connecting" && <p className="mt-1 text-white/70">{t("session.joining")}</p>}
+            {phase === "connecting" && <p className="mt-1 text-inverse-fg/70">{t("session.joining")}</p>}
           </div>
         )}
         <video
@@ -290,15 +308,37 @@ export function CallView({
         {phase === "reconnecting" && <Alert tone="warning">{t("session.reconnecting")}</Alert>}
         {phase === "failed" && (
           <Alert tone="warning">
-            <p>{t("session.connectFailed")}</p>
+            <p>{everConnected.current ? t("session.callDropped") : t("session.connectFailed")}</p>
             <Button
               size="sm"
               variant="secondary"
               className="mt-2"
               onClick={() => setAttemptKey((k) => k + 1)}
             >
-              {t("common.retry")}
+              {everConnected.current ? t("session.rejoin") : t("common.retry")}
             </Button>
+          </Alert>
+        )}
+        {connected && mediaError && (
+          <Alert tone="warning">
+            <p>{t(`session.media.${mediaError}`)}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  const camera = mediaError === "camBlocked" || mediaError === "camMissing";
+                  setMediaError(null);
+                  if (camera) cameraBackOn();
+                  else if (roomRef.current) void applyMedia(roomRef.current);
+                }}
+              >
+                {t("common.retry")}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setMediaError(null)}>
+                {t("common.close")}
+              </Button>
+            </div>
           </Alert>
         )}
         {connected && autoVoice && (
@@ -318,7 +358,7 @@ export function CallView({
           </Alert>
         )}
       </div>
-      <div className="flex items-center justify-center gap-4 bg-navy/90 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className="flex items-center justify-center gap-4 bg-inverse/90 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <CallButton
           label={muted ? t("session.unmute") : t("session.mute")}
           onClick={toggleMute}
@@ -335,14 +375,16 @@ export function CallView({
             {voiceOnly ? <VideoOff className="h-6 w-6" /> : <Video className="h-6 w-6" />}
           </CallButton>
         )}
-        <button
-          type="button"
+        <Button
+          variant="danger"
+          size="icon"
           onClick={onHangUp}
           aria-label={t("session.end")}
-          className="flex h-16 w-16 items-center justify-center rounded-full bg-danger text-white hover:bg-danger/90"
+          title={t("session.end")}
+          className="h-16 w-16 rounded-full"
         >
-          <PhoneOff className="h-7 w-7" />
-        </button>
+          <PhoneOff className="h-7 w-7" aria-hidden />
+        </Button>
       </div>
     </div>
   );
@@ -359,16 +401,23 @@ function CallButton({
   active?: boolean;
   children: React.ReactNode;
 }) {
+  // The shared icon button (SES-16), round and larger for the call bar
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="icon"
       onClick={onClick}
       aria-label={label}
       aria-pressed={active}
       title={label}
-      className={`flex h-14 w-14 items-center justify-center rounded-full ${active ? "bg-white text-navy" : "bg-white/15 text-white hover:bg-white/25"}`}
+      className={`h-14 w-14 rounded-full ${active ? "bg-inverse-fg text-inverse hover:bg-inverse-fg/90" : "bg-inverse-fg/15 text-inverse-fg hover:bg-inverse-fg/25"}`}
     >
       {children}
-    </button>
+    </Button>
   );
 }
+
+type MediaProblem = "micBlocked" | "micMissing" | "camBlocked" | "camMissing";
+/** The browser or the person said no, as opposed to no device being there. */
+const blocked = (e: unknown) =>
+  ["NotAllowedError", "SecurityError"].includes((e as { name?: string })?.name ?? "");

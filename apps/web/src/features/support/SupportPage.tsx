@@ -1,14 +1,18 @@
 // FR-25: 24/7 support: call center number, crisis lines, and chat with support agents (Socket.IO).
-import type { CrisisLineDto } from "@healconnect/shared";
-import { Alert, Button, Card, EmptyState, Field, Input, Textarea } from "@healconnect/ui";
+import { fmtPhone } from "@healconnect/shared";
+import { Alert, Button, Card, Field, Input, PageHeader, Textarea } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageCircle, Phone, Send } from "lucide-react";
+import { MessageCircle, Phone } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
+import { apiErrorMessage } from "../../lib/forms";
+import { ChatComposer, type ChatItem, ChatThread, useOutbox } from "../../components/chat/Chat";
+import { LoadError } from "../../components/Query";
 import { useSocket } from "../../lib/socket";
 import { useAuth } from "../auth/auth-context";
+import { CrisisLineRow, useCrisisLines } from "./crisis";
 
 interface Ticket {
   id: string;
@@ -27,49 +31,41 @@ interface Msg {
 export default function SupportPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const crisis = useQuery({
-    queryKey: ["crisis-lines"],
-    queryFn: () => api.get<{ lines: CrisisLineDto[]; callCenter: string | null }>("/crisis-lines"),
-  });
-  const [active, setActive] = React.useState<string | null>(null);
+  const { lines, callCenter } = useCrisisLines();
+  // ?ticket= opens a conversation directly, for example from the "Support replied" notification
+  const [params] = useSearchParams();
+  const [active, setActive] = React.useState<string | null>(params.get("ticket"));
   const tickets = useQuery({
     queryKey: ["my-tickets"],
     queryFn: () => api.get<Ticket[]>("/support/tickets"),
     enabled: !!user,
   });
   return (
-    <div className="hc-container max-w-3xl space-y-6 py-8">
-      <div>
-        <h1 className="text-2xl font-bold text-navy">{t("support.title")}</h1>
-        <p className="text-ink-muted">{t("support.subtitle")}</p>
-      </div>
-      <Alert tone="danger">{t("support.crisisNote")}</Alert>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {crisis.data?.callCenter && (
-          <Card className="flex flex-col justify-between gap-3">
-            <Phone className="h-6 w-6 text-teal" aria-hidden />
-            <p className="font-semibold text-navy">{t("support.callUs")}</p>
-            <Button asChild size="lg">
-              <a href={`tel:${crisis.data.callCenter}`}>{crisis.data.callCenter}</a>
-            </Button>
-          </Card>
-        )}
-        <Card>
-          <ul className="space-y-2">
-            {crisis.data?.lines.map((l) => (
-              <li key={l.id} className="flex items-center justify-between gap-2">
-                <span className="text-sm text-ink">{l.name}</span>
-                <a
-                  href={`tel:${l.phone}`}
-                  className="rounded-full bg-danger px-3 py-1 text-sm font-semibold text-white"
-                >
-                  {l.phone}
-                </a>
-              </li>
-            ))}
-          </ul>
+    <div className="hc-container-reading space-y-6 py-8">
+      <PageHeader title={t("support.title")} description={t("support.subtitle")} className="mb-0" />
+      {callCenter && (
+        <Card className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-2 font-semibold text-navy">
+            <Phone className="h-5 w-5 text-teal" aria-hidden />
+            {t("support.callUs")}
+          </p>
+          <Button asChild size="lg">
+            <a href={`tel:${callCenter}`}>{fmtPhone(callCenter)}</a>
+          </Button>
         </Card>
-      </div>
+      )}
+      <section aria-labelledby="crisis-heading" className="space-y-3">
+        <Alert tone="danger">
+          <span id="crisis-heading">{t("support.crisisNote")}</span>
+        </Alert>
+        <ul className="space-y-2">
+          {lines.map((l) => (
+            <li key={l.id}>
+              <CrisisLineRow line={l} />
+            </li>
+          ))}
+        </ul>
+      </section>
       <Card>
         <h2 className="flex items-center gap-2 text-lg font-semibold text-navy">
           <MessageCircle className="h-5 w-5 text-teal" aria-hidden />
@@ -83,10 +79,15 @@ export default function SupportPage() {
             </Button>
           </div>
         ) : active ? (
-          <TicketChat id={active} onBack={() => setActive(null)} />
+          <TicketChat id={active} onBack={() => setActive(null)} onStartNew={() => setActive(null)} />
         ) : (
           <>
             <NewTicket onCreated={setActive} />
+            {tickets.isError && !tickets.data && (
+              <div className="mt-6">
+                <LoadError headingLevel={3} onRetry={tickets.refetch} />
+              </div>
+            )}
             {(tickets.data?.length ?? 0) > 0 && (
               <div className="mt-6">
                 <h3 className="font-semibold text-navy">{t("support.yourChats")}</h3>
@@ -133,6 +134,7 @@ function NewTicket({ onCreated }: { onCreated: (id: string) => void }) {
   });
   return (
     <form className="mt-4 space-y-3" onSubmit={(e) => (e.preventDefault(), create.mutate())}>
+      {create.isError && <Alert tone="danger">{apiErrorMessage(t, create.error)}</Alert>}
       <Field label={t("support.subject")}>
         <Input
           value={subject}
@@ -152,19 +154,23 @@ function NewTicket({ onCreated }: { onCreated: (id: string) => void }) {
   );
 }
 
-function TicketChat({ id, onBack }: { id: string; onBack: () => void }) {
+/**
+ * One support conversation on the shared chat (SES-12, SES-16): messages show at once and can be sent
+ * again, with times. A closed conversation offers a new one instead of a message box.
+ */
+function TicketChat({ id, onBack, onStartNew }: { id: string; onBack: () => void; onStartNew: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const socket = useSocket();
   const key = React.useMemo(() => ["ticket", id], [id]);
   const q = useQuery({
     queryKey: key,
-    queryFn: () => api.get<{ messages: Msg[] }>(`/support/tickets/${id}/messages`),
+    queryFn: () =>
+      api.get<{ ticket: { status: string }; messages: Msg[] }>(`/support/tickets/${id}/messages`),
   });
-  const [text, setText] = React.useState("");
   const add = React.useCallback(
     (m: Msg) =>
-      qc.setQueryData<{ messages: Msg[] }>(key, (old) =>
+      qc.setQueryData<{ ticket: { status: string }; messages: Msg[] }>(key, (old) =>
         old && !old.messages.some((x) => x.id === m.id) ? { ...old, messages: [...old.messages, m] } : old,
       ),
     [qc, key],
@@ -181,45 +187,45 @@ function TicketChat({ id, onBack }: { id: string; onBack: () => void }) {
       socket.off("support:message", onMsg);
     };
   }, [socket, id, add]);
-  const send = useMutation({
-    mutationFn: () => api.post<Msg>(`/support/tickets/${id}/messages`, { body: text }),
-    onSuccess: (m) => {
-      setText("");
-      add(m);
-    },
-  });
+  const sendFn = React.useCallback(
+    (body: string) => api.post<Msg>(`/support/tickets/${id}/messages`, { body }),
+    [id],
+  );
+  const outbox = useOutbox(sendFn, add);
+  const closed = ["RESOLVED", "CLOSED"].includes(q.data?.ticket.status ?? "");
+  const items: ChatItem[] = (q.data?.messages ?? []).map((m) => ({
+    id: m.id,
+    mine: m.mine,
+    createdAt: m.createdAt,
+    author: m.mine ? undefined : t("support.team"),
+    content: <span className="whitespace-pre-wrap break-words">{m.body}</span>,
+  }));
+
   return (
     <div className="mt-4">
       <Button variant="ghost" size="sm" onClick={onBack}>
         {t("common.back")}
       </Button>
-      <div
-        className="mt-2 max-h-[50vh] space-y-2 overflow-y-auto rounded-card bg-page p-3"
-        aria-live="polite"
-      >
-        {q.data?.messages.length === 0 && <EmptyState title={t("support.noChats")} />}
-        {q.data?.messages.map((m) => (
-          <div key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"}`}>
-            <div
-              className={`max-w-[80%] rounded-2xl px-3.5 py-2 ${m.mine ? "bg-teal text-white" : "bg-surface shadow-soft"}`}
-            >
-              {!m.mine && <p className="text-xs font-semibold text-teal-dark">{t("support.team")}</p>}
-              <p className="whitespace-pre-wrap">{m.body}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-      <form className="mt-3 flex gap-2" onSubmit={(e) => (e.preventDefault(), text.trim() && send.mutate())}>
-        <Input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder={t("session.chatPlaceholder")}
-          aria-label={t("session.chatPlaceholder")}
-        />
-        <Button type="submit" size="icon" aria-label={t("session.send")} loading={send.isPending}>
-          <Send className="h-5 w-5" />
-        </Button>
-      </form>
+      <ChatThread
+        className="mt-2 max-h-[50vh] rounded-card bg-page p-3"
+        items={items}
+        pending={outbox.pending}
+        onRetry={outbox.retry}
+        loading={q.isLoading}
+        error={q.isError && !q.data}
+        onReload={() => void q.refetch()}
+        emptyText={t("support.noChats")}
+      />
+      {closed ? (
+        <div className="mt-3 rounded-card border border-line p-4 text-center">
+          <p className="text-ink-muted">{t("support.closedNote")}</p>
+          <Button className="mt-3" onClick={onStartNew}>
+            {t("support.startNew")}
+          </Button>
+        </div>
+      ) : (
+        q.data && <ChatComposer id={`support-input-${id}`} className="mt-3" onSend={outbox.send} />
+      )}
     </div>
   );
 }

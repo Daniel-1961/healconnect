@@ -1,10 +1,13 @@
 // Public prescription check (QR code on the PDF points here). No patient data is shown.
+import { ApiError, TIMEZONE_ADDIS } from "@healconnect/shared";
 import { Card, Spinner } from "@healconnect/ui";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useParams } from "react-router-dom";
 import { api } from "../../lib/api";
+import { LoadError } from "../../components/Query";
+import { useFormat } from "../../lib/format";
 
 interface Check {
   valid: boolean;
@@ -17,6 +20,8 @@ interface Check {
 }
 
 export default function VerifyRxPage() {
+  // Ethiopian prescriptions: dates in Addis Ababa time, wherever the pharmacist's device is set (SES-15)
+  const f = useFormat(TIMEZONE_ADDIS);
   const { code } = useParams();
   const { t } = useTranslation();
   const q = useQuery({
@@ -25,6 +30,12 @@ export default function VerifyRxPage() {
     retry: false,
   });
   if (q.isLoading) return <Spinner label={t("common.loading")} className="py-24" />;
+  if (q.isError && !(q.error instanceof ApiError && q.error.status === 404))
+    return (
+      <div className="hc-container-narrow py-12">
+        <LoadError headingLevel={1} onRetry={q.refetch} />
+      </div>
+    );
   const d = q.data;
   return (
     <div className="hc-container flex justify-center py-12">
@@ -53,13 +64,13 @@ export default function VerifyRxPage() {
               <dt className="text-ink-muted">{t("rx.license")}</dt>
               <dd className="font-medium">{d.licenseNumber}</dd>
               <dt className="text-ink-muted">{t("rx.issuedOn")}</dt>
-              <dd className="font-medium">{d.issuedAt ? new Date(d.issuedAt).toLocaleDateString() : ""}</dd>
+              <dd className="font-medium">{d.issuedAt ? f.date(d.issuedAt) : ""}</dd>
             </dl>
             <ul className="mt-4 space-y-1 rounded-lg bg-page p-3 text-sm">
               {d.items?.map((it, i) => (
                 <li key={i}>
                   <span className="font-medium">{it.medicine}</span> · {it.dose} · {it.frequency} ·{" "}
-                  {it.durationDays}
+                  {t("rx.daysCount", { count: it.durationDays })}
                 </li>
               ))}
             </ul>

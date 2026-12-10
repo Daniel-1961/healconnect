@@ -1,12 +1,15 @@
 import { Spinner } from "@healconnect/ui";
 import * as React from "react";
-import { createBrowserRouter, Outlet, ScrollRestoration } from "react-router-dom";
+import { createBrowserRouter, Navigate, Outlet, ScrollRestoration } from "react-router-dom";
 import { CrisisProvider } from "./components/crisis-context";
 import { AppLayout } from "./components/layout/AppLayout";
 import { RequireAuth } from "./features/auth/RequireAuth";
 import { ProLayout } from "./features/pro/ProLayout";
 import i18n from "./i18n";
 import { NotFoundPage } from "./pages/NotFoundPage";
+import { RouteErrorPage } from "./pages/RouteErrorPage";
+
+const MOCK_PAYMENTS = import.meta.env.DEV || import.meta.env.VITE_MOCK_PAYMENTS === "true";
 
 // Pages are lazy-loaded to keep the first download small on 3G (Prompt 0 rule 10).
 const lazy = (load: () => Promise<{ default: React.ComponentType }>) => {
@@ -30,6 +33,12 @@ function Root() {
 export const router = createBrowserRouter([
   {
     element: <Root />,
+    // Root failed: the crisis provider is gone with it, so the error page brings its own
+    errorElement: (
+      <CrisisProvider>
+        <RouteErrorPage />
+      </CrisisProvider>
+    ),
     children: [
       {
         // Call screen: full screen, no header/footer
@@ -42,6 +51,7 @@ export const router = createBrowserRouter([
       },
       {
         element: <AppLayout />,
+        errorElement: <RouteErrorPage />,
         children: [
           { path: "/", element: lazy(() => import("./pages/HomePage")) },
           { path: "/find", element: lazy(() => import("./features/discovery/FindPage")) },
@@ -122,6 +132,7 @@ export const router = createBrowserRouter([
                   import("./features/pro/ProBookingsEarnings").then((m) => ({ default: m.ProBookingsPage })),
                 ),
               },
+              { path: "bookings/:id", element: lazy(() => import("./features/pro/ProBookingPage")) },
               {
                 path: "earnings",
                 element: lazy(() =>
@@ -129,11 +140,13 @@ export const router = createBrowserRouter([
                 ),
               },
               {
-                path: "calendar",
+                path: "availability",
                 element: lazy(() =>
                   import("./features/pro/ProPages").then((m) => ({ default: m.ProCalendarPage })),
                 ),
               },
+              // Old address, kept for bookmarks and sent messages
+              { path: "calendar", element: <Navigate to="/pro/availability" replace /> },
             ],
           },
           { path: "/book/:slug", element: lazy(() => import("./features/booking/BookingPage")) },
@@ -167,13 +180,26 @@ export const router = createBrowserRouter([
               </RequireAuth>
             ),
           },
+          // WEB-30: the test checkout only in development, or in builds made for mock payments
+          ...(MOCK_PAYMENTS
+            ? [
+                {
+                  path: "/pay/mock",
+                  element: lazy(() =>
+                    import("./features/booking/PaymentPages").then((m) => ({ default: m.MockCheckoutPage })),
+                  ),
+                },
+              ]
+            : []),
+          { path: "/match", element: lazy(() => import("./features/matching/MatchPage")) },
           {
-            path: "/pay/mock",
-            element: lazy(() =>
-              import("./features/booking/PaymentPages").then((m) => ({ default: m.MockCheckoutPage })),
+            path: "/saved",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() => import("./features/discovery/SavedPage"))}
+              </RequireAuth>
             ),
           },
-          { path: "/match", element: lazy(() => import("./features/matching/MatchPage")) },
           {
             path: "/documents",
             element: (
@@ -190,7 +216,10 @@ export const router = createBrowserRouter([
               <RequireAuth>{lazy(() => import("./features/notifications/NotificationsPage"))}</RequireAuth>
             ),
           },
-          { path: "/design", element: lazy(() => import("./pages/DesignPage")) },
+          // WEB-30: the component gallery is for development only
+          ...(import.meta.env.DEV
+            ? [{ path: "/design", element: lazy(() => import("./pages/DesignPage")) }]
+            : []),
           { path: "/login", element: lazy(() => import("./features/auth/LoginPage")) },
           { path: "/signup", element: lazy(() => import("./features/auth/SignupPage")) },
           { path: "/forgot-password", element: lazy(() => import("./features/auth/PasswordPages")) },
@@ -203,7 +232,7 @@ export const router = createBrowserRouter([
           {
             path: "/account",
             element: (
-              <RequireAuth roles={["CLIENT"]}>
+              <RequireAuth roles={["CLIENT", "PROFESSIONAL"]}>
                 {lazy(() => import("./features/account/AccountPage"))}
               </RequireAuth>
             ),

@@ -790,6 +790,10 @@ adminRouter.get(
         client: clients.nickname,
         isAnonymous: reviews.isAnonymous,
         reports: sql<number>`(SELECT count(*)::int FROM ${reviewReports} WHERE ${reviewReports.reviewId} = ${reviews.id})`,
+        // ADM-15: why it was reported, not only how often
+        reportReasons: sql<
+          string[]
+        >`(SELECT coalesce(array_agg(${reviewReports.reason} ORDER BY ${reviewReports.createdAt}), '{}') FROM ${reviewReports} WHERE ${reviewReports.reviewId} = ${reviews.id})`,
       })
       .from(reviews)
       .innerJoin(professionals, eq(professionals.id, reviews.professionalId))
@@ -952,12 +956,24 @@ adminRouter.post(
     res.status(201).json(row);
   }),
 );
+/** SAF-10: the website must always have a crisis number to show. The last active line cannot go. */
+async function assertNotLastActiveLine(id: string) {
+  const active = await db
+    .select({ id: crisisLines.id })
+    .from(crisisLines)
+    .where(eq(crisisLines.isActive, true));
+  if (active.length === 1 && active[0]!.id === id)
+    throw conflict("Add or switch on another crisis line first", "LAST_CRISIS_LINE");
+}
+
 adminRouter.put(
   "/admin/crisis-lines/:id",
   ah(async (req, res) => {
+    const input = parse(crisisSchema, req.body);
+    if (input.isActive === false) await assertNotLastActiveLine(req.params.id!);
     const [row] = await db
       .update(crisisLines)
-      .set(parse(crisisSchema, req.body))
+      .set(input)
       .where(eq(crisisLines.id, req.params.id!))
       .returning();
     if (!row) throw notFound();
@@ -968,6 +984,7 @@ adminRouter.put(
 adminRouter.delete(
   "/admin/crisis-lines/:id",
   ah(async (req, res) => {
+    await assertNotLastActiveLine(req.params.id!);
     await db.delete(crisisLines).where(eq(crisisLines.id, req.params.id!));
     await audit(req, "crisis_line.delete", "crisis_line", req.params.id);
     res.status(204).end();

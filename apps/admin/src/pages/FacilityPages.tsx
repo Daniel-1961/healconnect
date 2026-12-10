@@ -3,11 +3,11 @@
 // FacilitiesAdminPage: for platform admins (create, edit, activate, add facility admins).
 import { formatDate, formatTime, type FacilityDto, type OpdHoursDto } from "@healconnect/shared";
 import {
-  Alert,
   Badge,
   Button,
   Card,
   Checkbox,
+  ConfirmDialog,
   Dialog,
   Field,
   Input,
@@ -25,9 +25,10 @@ import { Plus, Trash2 } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { DataTable } from "../components/DataTable";
+import { LoadError } from "../components/Query";
 import { api } from "../lib/api";
+import { errMsg } from "../lib/errors";
 
-const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const weekdayName = (d: number, lng: string) =>
   new Date(Date.UTC(2024, 0, 7 + d)).toLocaleDateString(
     lng === "am" ? "am-ET" : lng === "om" ? "om-ET" : "en-US",
@@ -39,7 +40,7 @@ export function FacilityPortalPage() {
   const { t } = useTranslation();
   const q = useQuery({ queryKey: ["facility-me"], queryFn: () => api.get<FacilityDto>("/facility/me") });
   if (q.isLoading) return <Spinner label={t("common.loading")} className="py-24" />;
-  if (!q.data) return <Alert tone="danger">{errMsg(q.error)}</Alert>;
+  if (!q.data) return <LoadError headingLevel={1} onRetry={q.refetch} />;
   const f = q.data;
   return (
     <div className="space-y-4">
@@ -155,10 +156,14 @@ function StaffList({ f }: { f: FacilityDto }) {
     },
     onError: (e) => toast({ title: errMsg(e), tone: "error" }),
   });
+  const [removing, setRemoving] = React.useState<{ id: string; name: string } | null>(null);
   const remove = useMutation({
     mutationFn: (id: string) => api.delete(`/facility/staff/${id}`),
-    onSuccess: refresh,
-    onError: (e) => toast({ title: errMsg(e), tone: "error" }),
+    onSuccess: () => {
+      setRemoving(null);
+      toast({ title: t("common.saved"), tone: "success" });
+      refresh();
+    },
   });
   return (
     <div className="space-y-4">
@@ -204,7 +209,10 @@ function StaffList({ f }: { f: FacilityDto }) {
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => remove.mutate(p.id)}
+                    onClick={() => {
+                      remove.reset();
+                      setRemoving({ id: p.id, name: [p.title, p.fullName].filter(Boolean).join(" ") });
+                    }}
                     aria-label={`${t("facility.remove")} ${p.fullName}`}
                   >
                     <Trash2 className="h-4 w-4" aria-hidden />
@@ -216,6 +224,19 @@ function StaffList({ f }: { f: FacilityDto }) {
           );
         })}
       </ul>
+      <ConfirmDialog
+        open={!!removing}
+        onOpenChange={(o) => !o && !remove.isPending && setRemoving(null)}
+        title={t("admin.removeStaffTitle", { name: removing?.name ?? "" })}
+        description={t("admin.removeStaffBody")}
+        confirmLabel={t("facility.remove")}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        tone="danger"
+        loading={remove.isPending}
+        error={remove.isError ? errMsg(remove.error) : null}
+        onConfirm={() => removing && remove.mutate(removing.id)}
+      />
       {editing && (
         <OpdDialog
           professionalId={editing}

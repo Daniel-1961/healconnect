@@ -18,13 +18,24 @@ module.exports = {
           DEFAULT: "rgb(var(--hc-ink) / <alpha-value>)",
           muted: "rgb(var(--hc-ink-muted) / <alpha-value>)",
         },
-        line: "rgb(var(--hc-line) / <alpha-value>)",
+        line: {
+          DEFAULT: "rgb(var(--hc-line) / <alpha-value>)",
+          strong: "rgb(var(--hc-line-strong) / <alpha-value>)",
+        },
         danger: {
           DEFAULT: "rgb(var(--hc-danger) / <alpha-value>)",
           soft: "rgb(var(--hc-danger-soft) / <alpha-value>)",
         },
         success: "rgb(var(--hc-success) / <alpha-value>)",
         warning: "rgb(var(--hc-warning) / <alpha-value>)",
+        rating: "rgb(var(--hc-rating) / <alpha-value>)",
+        "on-teal": "rgb(var(--hc-on-teal) / <alpha-value>)",
+        "on-danger": "rgb(var(--hc-on-danger) / <alpha-value>)",
+        inverse: {
+          DEFAULT: "rgb(var(--hc-inverse) / <alpha-value>)",
+          fg: "rgb(var(--hc-on-inverse) / <alpha-value>)",
+        },
+        scrim: "rgb(var(--hc-scrim) / <alpha-value>)",
       },
       fontFamily: {
         sans: ["Inter", "Noto Sans Ethiopic", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
@@ -34,6 +45,10 @@ module.exports = {
       },
       borderRadius: {
         card: "12px",
+        control: "10px", // buttons, inputs, selects
+      },
+      opacity: {
+        disabled: "0.5", // one disabled look for every control
       },
       boxShadow: {
         soft: "0 1px 2px rgb(15 42 68 / 0.04), 0 4px 16px rgb(15 42 68 / 0.06)",

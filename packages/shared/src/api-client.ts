@@ -27,12 +27,27 @@ export interface ApiClientOptions {
   client?: "web" | "mobile";
 }
 
+/** Ordinary requests give up after this long (not uploads). */
+export const REQUEST_TIMEOUT_MS = 30_000;
+
+export type RestoreResult = "ok" | "signed-out" | "unreachable";
+
 type Query = Record<string, string | number | boolean | undefined | null | string[]>;
 
 export function createApiClient(opts: ApiClientOptions) {
-  let refreshing: Promise<boolean> | null = null;
+  let refreshing: Promise<RestoreResult> | null = null;
 
+  /** Boolean form, for retrying a request after a 401. */
   async function refresh(): Promise<boolean> {
+    return (await restore()) === "ok";
+  }
+
+  /**
+   * Get a new access token from the refresh token. "signed-out" when the server says no; "unreachable" for
+   * a network failure, a timeout or a server error, so a screen can offer Try again instead of the login
+   * page (WEB-20).
+   */
+  async function restore(): Promise<RestoreResult> {
     if (!refreshing) {
       refreshing = (async () => {
         try {
@@ -46,13 +61,13 @@ export function createApiClient(opts: ApiClientOptions) {
             },
             body: JSON.stringify(refreshToken ? { refreshToken } : {}),
           });
-          if (!res.ok) return false;
+          if (!res.ok) return res.status >= 500 || res.status === 429 ? "unreachable" : "signed-out";
           const data = (await res.json()) as { accessToken: string; refreshToken?: string };
           opts.setAccessToken(data.accessToken);
           if (data.refreshToken && opts.setRefreshToken) await opts.setRefreshToken(data.refreshToken);
-          return true;
+          return "ok";
         } catch {
-          return false;
+          return "unreachable";
         } finally {
           setTimeout(() => (refreshing = null), 0);
         }
@@ -79,6 +94,7 @@ export function createApiClient(opts: ApiClientOptions) {
     body?: unknown,
     query?: Query,
     retry = true,
+    asBlob = false,
   ): Promise<T> {
     const headers: Record<string, string> = {};
     const token = opts.getAccessToken();
@@ -93,14 +109,24 @@ export function createApiClient(opts: ApiClientOptions) {
       headers,
       credentials: "include",
       body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body),
+      // A stalled request must end, so screens can show "Try again" (SAF-02). Uploads may take longer on 3G.
+      signal:
+        !isForm && typeof AbortSignal !== "undefined" && "timeout" in AbortSignal
+          ? AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+          : undefined,
     });
 
     if (res.status === 401 && retry && !path.startsWith("/auth/")) {
-      if (await refresh()) return request<T>(method, path, body, query, false);
-      opts.setAccessToken(null);
-      opts.onUnauthorized?.();
+      const r = await restore();
+      if (r === "ok") return request<T>(method, path, body, query, false, asBlob);
+      // Only a real "no" ends the session; a network hiccup during the refresh keeps it
+      if (r === "signed-out") {
+        opts.setAccessToken(null);
+        opts.onUnauthorized?.();
+      }
     }
     if (res.status === 204) return undefined as T;
+    if (asBlob && res.ok) return (await res.blob()) as T;
     const text = await res.text();
     const data: unknown = text ? JSON.parse(text) : undefined;
     if (!res.ok) {
@@ -122,7 +148,10 @@ export function createApiClient(opts: ApiClientOptions) {
     patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body ?? {}),
     delete: <T>(path: string) => request<T>("DELETE", path),
     upload: <T>(path: string, form: FormData) => request<T>("POST", path, form),
+    /** A file (CSV export and the like) with the same sign-in renewal and errors as other requests (ADM-14) */
+    download: (path: string, query?: Query) => request<Blob>("GET", path, undefined, query, true, true),
     refresh,
+    restore,
   };
 }
 

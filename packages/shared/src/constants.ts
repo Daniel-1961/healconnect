@@ -22,6 +22,24 @@ export const PROFESSIONAL_TYPES = [
 export type ProfessionalType = (typeof PROFESSIONAL_TYPES)[number];
 export const canPrescribe = (t: ProfessionalType): boolean => t === "PSYCHIATRIST";
 
+// When a session can be joined (FR-14): from 10 minutes before the start until 15 minutes after the end.
+// The API enforces it; the screens use the same numbers to show and hide Join.
+export const JOIN_EARLY_MINUTES = 10;
+export const GRACE_AFTER_END_MINUTES = 15;
+export function joinWindow(b: { startsAt: string | Date; endsAt: string | Date }) {
+  return {
+    opensAt: new Date(b.startsAt).getTime() - JOIN_EARLY_MINUTES * 60_000,
+    closesAt: new Date(b.endsAt).getTime() + GRACE_AFTER_END_MINUTES * 60_000,
+  };
+}
+
+// Smallest payout a professional can ask for (the payout form and the API use the same number)
+export const MIN_PAYOUT_ETB = 100;
+
+// Client document uploads: the same limits as the API (10 MB; PDF, JPEG, PNG), checked before sending
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const CLIENT_UPLOAD_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
+
 // FR-13: session types
 export const SESSION_TYPES = ["VIDEO", "VOICE", "CHAT", "PHONE", "IN_PERSON"] as const;
 export type SessionType = (typeof SESSION_TYPES)[number];
@@ -70,6 +88,8 @@ export const LANGUAGES = [
   { code: "so", name: "Somali", native: "Soomaali" },
 ] as const;
 
+export const LANGUAGE_CODES = LANGUAGES.map((l) => l.code);
+
 export const UI_LOCALES = ["en", "am", "om"] as const;
 export type UiLocale = (typeof UI_LOCALES)[number];
 
@@ -108,5 +128,11 @@ export const TIMEZONE_ADDIS = "Africa/Addis_Ababa";
 export const SLOT_HOLD_MINUTES = 15; // FR-13
 export const MANUAL_ACCEPT_HOURS = 12; // Prompt 7
 export const DISCREET_PAYMENT_DESCRIPTION = "HealConnect appointment"; // FR-16
+
+// Choice lists for forms (CON-11, CON-12): screens import these instead of keeping their own copies.
+export const FAMILY_RELATIONSHIPS = ["CHILD", "PARENT", "SPOUSE", "SIBLING", "RELATIVE", "OTHER"] as const;
+/** Document kinds a client can upload (the others are professional application files). */
+export const CLIENT_DOCUMENT_KINDS = ["DIAGNOSIS", "PRESCRIPTION", "LAB_RESULT", "OTHER"] as const;
+export const PAYOUT_METHODS = ["TELEBIRR", "BANK"] as const;
 
 export const REVIEW_TAGS = ["good_listener", "on_time", "explains_clearly", "made_me_feel_safe"] as const;

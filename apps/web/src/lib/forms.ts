@@ -1,4 +1,4 @@
-import { ApiError } from "@healconnect/shared";
+import { errorKey } from "@healconnect/shared";
 import type { TFunction } from "i18next";
 import type { FieldError } from "react-hook-form";
 
@@ -17,8 +17,7 @@ export function fieldError(t: TFunction, name: string, err?: FieldError): string
   return t(FIELD_KEYS[name] ?? "validation.required");
 }
 
-/** Message for an API error. Server messages are already plain and short. */
+/** Translated message for any failed request (CON-05): by error code, then by status, then "check your internet". */
 export function apiErrorMessage(t: TFunction, e: unknown): string {
-  if (e instanceof ApiError) return e.message;
-  return t("common.errorBody");
+  return t(errorKey(e));
 }

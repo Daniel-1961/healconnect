@@ -179,6 +179,19 @@ bookingRouter.get(
   }),
 );
 
+// One booking, for the professional's booking page: notes, shared documents and prescriptions (PRO-02)
+bookingRouter.get(
+  "/pro/bookings/:id",
+  requireProfessional,
+  ah(async (req, res) => {
+    const professionalId = professionalIdOf(req);
+    const b = await bookingFor(req.params.id!, { kind: "professional", professionalId });
+    if (!b) throw notFound("Booking not found", "BOOKING_NOT_FOUND");
+    const [dto] = await toBookingDtos([b], { kind: "professional", professionalId });
+    res.json(dto);
+  }),
+);
+
 const proAction = (
   fn: (bookingId: string, professionalId: string, userId: string, body: unknown) => Promise<unknown>,
   action: string,

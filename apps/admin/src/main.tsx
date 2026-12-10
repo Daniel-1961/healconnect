@@ -11,6 +11,7 @@ import * as React from "react";
 import ReactDOM from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import { Layout } from "./components/Layout";
+import { RouteError } from "./components/RouteError";
 import { AuthProvider } from "./lib/auth";
 
 const lazy = (load: () => Promise<{ default: React.ComponentType }>) => {
@@ -25,9 +26,10 @@ const named = <K extends string>(load: () => Promise<Record<K, React.ComponentTy
   lazy(() => load().then((m) => ({ default: m[name] })));
 
 const router = createBrowserRouter([
-  { path: "/login", element: lazy(() => import("./pages/LoginPage")) },
+  { path: "/login", element: lazy(() => import("./pages/LoginPage")), errorElement: <RouteError /> },
   {
     element: <Layout />,
+    errorElement: <RouteError />,
     children: [
       { path: "/", element: lazy(() => import("./pages/DashboardPage")) },
       {

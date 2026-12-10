@@ -1,50 +1,36 @@
 // Prompt 7: My bookings (upcoming, past). Join, change time, cancel within policy, one-tap rebook, pay now,
 // rate, free follow-up, contact details (section 5).
-import {
-  type BookingDto,
-  type PaymentStartDto,
-  dualTime,
-  formatEthiopian,
-  formatMoney,
-} from "@healconnect/shared";
+import { type BookingDto, type PaymentStartDto, fmtMoney, fmtPhone, joinWindow } from "@healconnect/shared";
 import {
   Alert,
   Avatar,
-  Badge,
   Button,
   Card,
   Dialog,
   EmptyState,
   ErrorState,
   Skeleton,
+  StatusBadge,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-  TimeSlotPicker,
   sessionTypeIcons,
   useToast,
 } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, MapPin, Phone } from "lucide-react";
+import { CalendarPlus, Clock, type LucideIcon, Mail, MapPin, Phone } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "../../lib/api";
+import { BookingTime } from "./BookingTime";
 import { apiErrorMessage } from "../../lib/forms";
+import { useFormat } from "../../lib/format";
+import { useNow } from "../../lib/useNow";
 import { PhoneSessionPanel, inPhoneWindow } from "../session/PhoneSessionPanel";
 import { ReviewDialog } from "../reviews/ReviewDialog";
-import { clientTimezone, useSlotDays } from "./useSlots";
-
-const TONE: Record<string, "success" | "warning" | "danger" | "neutral" | "teal"> = {
-  CONFIRMED: "success",
-  PENDING_ACCEPT: "warning",
-  HELD: "warning",
-  COMPLETED: "teal",
-  CANCELLED: "neutral",
-  REFUNDED: "neutral",
-  NO_SHOW: "danger",
-};
+import { RescheduleDialog } from "./RescheduleDialog";
 
 export default function MyBookingsPage() {
   const { t } = useTranslation();
@@ -116,22 +102,30 @@ function BookingList({ scope }: { scope: "upcoming" | "past" }) {
 }
 
 function BookingCard({ b }: { b: BookingDto }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [moveOpen, setMoveOpen] = React.useState(false);
   const [reviewOpen, setReviewOpen] = React.useState(false);
-  const tz = clientTimezone();
-  const times = dualTime(b.startsAt, tz);
   const Icon = sessionTypeIcons[b.sessionType];
-  const minutesToStart = (new Date(b.startsAt).getTime() - Date.now()) / 60_000;
+  const fmt = useFormat();
+  const held = b.status === "HELD" && !!b.holdExpiresAt;
+  // Every second while a hold counts down, otherwise often enough for Join to appear on time (WEB-10)
+  const now = useNow(held ? 1000 : 15_000);
   const online = ["VIDEO", "VOICE", "CHAT"].includes(b.sessionType);
-  const canJoin =
-    b.status === "CONFIRMED" && online && minutesToStart <= 10 && new Date(b.endsAt).getTime() > Date.now();
-  const holdValid =
-    b.status === "HELD" && b.holdExpiresAt && new Date(b.holdExpiresAt).getTime() > Date.now();
+  const { opensAt, closesAt } = joinWindow(b);
+  const confirmedOnline = b.status === "CONFIRMED" && online;
+  const canJoin = confirmedOnline && now >= opensAt && now < closesAt;
+  const minutesToOpen = Math.ceil((opensAt - now) / 60_000);
+  const holdLeft = held ? new Date(b.holdExpiresAt!).getTime() - now : 0;
+  const holdValid = held && holdLeft > 0;
+  const holdEnded = held && holdLeft <= 0;
   const refresh = () => qc.invalidateQueries({ queryKey: ["bookings"] });
+  // When the hold runs out, ask the server once, so the card shows the booking as it now is
+  React.useEffect(() => {
+    if (holdEnded) void qc.invalidateQueries({ queryKey: ["bookings"] });
+  }, [holdEnded, qc]);
 
   const cancel = useMutation({
     mutationFn: () => api.post(`/bookings/${b.id}/cancel`, {}),
@@ -165,22 +159,16 @@ function BookingCard({ b }: { b: BookingDto }) {
               </p>
               <p className="text-sm text-ink-muted">{t(`types.${b.professional.type}`)}</p>
             </div>
-            <Badge tone={TONE[b.status] ?? "neutral"}>{t(`bookings.status.${b.status}`)}</Badge>
+            <StatusBadge family="booking" status={b.status} t={t} />
           </div>
-          <p className="mt-2 font-medium text-ink">{times.local}</p>
-          {!times.same && (
-            <p className="text-sm text-ink-muted">
-              {t("common.addisTime")}: {times.addis}
-            </p>
-          )}
+          <BookingTime startsAt={b.startsAt} className="mt-2 block" />
           <p className="text-sm text-ink-muted">
-            {formatEthiopian(new Date(b.startsAt), i18n.language as "en" | "am" | "om")} ·{" "}
             <span className="inline-flex items-center gap-1">
               <Icon className="h-3.5 w-3.5" aria-hidden />
               {t(`sessionTypes.${b.sessionType}`)}
             </span>{" "}
             · {t("common.minutes", { count: b.durationMinutes })} ·{" "}
-            {b.price === 0 ? t("common.free") : formatMoney(b.price, b.currency)}
+            {b.price === 0 ? t("common.free") : fmtMoney(b.price, b.currency)}
           </p>
           {b.client.displayName && b.client.displayName.includes("(") && (
             <p className="text-sm text-ink-muted">{b.client.displayName}</p>
@@ -194,31 +182,51 @@ function BookingCard({ b }: { b: BookingDto }) {
         </Alert>
       )}
       {holdValid && (
-        <Alert className="mt-4" tone="warning">
-          {t("booking.holdNotice")}
+        <Alert className="mt-4" tone="warning" icon={Clock}>
+          {/* role=timer is not read out every second; the time is read when the reader reaches it */}
+          <span role="timer" className="font-semibold tabular-nums">
+            {t("booking.holdExpires", { time: countdown(holdLeft) })}
+          </span>
+          <span className="block">{t("bookings.holdPayHint")}</span>
+        </Alert>
+      )}
+      {holdEnded && (
+        <Alert className="mt-4" tone="danger">
+          {t("booking.holdExpired")}
         </Alert>
       )}
       {b.contact && (
+        // Every detail with its own label; the clinic and the direct phone can both be there (WEB-12)
         <div className="mt-4 rounded-card bg-page p-4 text-sm">
           <p className="font-semibold text-navy">{t("bookings.contactTitle")}</p>
-          {b.contact.clinicAddress && (
-            <p className="mt-1 flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-teal" aria-hidden />
-              {b.contact.clinicAddress}
-            </p>
-          )}
-          {(b.contact.clinicPhone || b.contact.personalPhone) && (
-            <p className="mt-1 flex items-center gap-2">
-              <Phone className="h-4 w-4 text-teal" aria-hidden />
-              <a
-                href={`tel:${b.contact.clinicPhone ?? b.contact.personalPhone}`}
-                className="text-teal underline"
-              >
-                {b.contact.clinicPhone ?? b.contact.personalPhone}
-              </a>
-            </p>
-          )}
-          {b.contact.personalEmail && <p className="mt-1">{b.contact.personalEmail}</p>}
+          <dl className="mt-2 space-y-2">
+            {b.contact.clinicAddress && (
+              <ContactRow icon={MapPin} label={t("bookings.clinicAddress")}>
+                {b.contact.clinicAddress}
+              </ContactRow>
+            )}
+            {b.contact.clinicPhone && (
+              <ContactRow icon={Phone} label={t("bookings.clinicPhone")}>
+                <a href={`tel:${b.contact.clinicPhone}`} className="text-teal-dark underline">
+                  {fmtPhone(b.contact.clinicPhone)}
+                </a>
+              </ContactRow>
+            )}
+            {b.contact.personalPhone && b.contact.personalPhone !== b.contact.clinicPhone && (
+              <ContactRow icon={Phone} label={t("bookings.personalPhone")}>
+                <a href={`tel:${b.contact.personalPhone}`} className="text-teal-dark underline">
+                  {fmtPhone(b.contact.personalPhone)}
+                </a>
+              </ContactRow>
+            )}
+            {b.contact.personalEmail && (
+              <ContactRow icon={Mail} label={t("bookings.personalEmail")}>
+                <a href={`mailto:${b.contact.personalEmail}`} className="break-all text-teal-dark underline">
+                  {b.contact.personalEmail}
+                </a>
+              </ContactRow>
+            )}
+          </dl>
         </div>
       )}
       {b.sessionType === "PHONE" &&
@@ -235,12 +243,21 @@ function BookingCard({ b }: { b: BookingDto }) {
             <Link to={`/session/${b.id}`}>{t("bookings.join")}</Link>
           </Button>
         )}
-        {b.status === "CONFIRMED" && online && !canJoin && minutesToStart > 10 && (
-          <span className="self-center text-sm text-ink-muted">{t("bookings.joinSoon")}</span>
+        {confirmedOnline && now < opensAt && (
+          <span className="self-center text-sm text-ink-muted">
+            {minutesToOpen <= 60
+              ? t("bookings.joinOpensIn", { minutes: minutesToOpen })
+              : t("bookings.joinSoon")}
+          </span>
         )}
         {holdValid && (
           <Button onClick={() => payNow.mutate()} loading={payNow.isPending}>
             {t("bookings.payNow")}
+          </Button>
+        )}
+        {holdEnded && (
+          <Button asChild>
+            <Link to={`/book/${b.professional.slug}`}>{t("booking.confirmFindAnother")}</Link>
           </Button>
         )}
         {b.canReschedule && (
@@ -260,9 +277,16 @@ function BookingCard({ b }: { b: BookingDto }) {
                 {t("bookings.review")}
               </Button>
             )}
-            <Button asChild variant="secondary">
-              <Link to={`/book/${b.professional.slug}?followUp=1`}>{t("bookings.followUp")}</Link>
-            </Button>
+            {b.followUpUntil && (
+              <Button asChild variant="secondary">
+                <Link to={`/book/${b.professional.slug}?followUp=1`}>{t("bookings.followUp")}</Link>
+              </Button>
+            )}
+            {b.followUpUntil && (
+              <span className="self-center text-sm text-ink-muted">
+                {t("bookings.followUpUntil", { date: fmt.date(b.followUpUntil) })}
+              </span>
+            )}
           </>
         )}
         {["COMPLETED", "CANCELLED", "NO_SHOW", "REFUNDED"].includes(b.status) && (
@@ -299,7 +323,16 @@ function BookingCard({ b }: { b: BookingDto }) {
           </Button>
         </div>
       </Dialog>
-      {moveOpen && <RescheduleDialog b={b} onClose={() => (setMoveOpen(false), void refresh())} />}
+      {moveOpen && (
+        <RescheduleDialog
+          b={b}
+          endpoint={`/bookings/${b.id}/reschedule`}
+          title={t("bookings.reschedule")}
+          successMessage={t("common.saved")}
+          onClose={() => setMoveOpen(false)}
+          onMoved={() => void refresh()}
+        />
+      )}
       {reviewOpen && b.sessionId && (
         <ReviewDialog sessionId={b.sessionId} onClose={() => setReviewOpen(false)} />
       )}
@@ -307,50 +340,28 @@ function BookingCard({ b }: { b: BookingDto }) {
   );
 }
 
-function RescheduleDialog({ b, onClose }: { b: BookingDto; onClose: () => void }) {
-  const { t } = useTranslation();
-  const toast = useToast();
-  const slots = useSlotDays(b.professional.id, b.durationMinutes);
-  const [date, setDate] = React.useState<string | null>(null);
-  const [slot, setSlot] = React.useState<string | null>(null);
-  const move = useMutation({
-    mutationFn: () => api.post(`/bookings/${b.id}/reschedule`, { startsAt: slot }),
-    onSuccess: () => {
-      toast({ title: t("common.saved"), tone: "success" });
-      onClose();
-    },
-    onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
-  });
+function ContactRow({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: LucideIcon;
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
-    <Dialog
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title={t("bookings.reschedule")}
-      closeLabel={t("common.close")}
-    >
-      {slots.isLoading ? (
-        <Skeleton className="h-40" />
-      ) : (
-        <TimeSlotPicker
-          label={t("booking.chooseTime")}
-          days={slots.days}
-          selectedDate={date ?? slots.days.find((d) => d.slots.length)?.date ?? null}
-          onSelectDate={setDate}
-          selectedSlot={slot}
-          onSelectSlot={setSlot}
-          emptyLabel={t("booking.noSlots")}
-        />
-      )}
-      <Button
-        block
-        size="lg"
-        className="mt-4"
-        disabled={!slot}
-        loading={move.isPending}
-        onClick={() => move.mutate()}
-      >
-        {t("common.save")}
-      </Button>
-    </Dialog>
+    <div className="flex gap-2">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-teal" aria-hidden />
+      <div className="min-w-0">
+        <dt className="text-xs text-ink-muted">{label}</dt>
+        <dd className="text-ink">{children}</dd>
+      </div>
+    </div>
   );
+}
+
+/** "14:05" for minutes and seconds left. */
+function countdown(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }

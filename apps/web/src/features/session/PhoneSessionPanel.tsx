@@ -1,5 +1,6 @@
 // Masked phone session (FR-18): the system calls both sides, or gives a temporary number to dial.
 // Real numbers are never shown. Visible from 10 minutes before the start until 15 minutes after the end.
+import { joinWindow } from "@healconnect/shared";
 import { Alert, Button, useToast } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Phone, PhoneCall } from "lucide-react";
@@ -14,9 +15,8 @@ interface PhoneStatus {
 }
 
 export function inPhoneWindow(b: { startsAt: string; endsAt: string }, now = Date.now()) {
-  return (
-    now >= new Date(b.startsAt).getTime() - 10 * 60_000 && now <= new Date(b.endsAt).getTime() + 15 * 60_000
-  );
+  const { opensAt, closesAt } = joinWindow(b);
+  return now >= opensAt && now <= closesAt;
 }
 
 export function PhoneSessionPanel({ bookingId }: { bookingId: string }) {

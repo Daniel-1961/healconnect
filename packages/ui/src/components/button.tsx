@@ -5,14 +5,14 @@ import * as React from "react";
 import { cn } from "../lib/cn";
 
 export const buttonVariants = cva(
-  "inline-flex max-w-full items-center justify-center gap-2 text-center rounded-[10px] font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50 select-none",
+  "inline-flex max-w-full items-center justify-center gap-2 text-center rounded-control font-semibold transition-colors disabled:pointer-events-none disabled:opacity-disabled select-none",
   {
     variants: {
       variant: {
-        primary: "bg-teal text-white hover:bg-teal-dark active:bg-teal-dark",
+        primary: "bg-teal text-on-teal hover:bg-teal-dark active:bg-teal-dark",
         secondary: "border border-line bg-surface text-navy hover:bg-teal-soft",
         ghost: "text-navy hover:bg-teal-soft",
-        danger: "bg-danger text-white hover:bg-danger/90",
+        danger: "bg-danger text-on-danger hover:bg-danger/90",
         link: "text-teal underline-offset-4 hover:underline px-0 min-h-0",
       },
       size: {
