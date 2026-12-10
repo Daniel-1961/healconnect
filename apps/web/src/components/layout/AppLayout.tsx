@@ -5,6 +5,7 @@ import {
   LanguageSwitcher,
   Popover,
   ThemeSwitcher,
+  useTheme,
   useToast,
 } from "@healconnect/ui";
 import {
@@ -17,7 +18,9 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   Settings,
+  Sun,
   UserRound,
   Wallet,
 } from "lucide-react";
@@ -102,6 +105,25 @@ function useLogout() {
   }, [logout, navigate, toast, t]);
 }
 
+function ThemeToggleButton() {
+  const { t } = useTranslation();
+  const { resolved, setPreference } = useTheme();
+  const isDark = resolved === "dark";
+  const nextLabel = isDark ? t("common.themeLight") : t("common.themeDark");
+  return (
+    <button
+      type="button"
+      onClick={() => setPreference(isDark ? "light" : "dark")}
+      aria-label={`${t("common.theme")}: ${nextLabel}`}
+      title={`${t("common.theme")}: ${nextLabel}`}
+      aria-pressed={isDark}
+      className="flex h-11 w-11 items-center justify-center rounded-full text-navy transition-colors hover:bg-page"
+    >
+      {isDark ? <Sun className="h-5 w-5" aria-hidden /> : <Moon className="h-5 w-5" aria-hidden />}
+    </button>
+  );
+}
+
 function AccountMenu() {
   const { t } = useTranslation();
   const links = useAccountLinks();
@@ -184,6 +206,7 @@ export function AppLayout() {
         { to: "/support", label: t("nav.support") },
       ]
     : [
+        { to: "/", label: t("nav.home") },
         { to: "/find", label: t("nav.find") },
         { to: "/match", label: t("nav.getMatched") },
         { to: "/how-it-works", label: t("nav.howItWorks") },
@@ -206,6 +229,7 @@ export function AppLayout() {
               <NavLink
                 key={l.to}
                 to={l.to}
+                end={l.to === "/"}
                 className={({ isActive }) =>
                   `inline-flex min-h-touch items-center rounded-lg px-3 text-sm font-medium ${isActive ? "bg-teal-soft text-teal-dark" : "text-ink hover:bg-page"}`
                 }
@@ -218,6 +242,7 @@ export function AppLayout() {
             <div className="hidden sm:block">
               <LanguageSwitcher value={i.language} onChange={changeLanguage} label={t("nav.language")} />
             </div>
+            <ThemeToggleButton />
             {user ? (
               <>
                 <Link
@@ -263,7 +288,7 @@ export function AppLayout() {
         <LanguageSwitcher value={i.language} onChange={changeLanguage} label={t("nav.language")} />
         <nav className="mt-4 flex flex-col gap-1" aria-label={t("nav.menu")}>
           {[
-            { to: "/", label: t("nav.home") },
+            ...(isPro ? [{ to: "/", label: t("nav.home") }] : []),
             ...links,
             ...(user
               ? []
