@@ -1,12 +1,13 @@
-// Secure chat: text and voice messages, typing indicator, read status (FR-14).
-import { Button } from "@healconnect/ui";
+// Secure chat: text and voice messages, typing indicator, read status (FR-14). Built on the shared chat
+// (components/chat), so a message shows at once and a failed one can be sent again (SES-02).
+import { Alert, Button } from "@healconnect/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CheckCheck, Mic, Send, Square } from "lucide-react";
+import { Mic, Square } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import type { Socket } from "socket.io-client";
+import { ChatComposer, type ChatItem, ChatThread, useOutbox } from "../../components/chat/Chat";
 import { api } from "../../lib/api";
-import { useFormat } from "../../lib/format";
 
 export interface ChatMessage {
   id: string;
@@ -30,22 +31,25 @@ export function ChatPanel({
   className?: string;
 }) {
   const { t } = useTranslation();
-  const f = useFormat();
   const qc = useQueryClient();
-  const key = ["messages", sessionId];
-  const { data: messages = [] } = useQuery({
+  const key = React.useMemo(() => ["messages", sessionId], [sessionId]);
+  const q = useQuery({
     queryKey: key,
     queryFn: () => api.get<ChatMessage[]>(`/sessions/${sessionId}/messages`),
   });
-  const [text, setText] = React.useState("");
   const [otherTyping, setOtherTyping] = React.useState(false);
-  const listRef = React.useRef<HTMLDivElement>(null);
   const typingTimer = React.useRef<ReturnType<typeof setTimeout>>();
+
+  const add = React.useCallback(
+    (m: ChatMessage) =>
+      qc.setQueryData<ChatMessage[]>(key, (old = []) => (old.some((x) => x.id === m.id) ? old : [...old, m])),
+    [qc, key],
+  );
 
   React.useEffect(() => {
     if (!socket) return;
     const onMsg = (m: ChatMessage) => {
-      qc.setQueryData<ChatMessage[]>(key, (old = []) => (old.some((x) => x.id === m.id) ? old : [...old, m]));
+      add(m);
       if (!m.mine) socket.emit("session:read", { sessionId });
     };
     const onTyping = ({ typing }: { typing: boolean }) => setOtherTyping(typing);
@@ -62,99 +66,97 @@ export function ChatPanel({
       socket.off("session:typing", onTyping);
       socket.off("session:read", onRead);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [socket, sessionId]);
+  }, [socket, sessionId, add, qc, key]);
 
-  React.useEffect(() => {
-    listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [messages.length, otherTyping]);
+  // Live connection first; on a weak network, the REST endpoint. Either way the message is confirmed.
+  const sendFn = React.useCallback(
+    async (body: string) => {
+      socket?.emit("session:typing", { sessionId, typing: false });
+      // The server answers { ok, id }; the message itself comes back over the live connection
+      const ack: { ok: boolean; id?: string } = socket?.connected
+        ? await socket
+            .timeout(10_000)
+            .emitWithAck("session:message", { sessionId, body })
+            .catch(() => ({ ok: false }))
+        : { ok: false };
+      if (ack.ok && ack.id) return { id: ack.id };
+      return api.post<ChatMessage>(`/sessions/${sessionId}/messages`, { body });
+    },
+    [socket, sessionId],
+  );
+  const onSent = React.useCallback(
+    (m: ChatMessage | { id: string }) => {
+      if ("kind" in m) return void add(m);
+      // Not arrived over the connection yet: load the list so the confirmed message shows
+      if (!qc.getQueryData<ChatMessage[]>(key)?.some((x) => x.id === m.id))
+        void qc.invalidateQueries({ queryKey: key });
+    },
+    [add, qc, key],
+  );
+  const [voiceError, setVoiceError] = React.useState<string>();
+  const outbox = useOutbox(sendFn, onSent);
 
-  const send = async () => {
-    const body = text.trim();
-    if (!body) return;
-    setText("");
-    socket?.emit("session:typing", { sessionId, typing: false });
-    const ack = socket?.connected
-      ? await socket.emitWithAck("session:message", { sessionId, body }).catch(() => ({ ok: false }))
-      : { ok: false };
-    if (!ack.ok) {
-      // Weak network fallback: REST
-      await api.post(`/sessions/${sessionId}/messages`, { body });
-      await qc.invalidateQueries({ queryKey: key });
-    }
-  };
+  const items: ChatItem[] = (q.data ?? []).map((m) => ({
+    id: m.id,
+    mine: m.mine,
+    createdAt: m.createdAt,
+    readAt: m.readAt,
+    content:
+      m.kind === "VOICE" ? (
+        <VoiceMessage sessionId={sessionId} id={m.id} seconds={m.voiceSeconds ?? 0} />
+      ) : (
+        <span className="whitespace-pre-wrap break-words">{m.body}</span>
+      ),
+  }));
 
   return (
     <div className={`flex min-h-0 flex-col ${className}`}>
-      <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto p-4" aria-live="polite">
-        {messages.map((m) => (
-          <div key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"}`}>
-            <div
-              className={`max-w-[80%] rounded-2xl px-3.5 py-2 ${m.mine ? "rounded-br-sm bg-teal text-on-teal" : "rounded-bl-sm bg-surface text-ink shadow-soft"}`}
-            >
-              {m.kind === "VOICE" ? (
-                <VoiceMessage sessionId={sessionId} id={m.id} seconds={m.voiceSeconds ?? 0} />
-              ) : (
-                <p className="whitespace-pre-wrap break-words">{m.body}</p>
-              )}
-              <p
-                className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${m.mine ? "text-on-teal/80" : "text-ink-muted"}`}
-              >
-                {f.time(m.createdAt)}
-                {m.mine &&
-                  (m.readAt ? (
-                    <CheckCheck className="h-3.5 w-3.5" aria-label={t("session.read")} />
-                  ) : (
-                    <Check className="h-3.5 w-3.5" aria-hidden />
-                  ))}
-              </p>
-            </div>
-          </div>
-        ))}
-        {otherTyping && (
-          <p className="text-sm italic text-ink-muted">
-            {otherName} {t("session.typing")}
-          </p>
-        )}
-      </div>
-      <form
-        className="flex items-end gap-2 border-t border-line bg-surface p-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
+      <ChatThread
+        className="flex-1 p-4"
+        items={items}
+        pending={outbox.pending}
+        onRetry={outbox.retry}
+        loading={q.isLoading}
+        error={q.isError && !q.data}
+        onReload={() => void q.refetch()}
+        footer={
+          otherTyping && (
+            <p className="text-sm italic text-ink-muted">
+              {otherName} {t("session.typing")}
+            </p>
+          )
+        }
+      />
+      {voiceError && (
+        <div className="flex items-start gap-2 border-t border-line bg-surface px-3 pt-3">
+          <Alert tone="warning" className="flex-1 p-3 text-sm">
+            {voiceError}
+          </Alert>
+          <Button variant="ghost" size="sm" onClick={() => setVoiceError(undefined)}>
+            {t("common.close")}
+          </Button>
+        </div>
+      )}
+      <ChatComposer
+        id={`chat-input-${sessionId}`}
+        className="border-t border-line bg-surface p-3"
+        onSend={outbox.send}
+        onTyping={() => {
+          socket?.emit("session:typing", { sessionId, typing: true });
+          clearTimeout(typingTimer.current);
+          typingTimer.current = setTimeout(
+            () => socket?.emit("session:typing", { sessionId, typing: false }),
+            2000,
+          );
         }}
-      >
-        <VoiceRecorder sessionId={sessionId} onSent={() => qc.invalidateQueries({ queryKey: key })} />
-        <label className="sr-only" htmlFor="chat-input">
-          {t("session.chatPlaceholder")}
-        </label>
-        <textarea
-          id="chat-input"
-          rows={1}
-          value={text}
-          maxLength={4000}
-          placeholder={t("session.chatPlaceholder")}
-          onChange={(e) => {
-            setText(e.target.value);
-            socket?.emit("session:typing", { sessionId, typing: true });
-            clearTimeout(typingTimer.current);
-            typingTimer.current = setTimeout(
-              () => socket?.emit("session:typing", { sessionId, typing: false }),
-              2000,
-            );
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void send();
-            }
-          }}
-          className="max-h-32 min-h-touch flex-1 resize-none rounded-control border border-line-strong bg-page px-3 py-2.5 text-base focus:border-teal focus:outline-none"
-        />
-        <Button type="submit" size="icon" aria-label={t("session.send")} disabled={!text.trim()}>
-          <Send className="h-5 w-5" />
-        </Button>
-      </form>
+        before={
+          <VoiceRecorder
+            sessionId={sessionId}
+            onError={setVoiceError}
+            onSent={() => qc.invalidateQueries({ queryKey: key })}
+          />
+        }
+      />
     </div>
   );
 }
@@ -162,27 +164,64 @@ export function ChatPanel({
 function VoiceMessage({ sessionId, id, seconds }: { sessionId: string; id: string; seconds: number }) {
   const { t } = useTranslation();
   const [src, setSrc] = React.useState<string | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
   return src ? (
     <audio src={src} controls autoPlay className="h-10 max-w-[220px]" />
   ) : (
     <button
       type="button"
-      className="flex min-h-touch items-center gap-2 font-medium"
-      onClick={async () => setSrc((await api.get<{ url: string }>(`/sessions/${sessionId}/voice/${id}`)).url)}
+      className="flex min-h-touch items-center gap-2 text-left font-medium"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        setFailed(false);
+        try {
+          setSrc((await api.get<{ url: string }>(`/sessions/${sessionId}/voice/${id}`)).url);
+        } catch {
+          setFailed(true);
+        } finally {
+          setBusy(false);
+        }
+      }}
     >
-      <Mic className="h-4 w-4" aria-hidden />
-      {t("session.voiceMessage")} · {seconds}s
+      <Mic className="h-4 w-4 shrink-0" aria-hidden />
+      <span>
+        {t("session.voiceMessage")} · {seconds}s
+        {failed && <span className="block text-xs">{t("session.voiceLoadFailed")}</span>}
+      </span>
     </button>
   );
 }
 
-function VoiceRecorder({ sessionId, onSent }: { sessionId: string; onSent: () => void }) {
+/** Voice notes: a blocked microphone and a failed upload are both explained (SES-02). */
+function VoiceRecorder({
+  sessionId,
+  onSent,
+  onError: setError,
+}: {
+  sessionId: string;
+  onSent: () => void;
+  onError: (message: string | undefined) => void;
+}) {
   const { t } = useTranslation();
   const [rec, setRec] = React.useState<MediaRecorder | null>(null);
   const started = React.useRef(0);
   if (typeof MediaRecorder === "undefined") return null;
   const start = async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    setError(undefined);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      const name = (e as DOMException).name;
+      setError(
+        name === "NotAllowedError" || name === "SecurityError"
+          ? t("session.micBlocked")
+          : t("session.micMissing"),
+      );
+      return;
+    }
     const mr = new MediaRecorder(stream, { audioBitsPerSecond: 24_000 }); // small files for slow networks
     const chunks: Blob[] = [];
     mr.ondataavailable = (e) => chunks.push(e.data);
@@ -192,33 +231,41 @@ function VoiceRecorder({ sessionId, onSent }: { sessionId: string; onSent: () =>
       const form = new FormData();
       form.append("seconds", String(Math.round((Date.now() - started.current) / 1000)));
       form.append("file", blob, "voice.webm");
-      await api.upload(`/sessions/${sessionId}/voice`, form).catch(() => undefined);
-      onSent();
+      try {
+        await api.upload(`/sessions/${sessionId}/voice`, form);
+        onSent();
+      } catch {
+        setError(t("session.voiceFailed"));
+      }
     };
     started.current = Date.now();
     mr.start();
     setRec(mr);
     setTimeout(() => mr.state === "recording" && mr.stop(), 120_000);
   };
-  return rec ? (
-    <Button
-      type="button"
-      variant="danger"
-      size="icon"
-      aria-label={t("session.stopRecording")}
-      onClick={() => (rec.stop(), setRec(null))}
-    >
-      <Square className="h-4 w-4" />
-    </Button>
-  ) : (
-    <Button
-      type="button"
-      variant="secondary"
-      size="icon"
-      aria-label={t("session.recordVoice")}
-      onClick={() => void start()}
-    >
-      <Mic className="h-5 w-5" />
-    </Button>
+  return (
+    <>
+      {rec ? (
+        <Button
+          type="button"
+          variant="danger"
+          size="icon"
+          aria-label={t("session.stopRecording")}
+          onClick={() => (rec.stop(), setRec(null))}
+        >
+          <Square className="h-4 w-4" aria-hidden />
+        </Button>
+      ) : (
+        <Button
+          type="button"
+          variant="secondary"
+          size="icon"
+          aria-label={t("session.recordVoice")}
+          onClick={() => void start()}
+        >
+          <Mic className="h-5 w-5" aria-hidden />
+        </Button>
+      )}
+    </>
   );
 }

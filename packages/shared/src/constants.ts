@@ -22,6 +22,21 @@ export const PROFESSIONAL_TYPES = [
 export type ProfessionalType = (typeof PROFESSIONAL_TYPES)[number];
 export const canPrescribe = (t: ProfessionalType): boolean => t === "PSYCHIATRIST";
 
+// When a session can be joined (FR-14): from 10 minutes before the start until 15 minutes after the end.
+// The API enforces it; the screens use the same numbers to show and hide Join.
+export const JOIN_EARLY_MINUTES = 10;
+export const GRACE_AFTER_END_MINUTES = 15;
+export function joinWindow(b: { startsAt: string | Date; endsAt: string | Date }) {
+  return {
+    opensAt: new Date(b.startsAt).getTime() - JOIN_EARLY_MINUTES * 60_000,
+    closesAt: new Date(b.endsAt).getTime() + GRACE_AFTER_END_MINUTES * 60_000,
+  };
+}
+
+// Client document uploads: the same limits as the API (10 MB; PDF, JPEG, PNG), checked before sending
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const CLIENT_UPLOAD_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;
+
 // FR-13: session types
 export const SESSION_TYPES = ["VIDEO", "VOICE", "CHAT", "PHONE", "IN_PERSON"] as const;
 export type SessionType = (typeof SESSION_TYPES)[number];

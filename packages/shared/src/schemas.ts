@@ -143,6 +143,8 @@ export const professionalSearchSchema = z.object({
   availableToday: boolish,
   minRating: z.coerce.number().min(0).max(5).optional(),
   acceptsAbroad: boolish,
+  /** Only professionals in this sponsor programme (SES-13) */
+  program: z.string().uuid().optional(),
   sort: z.enum(["best", "price_asc", "price_desc", "rating", "next_available"]).default("best"),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(12),

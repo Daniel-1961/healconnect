@@ -8,6 +8,7 @@ import {
   EmptyState,
   ErrorState,
   FilterChips,
+  RadioGroup,
   SearchBar,
   Skeleton,
   Switch,
@@ -401,32 +402,20 @@ export function SelfCheckPage() {
       <ol className="mt-4 space-y-4">
         {text.items.map((item, i) => (
           <li key={i}>
-            <fieldset className="rounded-card border border-line bg-surface p-4">
-              <legend className="sr-only">{item}</legend>
+            {/* The shared radio component, as everywhere else (SES-16) */}
+            <div className="rounded-card border border-line bg-surface p-4">
               <p className="font-medium text-ink" aria-hidden>
                 {i + 1}. {item}
               </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                {text.options.map((opt, v) => {
-                  const checked = answers[i] === v;
-                  return (
-                    <label
-                      key={v}
-                      className={`flex min-h-touch cursor-pointer items-center gap-3 rounded-lg border px-3 py-2 ${checked ? "border-teal bg-teal-soft" : "border-line"}`}
-                    >
-                      <input
-                        type="radio"
-                        name={`q${i}`}
-                        className="h-5 w-5 accent-teal"
-                        checked={checked}
-                        onChange={() => answer(i, v)}
-                      />
-                      <span>{opt}</span>
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+              <RadioGroup
+                layout="cards"
+                className="mt-3 gap-2 sm:grid-cols-2"
+                aria-label={`${i + 1}. ${item}`}
+                value={answers[i] == null ? "" : String(answers[i])}
+                onValueChange={(v) => answer(i, Number(v))}
+                options={text.options.map((opt, v) => ({ value: String(v), label: opt }))}
+              />
+            </div>
           </li>
         ))}
       </ol>

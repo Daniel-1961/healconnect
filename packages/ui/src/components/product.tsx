@@ -459,6 +459,8 @@ export interface ProfessionalCardProps {
   nextAvailableLabel?: string | null;
   /** Screen-reader name of the specializations list */
   specializationsLabel: string;
+  /** A short highlighted line, for example "Covered by your sponsorship" */
+  note?: string;
   linkComponent?: React.ElementType;
 }
 
@@ -528,6 +530,12 @@ export function ProfessionalCard(p: ProfessionalCardProps) {
             </li>
           )}
         </ul>
+      )}
+      {p.note && (
+        <p className="mt-3 inline-flex items-center gap-1.5 self-start rounded-full bg-teal-soft px-2.5 py-1 text-xs font-semibold text-teal-dark">
+          <BadgeCheck className="h-3.5 w-3.5" aria-hidden />
+          {p.note}
+        </p>
       )}
       {/* Pushed to the bottom so prices line up across a row of cards */}
       <div className="mt-auto pt-4">

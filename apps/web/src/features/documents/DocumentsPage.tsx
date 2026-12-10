@@ -1,5 +1,11 @@
 // FR-19 / FR-20: client documents with per-professional sharing, and prescriptions.
-import { CLIENT_DOCUMENT_KINDS, fmtFileSize } from "@healconnect/shared";
+import {
+  CLIENT_DOCUMENT_KINDS,
+  CLIENT_UPLOAD_TYPES,
+  MAX_UPLOAD_BYTES,
+  TIMEZONE_ADDIS,
+  fmtFileSize,
+} from "@healconnect/shared";
 import {
   Badge,
   Button,
@@ -24,6 +30,7 @@ import { api } from "../../lib/api";
 import { useFormat } from "../../lib/format";
 import { LoadError } from "../../components/Query";
 import { apiErrorMessage } from "../../lib/forms";
+import { uploadWithProgress } from "../../lib/upload";
 
 interface Doc {
   id: string;
@@ -44,13 +51,28 @@ interface Rx {
   cancelReason: string | null;
 }
 
-const openSigned = async (path: string) => {
-  // Open the tab first (popup blockers), then point it at the 5-minute signed link
-  const w = window.open("", "_blank");
-  const { url } = await api.get<{ url: string }>(path);
-  if (w) w.location.href = url;
-  else window.location.assign(url);
-};
+/**
+ * Open a file through its 5-minute signed link. The tab opens first (popup blockers); when the link cannot
+ * be had, the blank tab is closed again and the reason shown (SES-11).
+ */
+function useOpenSigned() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  return React.useCallback(
+    async (path: string) => {
+      const w = window.open("", "_blank");
+      try {
+        const { url } = await api.get<{ url: string }>(path);
+        if (w) w.location.href = url;
+        else window.location.assign(url);
+      } catch (e) {
+        w?.close();
+        toast({ title: apiErrorMessage(t, e), tone: "error" });
+      }
+    },
+    [t, toast],
+  );
+}
 
 export default function DocumentsPage() {
   const { t } = useTranslation();
@@ -91,6 +113,10 @@ function DocList() {
   });
   const [kind, setKind] = React.useState("LAB_RESULT");
   const [busy, setBusy] = React.useState(false);
+  const [progress, setProgress] = React.useState(0);
+  const [fileError, setFileError] = React.useState<string>();
+  const fileInput = React.useRef<HTMLInputElement>(null);
+  const openSigned = useOpenSigned();
   const [del, setDel] = React.useState<Doc | null>(null);
   // Sharing asks first; stopping does not (it only takes access away). SAF-09
   const [askShare, setAskShare] = React.useState<{ doc: Doc; pro: { id: string; name: string } } | null>(
@@ -137,39 +163,71 @@ function DocList() {
             ))}
           </Select>
         </label>
-        <label
-          htmlFor={id}
-          className="inline-flex min-h-touch cursor-pointer items-center justify-center gap-2 rounded-control bg-teal px-5 font-semibold text-on-teal hover:bg-teal-dark"
-        >
+        {/* A real button that opens the file picker; off while a file is uploading (SES-10) */}
+        <Button loading={busy} onClick={() => fileInput.current?.click()} aria-describedby={`${id}-hint`}>
           <Upload className="h-5 w-5" aria-hidden />
-          {busy ? t("common.loading") : t("docs.upload")}
-        </label>
+          {t("docs.upload")}
+        </Button>
         <input
+          ref={fileInput}
           id={id}
           type="file"
-          accept="application/pdf,image/jpeg,image/png"
+          accept={CLIENT_UPLOAD_TYPES.join(",")}
           className="sr-only"
+          tabIndex={-1}
+          aria-hidden
           onChange={async (e) => {
             const file = e.target.files?.[0];
+            e.target.value = "";
             if (!file) return;
+            // Size and type first, so nobody waits for a file the server will refuse
+            // Some browsers give no type: then the file name decides
+            const typeOk = file.type
+              ? (CLIENT_UPLOAD_TYPES as readonly string[]).includes(file.type)
+              : /\.(pdf|jpe?g|png)$/i.test(file.name);
+            if (!typeOk) return setFileError(t("docs.wrongType"));
+            if (file.size > MAX_UPLOAD_BYTES)
+              return setFileError(t("docs.tooBig", { size: fmtFileSize(MAX_UPLOAD_BYTES) }));
+            setFileError(undefined);
             setBusy(true);
+            setProgress(0);
             const form = new FormData();
             form.append("kind", kind);
             form.append("file", file);
             try {
-              await api.upload("/documents", form);
+              await uploadWithProgress("/documents", form, setProgress);
               await refresh();
               toast({ title: t("docs.uploaded"), tone: "success" });
             } catch (err) {
-              toast({ title: apiErrorMessage(t, err), tone: "error" });
+              setFileError(apiErrorMessage(t, err));
             } finally {
               setBusy(false);
-              e.target.value = "";
             }
           }}
         />
       </Card>
-      <p className="text-sm text-ink-muted">{t("pro.fileHint")}</p>
+      {busy && (
+        <div
+          role="progressbar"
+          aria-label={t("docs.uploading", { percent: progress })}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progress}
+        >
+          <p className="mb-1 text-sm text-ink-muted">{t("docs.uploading", { percent: progress })}</p>
+          <div className="h-2 rounded-full bg-line">
+            <div className="h-2 rounded-full bg-teal transition-all" style={{ width: `${progress}%` }} />
+          </div>
+        </div>
+      )}
+      {fileError && (
+        <p role="alert" className="text-sm font-medium text-danger">
+          {fileError}
+        </p>
+      )}
+      <p id={`${id}-hint`} className="text-sm text-ink-muted">
+        {t("pro.fileHint")}
+      </p>
       {q.isLoading && <Skeleton className="h-32" />}
       {q.isError && !q.data && <LoadError onRetry={q.refetch} />}
       {q.data?.documents.length === 0 && (
@@ -285,7 +343,9 @@ function DocList() {
 
 function RxList() {
   const { t } = useTranslation();
-  const f = useFormat();
+  // Prescriptions are Ethiopian documents: their dates are in Addis Ababa time (SES-15)
+  const f = useFormat(TIMEZONE_ADDIS);
+  const openSigned = useOpenSigned();
   const q = useQuery({ queryKey: ["prescriptions"], queryFn: () => api.get<Rx[]>("/prescriptions") });
   if (q.isLoading) return <Skeleton className="h-32" />;
   if (q.isError && !q.data) return <LoadError onRetry={q.refetch} />;
@@ -318,7 +378,7 @@ function RxList() {
               {rx.items.map((it, i) => (
                 <li key={i}>
                   <span className="font-medium text-ink">{it.medicine}</span> · {it.dose} · {it.frequency} ·{" "}
-                  {it.durationDays}
+                  {t("rx.daysCount", { count: it.durationDays })}
                 </li>
               ))}
             </ul>

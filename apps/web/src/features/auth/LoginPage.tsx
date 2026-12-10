@@ -14,11 +14,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import * as React from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import type { z } from "zod";
-import { api } from "../../lib/api";
+import { ADMIN_URL, api } from "../../lib/api";
 import { apiErrorMessage, fieldError } from "../../lib/forms";
-import { useAuth } from "./auth-context";
+import { isStaffRole, takeSessionEnded, useAuth } from "./auth-context";
 import { AuthShell, postLoginPath } from "./AuthShell";
 import { OtpInput } from "./OtpInput";
 
@@ -31,22 +31,44 @@ type VerifyResponse = Partial<AuthResponse> & {
 
 export default function LoginPage() {
   const { t } = useTranslation();
-  const { setSession } = useAuth();
+  const { user, ready, setSession } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const from = new URLSearchParams(location.search).get("from");
+  // Set by the reset page: "Password changed", and the email tab open (WEB-15)
+  const state = location.state as { message?: string; tab?: "phone" | "email" } | null;
+  const [ended] = React.useState(takeSessionEnded);
   const [totpTicket, setTotpTicket] = React.useState<string | null>(null);
+  const [staff, setStaff] = React.useState(false);
 
   const done = (r: VerifyResponse) => {
     if (r.twoFactorRequired && r.ticket) return setTotpTicket(r.ticket);
     if (r.needsProfile && r.signupTicket)
       return navigate(`/signup${location.search}`, { state: { signupTicket: r.signupTicket } });
     if (r.accessToken && r.user) {
+      // Staff are not kept signed in here: end the new session and point to the console (WEB-17)
+      if (isStaffRole(r.user.role)) {
+        void api.post("/auth/logout").catch(() => undefined);
+        setTotpTicket(null);
+        return setStaff(true);
+      }
       setSession(r as AuthResponse);
       navigate(postLoginPath(r.user.role, from), { replace: true });
     }
   };
 
+  // Already signed in: nothing to do here
+  if (ready && user && !staff) return <Navigate to={postLoginPath(user.role, from)} replace />;
+  if (staff)
+    return (
+      <AuthShell title={t("auth.staffTitle")} subtitle={t("auth.staffBody")}>
+        {ADMIN_URL && (
+          <Button asChild block size="lg">
+            <a href={`${ADMIN_URL}/login`}>{t("auth.openConsole")}</a>
+          </Button>
+        )}
+      </AuthShell>
+    );
   if (totpTicket) return <TotpStep ticket={totpTicket} onDone={done} />;
 
   return (
@@ -62,7 +84,17 @@ export default function LoginPage() {
         </>
       }
     >
-      <Tabs defaultValue="phone">
+      {state?.message && (
+        <Alert tone="success" className="mb-4">
+          {state.message}
+        </Alert>
+      )}
+      {ended && !state?.message && (
+        <Alert tone="info" className="mb-4">
+          {t("auth.sessionEnded")}
+        </Alert>
+      )}
+      <Tabs defaultValue={state?.tab ?? "phone"}>
         <TabsList className="w-full">
           <TabsTrigger value="phone">{t("auth.withPhone")}</TabsTrigger>
           <TabsTrigger value="email">{t("auth.withEmail")}</TabsTrigger>
@@ -88,6 +120,7 @@ export function PhoneLogin({
   const { t } = useTranslation();
   const [phone, setPhone] = React.useState("+251");
   const [sentTo, setSentTo] = React.useState<string | null>(null);
+  const [resendIn, setResendIn] = React.useState(60);
   const [error, setError] = React.useState<string>();
   const [loading, setLoading] = React.useState(false);
 
@@ -102,7 +135,12 @@ export function PhoneLogin({
         phone={sentTo}
         loading={loading}
         error={error}
+        initialSeconds={resendIn}
         onResend={() => send(sentTo)}
+        onChangeNumber={() => {
+          setSentTo(null);
+          setError(undefined);
+        }}
         onSubmit={async (code) => {
           setLoading(true);
           setError(undefined);
@@ -128,7 +166,7 @@ export function PhoneLogin({
         setLoading(true);
         setError(undefined);
         try {
-          await send(clean);
+          setResendIn(await send(clean));
           setSentTo(clean);
         } catch (err) {
           setError(apiErrorMessage(t, err));

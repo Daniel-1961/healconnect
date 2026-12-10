@@ -20,6 +20,7 @@ import {
   qualifications,
   reviews,
   specializations,
+  sponsorProgramProfessionals,
   timeOff,
 } from "../../db/schema";
 import { loadScheduleData } from "../scheduling/schedule-data";
@@ -67,6 +68,20 @@ function buildFilters(f: ProfessionalSearch, now: Date): SQL[] {
   if (f.city) where.push(eq(professionals.city, f.city));
   if (f.gender) where.push(eq(professionals.gender, f.gender));
   if (f.acceptsAbroad) where.push(eq(professionals.acceptsAbroad, true));
+  if (f.program)
+    where.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(sponsorProgramProfessionals)
+          .where(
+            and(
+              eq(sponsorProgramProfessionals.programId, f.program),
+              eq(sponsorProgramProfessionals.professionalId, professionals.id),
+            ),
+          ),
+      ),
+    );
   if (f.minRating !== undefined) where.push(gte(professionals.ratingAvg, f.minRating));
   if (f.sessionType?.length)
     where.push(

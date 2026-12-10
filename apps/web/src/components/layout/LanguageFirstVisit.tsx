@@ -11,12 +11,36 @@ const OPTIONS = [
   { code: "en", label: "English", sub: "English" },
 ];
 
+const ASKED_KEY = "hc.langAsked";
+const askedThisVisit = () => {
+  try {
+    return sessionStorage.getItem(ASKED_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
 export function LanguageFirstVisit() {
   const { t } = useTranslation();
-  const [open, setOpen] = React.useState(() => !hasChosenLanguage());
+  const [open, setOpen] = React.useState(() => !hasChosenLanguage() && !askedThisVisit());
   const change = useChangeLanguage();
+  // Closing without choosing keeps the detected language and saves nothing (WEB-28); it is not asked
+  // again until the next visit
+  const dismiss = () => {
+    try {
+      sessionStorage.setItem(ASKED_KEY, "1");
+    } catch {
+      /* storage unavailable */
+    }
+    setOpen(false);
+  };
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && (change("en"), setOpen(false))} title="ቋንቋ ይምረጡ · Afaan filadhu · Choose language" closeLabel={t("common.close")}>
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && dismiss()}
+      title="ቋንቋ ይምረጡ · Afaan filadhu · Choose language"
+      closeLabel={t("common.close")}
+    >
       <div className="grid gap-2">
         {OPTIONS.map((o) => (
           <button

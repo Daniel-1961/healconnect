@@ -298,9 +298,9 @@ function StepBody({
   setD: React.Dispatch<React.SetStateAction<OnboardingInput>>;
   me: ProMe;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const specs = useQuery({
-    queryKey: ["specializations"],
+    queryKey: ["specializations", i18n.language],
     queryFn: () => api.get<{ slug: string; name: string }[]>("/specializations"),
     staleTime: 300_000,
   });

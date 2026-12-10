@@ -95,7 +95,8 @@ export default function SponsoredPage() {
                     </Badge>
                     {m.status === "APPROVED" && m.active && m.sessionsUsed < m.maxSessions && (
                       <Button asChild size="sm">
-                        <Link to="/find">{t("sponsor.bookNow")}</Link>
+                        {/* Search shows only this programme's professionals, marked as covered (SES-13) */}
+                        <Link to={`/find?program=${m.programId}`}>{t("sponsor.bookNow")}</Link>
                       </Button>
                     )}
                   </div>

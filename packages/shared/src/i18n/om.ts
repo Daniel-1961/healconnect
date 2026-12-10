@@ -401,6 +401,18 @@ export const om: typeof en = {
     a4: "Miti. Balaa keessa yoo jirte 991 (poolisii) yookaan 907 (ambulaansii) bilbili, yookaan qabduu “Amma gargaarsa barbaaddaa?” fayyadami.",
   },
   auth: {
+    sessionEnded: "Yeroon seensa keetii xumurameera. Maaloo irra deebi'ii seeni.",
+    unreachableTitle: "HealConnect bira gahuu hin dandeenye",
+    unreachableBody: "Walqunnamtii interneetii kee mirkaneessi, achiis irra deebi'ii yaali.",
+    staffTitle: "Hojjettoonni karaa koonsoolii bulchiinsaa seenu",
+    staffBody:
+      "Marsariitiin kun maamiltootaa fi ogeeyyiidhaafi. Maaloo herrega hojjetaa keetiin koonsoolii bulchiinsaa fayyadami.",
+    openConsole: "Koonsoolii bulchiinsaa bani",
+    changeNumber: "Lakkoofsa jijjiiri",
+    codeResent: "Koodii haaraa ergineerra.",
+    resetLinkMissing: "Liinkiin jijjiirraa kun hin jiru ykn yeroon isaa darbeera.",
+    sendNewLink: "Liinkii haaraa ergi",
+    emailTakenLogin: "Imeelii kanaan seeni",
     welcomeTitle: "Gara HealConnect baga nagaan dhuftan",
     welcomeBody: "Ogeeyyii mirkanaa'an irraa deeggarsa iccitii fi gara laafina qabu.",
     loginTitle: "Seeni",
@@ -600,6 +612,9 @@ export const om: typeof en = {
     mockFail: "Akka hin milkoofne godhi (yaalii)",
   },
   bookings: {
+    followUpUntil: "Hanga {{date}}tti bilisa",
+    holdPayHint: "Yeroo kana qabachuuf sana dura kaffali.",
+    joinOpensIn: "Seenuun daqiiqaa {{minutes}} keessatti banama",
     confirmMoveTitle: "Yeroo haaraa mirkaneessi",
     oldTime: "Kan ture",
     newTime: "Haaraa",
@@ -639,8 +654,34 @@ export const om: typeof en = {
     },
   },
   session: {
+    media: {
+      micBlocked:
+        "Biraawuzariin kee maaykiroofoonii dhorkeera, kanaaf namni kaan si hin dhagahu. Qindaa'ina biraawuzarii keessatti (mallattoo cufaa teessoo bira jiru) hayyami, achiis Irra deebi'ii yaali tuqi.",
+      micMissing:
+        "Meeshaa kana irratti maaykiroofoonii fayyadamuu hin dandeenye. Walqabachuu isaa mirkaneessi, achiis Irra deebi'ii yaali tuqi.",
+      camBlocked:
+        "Biraawuzariin kee kaameraa dhorkeera, kanaaf bilbilli sagaleedhaan itti fufa. Viidiyoo fayyadamuuf qindaa'ina biraawuzarii keessatti hayyami.",
+      camMissing:
+        "Meeshaa kana irratti kaameraa fayyadamuu hin dandeenye, kanaaf bilbilli sagaleedhaan itti fufa.",
+    },
+    lateTitle: "Ogeessi kee hanga ammaatti hin seenne",
+    lateBody:
+      "Yeroo tokko tokko yeroon walgahii daqiiqaa muraasa booda jalqaba. Ergaa erguu ykn garee deeggarsaa keenya quunnamuu dandeessa. Maallaqa deebisuu dabalatee si gargaaruu danda'u.",
+    sendMessage: "Ergaa ergi",
+    contactSupport: "Deeggarsa quunnamadhu",
+    opensIn: "Kutaan {{time}} keessatti banama",
+    joinsByItself: "Fuula kana banaa dhiisi. Ofumaan seena.",
+    callDropped: "Bilbilli addaan citeera.",
+    newMessages: "{{count}} haaraa",
+    sending: "Ergamaa jira…",
+    notSent: "Hin ergamne. Irra deebi'uuf tuqi",
+    micBlocked:
+      "Biraawuzariin kee maaykiroofoonii dhorkeera. Ergaa sagalee waraabuuf qindaa'ina biraawuzarii keessatti hayyami.",
+    micMissing: "Meeshaa kana irratti maaykiroofoonii hin arganne.",
+    voiceFailed: "Ergaan sagalee hin ergamne. Maaloo irra deebi'ii waraabi.",
+    voiceLoadFailed: "Taphachiisuu hin dandeenye. Irra deebi'uuf tuqi.",
     waitingTitle: "Ogeessi kee dhiyootti ni makama",
-    waitingBody: "Bakka callisaa fi dhuunfaa argadhu. Osoo eegduu maayikiroofoonii kee yaaluu dandeessa.",
+    waitingBody: "Bakka callisaa fi dhuunfaa argadhu.",
     joining: "Walqunnamsiisaa jira…",
     mute: "Sagalee cufi",
     unmute: "Sagalee bani",
@@ -760,6 +801,9 @@ export const om: typeof en = {
     crisisFirst: "Waan nutti himteef galatoomi. Nageenyi kee dursa qaba.",
   },
   docs: {
+    wrongType: "Faayilii PDF, JPG ykn PNG filadhu.",
+    tooBig: "Faayiliin kun baay'ee guddaa dha. Daangaan {{size}} dha.",
+    uploading: "Olkaa'aa jira… {{percent}}%",
     canSee: "{{name}} faayilii kana arguu danda'u",
     shareTitle: "Faayilii kana {{name}} waliin qooddu?",
     shareBody: "Hanga qooduu dhaabdutti {{name}} “{{file}}” banuu danda'u. Yeroo kamiyyuu dhaabuu dandeessa.",
@@ -799,6 +843,8 @@ export const om: typeof en = {
     noShared: "Maamilli sanada hin qoodne.",
   },
   rx: {
+    daysCount_one: "Guyyaa {{count}}",
+    daysCount_other: "Guyyoota {{count}}",
     title: "Ajaja qorichaa dijitaalaa",
     medicine: "Qorichaa fi humna isaa",
     dose: "Hamma",
@@ -1069,6 +1115,10 @@ export const om: typeof en = {
     status: { DRAFT: "Wixinee", PUBLISHED: "Maxxanfameera", ARCHIVED: "Kuufameera" },
   },
   sponsor: {
+    coveredNote: "Deeggarsa keetiin kan haguugame",
+    filteredNote:
+      "Ogeeyyii sagantaa deeggarsa keetii keessa jiran agarsiisaa jira. Yeroo beellamattu deeggarsi kee ni hojjeta.",
+    showEveryone: "Ogeeyyii hunda agarsiisi",
     title: "Marii deeggarsaan kennamu",
     subtitle:
       "Sagantaalee dhaabbileefi arjoomtotaan kaffalaman, akka namoonni baay'een kunuunsa argataniif. Iyyadhu, yoo mirkanaa'e gatii gadi aanaa ykn bilisaan beellama qabatta.",
@@ -1186,6 +1236,8 @@ export const om: typeof en = {
     connecting: "Walqunnamsiisaa jira…",
   },
   support: {
+    closedNote: "Haasaan kun cufameera.",
+    startNew: "Haasaa haaraa jalqabi",
     title: "Deeggarsa",
     subtitle: "Guyyaatti sa'aatii 24, torbanitti guyyaa 7 as jirra.",
     callUs: "Nuuf bilbili",
@@ -1302,6 +1354,7 @@ export const om: typeof en = {
     },
   },
   validation: {
+    fullName: "Yoo xiqqaate qubee 2, ykn duwwaa dhiisi",
     required: "Maaloo kana guuti",
     phone:
       "Lakkoofsa bilbilaa mirkaneessi. Fakkeenya: 0911 23 45 67, yookaan biyya alaa irraa + fi koodii biyyaa.",

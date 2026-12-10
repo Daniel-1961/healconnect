@@ -1,5 +1,10 @@
 // Telehealth sessions (FR-14, Prompt 9): access rules, LiveKit tokens, chat messages, private notes.
-import type { SessionJoinDto, SessionType } from "@healconnect/shared";
+import {
+  GRACE_AFTER_END_MINUTES,
+  JOIN_EARLY_MINUTES,
+  type SessionJoinDto,
+  type SessionType,
+} from "@healconnect/shared";
 import { and, asc, eq } from "drizzle-orm";
 import { AccessToken, TrackSource } from "livekit-server-sdk";
 import { config } from "../../config";
@@ -9,8 +14,8 @@ import { decrypt, encrypt } from "../../lib/crypto";
 import { AppError, forbidden, notFound } from "../../lib/errors";
 import type { AuthUser } from "../../middleware/auth";
 
-export const JOIN_EARLY_MINUTES = 10;
-export const GRACE_AFTER_END_MINUTES = 15;
+// Shared with the screens, so Join shows exactly when the server allows it
+export { GRACE_AFTER_END_MINUTES, JOIN_EARLY_MINUTES };
 const ONLINE: SessionType[] = ["VIDEO", "VOICE", "CHAT"];
 
 export interface SessionContext {

@@ -26,12 +26,12 @@ interface Spec {
 }
 
 export default function HomePage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [q, setQ] = React.useState("");
   useSeo("", t("home.subtitle"));
   const specs = useQuery({
-    queryKey: ["specializations"],
+    queryKey: ["specializations", i18n.language],
     queryFn: () => api.get<Spec[]>("/specializations"),
     staleTime: 300_000,
   });

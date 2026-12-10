@@ -8,6 +8,7 @@ import {
   LANGUAGE_CODES,
 } from "@healconnect/shared";
 import {
+  Alert,
   Button,
   Drawer,
   EmptyState,
@@ -22,7 +23,7 @@ import {
   Switch,
 } from "@healconnect/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { SearchX, SlidersHorizontal } from "lucide-react";
+import { HeartHandshake, SearchX, SlidersHorizontal } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -34,7 +35,7 @@ const LIST_KEYS = ["type", "sessionType", "language", "specialization"] as const
 const PAGE_SIZE = 12;
 
 export default function FindPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [params, setParams] = useSearchParams();
   const [drawer, setDrawer] = React.useState(false);
   const [q, setQ] = React.useState(params.get("q") ?? "");
@@ -45,7 +46,8 @@ export default function FindPage() {
 
   const query = Object.fromEntries([...params.entries()].filter(([, v]) => v !== ""));
   const list = useInfiniteQuery({
-    queryKey: ["professionals", query, currency],
+    // Cards carry translated specialty names, so the language is part of the key
+    queryKey: ["professionals", query, currency, i18n.language],
     queryFn: ({ pageParam }) =>
       api.get<Paginated<ProfessionalCardDto>>("/professionals", {
         ...query,
@@ -72,7 +74,16 @@ export default function FindPage() {
     const nextVals = cur.includes(value) ? cur.filter((x) => x !== value) : [...cur, value];
     update({ [key]: nextVals.join(",") || null });
   };
-  const activeCount = [...params.keys()].filter((k) => !["q", "sort", "currency"].includes(k)).length;
+  // The sponsor programme is not a filter people set here: "Clear all" keeps it, and the banner removes it
+  const KEEP = ["q", "sort", "currency", "program"];
+  const program = params.get("program");
+  const activeCount = [...params.keys()].filter((k) => !KEEP.includes(k)).length;
+  // One "Clear all" for both buttons: removes the filters, keeps the search text, sort and currency (WEB-24)
+  const clearFilters = () => {
+    const next = new URLSearchParams();
+    for (const k of KEEP) if (params.get(k)) next.set(k, params.get(k)!);
+    setParams(next, { replace: true });
+  };
 
   const filters = <Filters params={params} update={update} toggleList={toggleList} currency={currency} />;
 
@@ -90,6 +101,14 @@ export default function FindPage() {
           buttonLabel={t("common.search")}
         />
       </div>
+      {program && (
+        <Alert tone="info" icon={HeartHandshake} className="mt-4">
+          <p>{t("sponsor.filteredNote")}</p>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={() => update({ program: null })}>
+            {t("sponsor.showEveryone")}
+          </Button>
+        </Alert>
+      )}
 
       <div className="mt-6 grid gap-8 lg:grid-cols-[280px_1fr]">
         <aside className="hidden lg:block" aria-label={t("find.filters")}>
@@ -149,7 +168,7 @@ export default function FindPage() {
               description={t("find.emptyBody")}
               action={
                 activeCount > 0 && (
-                  <Button variant="secondary" onClick={() => setParams({}, { replace: true })}>
+                  <Button variant="secondary" onClick={clearFilters}>
                     {t("find.clearFilters")}
                   </Button>
                 )
@@ -159,7 +178,10 @@ export default function FindPage() {
           <ul className="grid gap-4 md:grid-cols-2">
             {items.map((p) => (
               <li key={p.id}>
-                <ProfessionalCard {...toCard(p, currency)} />
+                <ProfessionalCard
+                  {...toCard(p, currency)}
+                  note={program ? t("sponsor.coveredNote") : undefined}
+                />
               </li>
             ))}
           </ul>
@@ -184,10 +206,7 @@ export default function FindPage() {
         closeLabel={t("common.close")}
         footer={
           <div className="flex gap-2">
-            <Button
-              variant="secondary"
-              onClick={() => setParams(params.get("q") ? { q: params.get("q")! } : {}, { replace: true })}
-            >
+            <Button variant="secondary" onClick={clearFilters}>
               {t("find.clearFilters")}
             </Button>
             <Button className="flex-1" onClick={() => setDrawer(false)}>
@@ -213,10 +232,11 @@ function Filters({
   toggleList: (key: (typeof LIST_KEYS)[number], v: string) => void;
   currency: "ETB" | "USD";
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const list = (k: string) => (params.get(k) ?? "").split(",").filter(Boolean);
   const specs = useQuery({
-    queryKey: ["specializations"],
+    // The language is in the key, so names switch when the language does (WEB-24)
+    queryKey: ["specializations", i18n.language],
     queryFn: () => api.get<{ slug: string; name: string }[]>("/specializations"),
     staleTime: 300_000,
   });

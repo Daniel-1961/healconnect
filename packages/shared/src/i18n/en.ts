@@ -389,6 +389,18 @@ export const en = {
     a4: "No. If you are in danger, call 991 (police) or 907 (ambulance), or use the “Need help now?” button.",
   },
   auth: {
+    sessionEnded: "Your session ended. Please log in again.",
+    unreachableTitle: "We could not reach HealConnect",
+    unreachableBody: "Check your internet connection, then try again.",
+    staffTitle: "Staff sign in at the admin console",
+    staffBody:
+      "This website is for clients and professionals. Please use the admin console with your staff account.",
+    openConsole: "Open the admin console",
+    changeNumber: "Change number",
+    codeResent: "We sent a new code.",
+    resetLinkMissing: "This reset link is missing or has expired.",
+    sendNewLink: "Send a new link",
+    emailTakenLogin: "Log in with this email",
     welcomeTitle: "Welcome to HealConnect",
     welcomeBody: "Private, kind support from verified professionals.",
     loginTitle: "Log in",
@@ -583,6 +595,9 @@ export const en = {
     mockFail: "Make it fail (test)",
   },
   bookings: {
+    followUpUntil: "Free until {{date}}",
+    holdPayHint: "Pay before then to keep this time.",
+    joinOpensIn: "Join opens in {{minutes}} min",
     confirmMoveTitle: "Check the new time",
     oldTime: "Was",
     newTime: "New",
@@ -622,8 +637,33 @@ export const en = {
     },
   },
   session: {
+    media: {
+      micBlocked:
+        "Your browser is blocking the microphone, so the other person cannot hear you. Allow it in the browser settings (the lock icon next to the address), then tap Try again.",
+      micMissing:
+        "We could not use a microphone on this device. Check that one is connected, then tap Try again.",
+      camBlocked:
+        "Your browser is blocking the camera, so the call continues with voice. Allow it in the browser settings to use video.",
+      camMissing: "We could not use a camera on this device, so the call continues with voice.",
+    },
+    lateTitle: "Your professional has not joined yet",
+    lateBody:
+      "Sometimes a session starts a few minutes late. You can send a message, or contact our support team. They can help, including with a refund.",
+    sendMessage: "Send a message",
+    contactSupport: "Contact support",
+    opensIn: "The room opens in {{time}}",
+    joinsByItself: "Keep this page open. It joins by itself.",
+    callDropped: "The call was disconnected.",
+    newMessages: "{{count}} new",
+    sending: "Sending…",
+    notSent: "Not sent. Tap to retry",
+    micBlocked:
+      "Your browser is blocking the microphone. Allow it in the browser settings to record a voice message.",
+    micMissing: "We could not find a microphone on this device.",
+    voiceFailed: "The voice message was not sent. Please record it again.",
+    voiceLoadFailed: "Could not play it. Tap to try again.",
     waitingTitle: "Your professional will join soon",
-    waitingBody: "Find a quiet, private place. You can test your microphone while you wait.",
+    waitingBody: "Find a quiet, private place.",
     joining: "Connecting…",
     mute: "Mute",
     unmute: "Unmute",
@@ -741,6 +781,9 @@ export const en = {
     crisisFirst: "Thank you for telling us. Your safety comes first.",
   },
   docs: {
+    wrongType: "Choose a PDF, JPG or PNG file.",
+    tooBig: "This file is too large. The limit is {{size}}.",
+    uploading: "Uploading… {{percent}}%",
     canSee: "{{name}} can see this file",
     shareTitle: "Share this file with {{name}}?",
     shareBody: "{{name}} can open “{{file}}” until you stop sharing. You can stop at any time.",
@@ -775,6 +818,8 @@ export const en = {
     noShared: "The client has not shared documents.",
   },
   rx: {
+    daysCount_one: "{{count}} day",
+    daysCount_other: "{{count}} days",
     title: "Digital prescription",
     medicine: "Medicine and strength",
     dose: "Dose",
@@ -1042,6 +1087,10 @@ export const en = {
     status: { DRAFT: "Draft", PUBLISHED: "Published", ARCHIVED: "Archived" },
   },
   sponsor: {
+    coveredNote: "Covered by your sponsorship",
+    filteredNote:
+      "Showing the professionals in your sponsorship programme. Your sponsorship is applied when you book.",
+    showEveryone: "Show all professionals",
     title: "Sponsored sessions",
     subtitle:
       "Programs paid for by organizations and donors, so more people can get care. Apply, and if approved you book at a lower price or for free.",
@@ -1159,6 +1208,8 @@ export const en = {
     connecting: "Connecting…",
   },
   support: {
+    closedNote: "This conversation is closed.",
+    startNew: "Start a new conversation",
     title: "Support",
     subtitle: "We are here 24 hours a day, 7 days a week.",
     callUs: "Call us",
@@ -1273,6 +1324,7 @@ export const en = {
     support_reply: { title: "Support replied", body: "Our support team replied to your message." },
   },
   validation: {
+    fullName: "At least 2 characters, or leave it empty",
     required: "Please fill this in",
     phone: "Check the phone number. Example: 0911 23 45 67, or + and the country code from abroad.",
     email: "Enter a valid email",

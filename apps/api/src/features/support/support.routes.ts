@@ -144,7 +144,8 @@ supportRouter.post(
       patch.status = t.status === "OPEN" ? "IN_PROGRESS" : t.status;
       if (!t.assignedAgentId && req.user!.agentId) patch.assignedAgentId = req.user!.agentId;
       if (t.createdByUserId && t.createdByUserId !== req.user!.id)
-        await notify(t.createdByUserId, "support_reply", {}, "/support");
+        // The notification opens this conversation, not just the support page (SES-12)
+        await notify(t.createdByUserId, "support_reply", {}, `/support?ticket=${t.id}`);
     } else if (!staff && t.status === "WAITING_CLIENT") patch.status = "IN_PROGRESS";
     // SES-12: a new message on a finished ticket re-opens it, so it is back in the agents' queue
     else if (!staff && (t.status === "RESOLVED" || t.status === "CLOSED")) patch.status = "OPEN";

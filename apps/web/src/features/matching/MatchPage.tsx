@@ -10,13 +10,15 @@ import {
   fmtMoney,
 } from "@healconnect/shared";
 import { Alert, Button, Card, ProfessionalCard, RadioGroup, Select, Spinner } from "@healconnect/ui";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { HeartHandshake, Info } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { useCrisis } from "../../components/crisis-context";
+import { useAuth } from "../auth/auth-context";
 import { api } from "../../lib/api";
+import { apiErrorMessage } from "../../lib/forms";
 import { useSeo } from "../../lib/seo";
 import { useCurrency, useProCardProps } from "../discovery/useProCard";
 
@@ -39,50 +41,84 @@ export default function MatchPage() {
   // Every question starts unanswered (SAF-03): nothing is chosen for the person, least of all the
   // self-harm question, and Next stays off until they pick.
   const [a, setA] = React.useState<Answers>({ currency });
+  const { user } = useAuth();
+  const isClient = user?.role === "CLIENT";
   const submit = useMutation({
-    mutationFn: (answers: MatchingAnswers) =>
+    mutationFn: ({ answers, rerun }: { answers: MatchingAnswers; rerun?: boolean }) =>
       api.post<{ results: Result[]; showCrisis: boolean; recommendPsychiatrist: boolean }>(
-        "/matching",
+        rerun ? "/matching?rerun=1" : "/matching",
         answers,
       ),
-    onSuccess: (r) => r.showCrisis && openCrisis(),
+    onSuccess: (r, v) => {
+      saveLocal(v.answers, isClient);
+      // A fresh answer opens crisis help at once; showing the last result again only shows the banner
+      if (r.showCrisis && !v.rerun) openCrisis();
+    },
   });
+
+  // The last result when the page opens (WEB-21): from the account for clients, from this tab otherwise.
+  // It is run again for current availability, with "Start again" to answer afresh.
+  const latest = useQuery({
+    queryKey: ["matching-latest"],
+    queryFn: () => api.get<{ answers: MatchingAnswers } | null>("/matching/latest"),
+    enabled: isClient,
+    staleTime: 0,
+  });
+  const loaded = React.useRef(false);
+  React.useEffect(() => {
+    if (loaded.current || (isClient && latest.isLoading)) return;
+    const saved = isClient ? latest.data?.answers : readLocal();
+    loaded.current = true;
+    if (!saved) return;
+    setA({ ...saved, currency: saved.currency ?? currency });
+    submit.mutate({ answers: saved, rerun: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the saved answers are known
+  }, [isClient, latest.isLoading, latest.data]);
+
+  // Each new question gets focus on its heading, so screen readers read it and keyboards start there
+  const headingRef = React.useRef<HTMLHeadingElement>(null);
+  React.useEffect(() => {
+    if (step >= 0) headingRef.current?.focus();
+  }, [step]);
 
   // Questions; city only appears for in-person
   const questions: { key: keyof MatchingAnswers | "budget"; render: () => React.ReactNode }[] = [
     {
       key: "mainConcern",
-      render: () => <Options k="mainConcern" values={[...MAIN_CONCERNS]} labels="match.concerns" />,
+      render: () => options({ k: "mainConcern", values: [...MAIN_CONCERNS], labels: "match.concerns" }),
     },
     {
       key: "duration",
-      render: () => (
-        <Options k="duration" values={["weeks", "months", "year_plus"]} labels="match.durations" />
-      ),
+      render: () =>
+        options({ k: "duration", values: ["weeks", "months", "year_plus"], labels: "match.durations" }),
     },
     {
       key: "dailyLifeImpact",
-      render: () => (
-        <Options k="dailyLifeImpact" values={["little", "some", "a_lot"]} labels="match.impact" />
-      ),
+      render: () =>
+        options({ k: "dailyLifeImpact", values: ["little", "some", "a_lot"], labels: "match.impact" }),
     },
     {
       key: "thoughtsOfHarm",
-      render: () => <Options k="thoughtsOfHarm" values={["no", "sometimes", "often"]} labels="match.harm" />,
+      render: () =>
+        options({ k: "thoughtsOfHarm", values: ["no", "sometimes", "often"], labels: "match.harm" }),
     },
     {
       key: "language",
-      render: () => <Options k="language" values={[...LANGUAGE_CODES]} labels="languages" />,
+      render: () => options({ k: "language", values: [...LANGUAGE_CODES], labels: "languages" }),
     },
     {
       key: "genderPreference",
-      render: () => <Options k="genderPreference" values={["ANY", "FEMALE", "MALE"]} labels="genders" />,
+      render: () => options({ k: "genderPreference", values: ["ANY", "FEMALE", "MALE"], labels: "genders" }),
     },
     {
       key: "sessionType",
-      render: () => (
-        <Options k="sessionType" values={[...SESSION_TYPES]} labels="sessionTypes" hints="sessionTypeHints" />
-      ),
+      render: () =>
+        options({
+          k: "sessionType",
+          values: [...SESSION_TYPES],
+          labels: "sessionTypes",
+          hints: "sessionTypeHints",
+        }),
     },
     ...(a.sessionType === "IN_PERSON"
       ? [
@@ -123,13 +159,14 @@ export default function MatchPage() {
     },
     {
       key: "openToMedication",
-      render: () => (
-        <Options k="openToMedication" values={["yes", "no", "not_sure"]} labels="match.medication" />
-      ),
+      render: () =>
+        options({ k: "openToMedication", values: ["yes", "no", "not_sure"], labels: "match.medication" }),
     },
   ];
 
-  function Options({
+  // A plain function, not a component: a component declared in here would be new on every render, so the
+  // radio group would remount after each answer and focus would be lost (WEB-26)
+  function options({
     k,
     values,
     labels,
@@ -169,7 +206,8 @@ export default function MatchPage() {
     : false;
   const last = step === questions.length - 1;
 
-  if (submit.isPending) return <Spinner label={t("common.loading")} className="py-32" />;
+  if (submit.isPending || (isClient && latest.isLoading))
+    return <Spinner label={t("common.loading")} className="py-32" />;
   if (submit.data) {
     const r = submit.data;
     return (
@@ -207,7 +245,15 @@ export default function MatchPage() {
           <Button asChild size="lg">
             <Link to="/find">{t("match.browseAll")}</Link>
           </Button>
-          <Button variant="secondary" size="lg" onClick={() => (submit.reset(), setStep(0))}>
+          <Button
+            variant="secondary"
+            size="lg"
+            onClick={() => {
+              submit.reset();
+              setA({ currency });
+              setStep(0);
+            }}
+          >
             {t("match.redo")}
           </Button>
         </div>
@@ -234,6 +280,8 @@ export default function MatchPage() {
           <div
             className="h-2 rounded-full bg-line"
             role="progressbar"
+            aria-label={t("match.title")}
+            aria-valuetext={t("match.progress", { current: step + 1, total: questions.length })}
             aria-valuemin={1}
             aria-valuemax={questions.length}
             aria-valuenow={step + 1}
@@ -243,8 +291,18 @@ export default function MatchPage() {
               style={{ width: `${((step + 1) / questions.length) * 100}%` }}
             />
           </div>
-          <h1 className="mt-6 text-xl font-bold text-navy">{t(`match.q.${q!.key}`)}</h1>
+          <h1 ref={headingRef} tabIndex={-1} className="mt-6 text-xl font-bold text-navy outline-none">
+            {t(`match.q.${q!.key}`)}
+          </h1>
           <div className="mt-4">{q!.render()}</div>
+          {/* A failed submit says so, next to the button, with the answers kept (WEB-21) */}
+          <div aria-live="assertive">
+            {submit.isError && (
+              <Alert tone="danger" className="mt-6">
+                {apiErrorMessage(t, submit.error)}
+              </Alert>
+            )}
+          </div>
           <div className="mt-6 flex gap-3">
             <Button variant="secondary" size="lg" onClick={() => setStep(step - 1)}>
               {t("common.back")}
@@ -253,7 +311,7 @@ export default function MatchPage() {
               size="lg"
               className="flex-1"
               disabled={!answered}
-              onClick={() => (last ? submit.mutate(a as MatchingAnswers) : setStep(step + 1))}
+              onClick={() => (last ? submit.mutate({ answers: a as MatchingAnswers }) : setStep(step + 1))}
             >
               {last ? t("common.done") : t("common.next")}
             </Button>
@@ -262,4 +320,24 @@ export default function MatchPage() {
       )}
     </div>
   );
+}
+
+// Visitors without an account keep their last answers in this tab only; it is cleared when the tab closes
+const LOCAL_KEY = "hc-match-last";
+function readLocal(): MatchingAnswers | null {
+  try {
+    const raw = sessionStorage.getItem(LOCAL_KEY);
+    return raw ? (JSON.parse(raw) as MatchingAnswers) : null;
+  } catch {
+    return null;
+  }
+}
+function saveLocal(answers: MatchingAnswers, isClient: boolean) {
+  try {
+    // Clients have them in their account; nothing extra is kept in the browser
+    if (isClient) sessionStorage.removeItem(LOCAL_KEY);
+    else sessionStorage.setItem(LOCAL_KEY, JSON.stringify(answers));
+  } catch {
+    /* storage unavailable */
+  }
 }

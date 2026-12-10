@@ -5,6 +5,9 @@ FROM node:22-alpine AS build
 ENV HUSKY=0 CI=1
 ARG VITE_API_URL
 ENV VITE_API_URL=${VITE_API_URL}
+# Where staff are sent to sign in (the admin console), for example https://staging-admin.healconnect.et
+ARG VITE_ADMIN_URL
+ENV VITE_ADMIN_URL=${VITE_ADMIN_URL}
 RUN corepack enable
 WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./

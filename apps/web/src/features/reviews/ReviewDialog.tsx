@@ -1,7 +1,7 @@
 // FR-24: rate a completed session. 1-5 stars, optional text and tags, anonymous by default.
 import { REVIEW_TAGS } from "@healconnect/shared";
 import { Alert, Button, Dialog, Field, FilterChips, Rating, Switch, Textarea } from "@healconnect/ui";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
@@ -13,9 +13,12 @@ export function ReviewDialog({ sessionId, onClose }: { sessionId: string; onClos
   const [text, setText] = React.useState("");
   const [tags, setTags] = React.useState<string[]>([]);
   const [anon, setAnon] = React.useState(true);
+  const qc = useQueryClient();
   const send = useMutation({
     mutationFn: () =>
       api.post("/reviews", { sessionId, rating, text: text || undefined, tags, isAnonymous: anon }),
+    // The bookings list hides "Rate your session" once a review exists (WEB-11)
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["bookings"] }),
   });
   return (
     <Dialog

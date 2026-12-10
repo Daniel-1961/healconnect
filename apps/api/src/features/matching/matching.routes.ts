@@ -80,15 +80,14 @@ matchingRouter.post(
       .filter((r) => byId.has(r.id))
       .map((r) => ({ professional: byId.get(r.id)!, score: r.score, reasons: r.reasons }));
     const riskFlag = hasRisk(a);
-    if (req.user?.clientId) {
-      await db
-        .insert(matchingAnswers)
-        .values({
-          clientId: req.user.clientId,
-          answers: a,
-          resultIds: results.map((r) => r.professional.id),
-          riskFlag,
-        });
+    // ?rerun=1: the page showing the last result again with fresh availability; not saved a second time
+    if (req.user?.clientId && req.query.rerun !== "1") {
+      await db.insert(matchingAnswers).values({
+        clientId: req.user.clientId,
+        answers: a,
+        resultIds: results.map((r) => r.professional.id),
+        riskFlag,
+      });
     }
     res.json({ results, showCrisis: riskFlag, recommendPsychiatrist: isSerious(a) });
   }),

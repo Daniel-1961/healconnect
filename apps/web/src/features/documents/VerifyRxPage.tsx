@@ -1,5 +1,5 @@
 // Public prescription check (QR code on the PDF points here). No patient data is shown.
-import { ApiError } from "@healconnect/shared";
+import { ApiError, TIMEZONE_ADDIS } from "@healconnect/shared";
 import { Card, Spinner } from "@healconnect/ui";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, XCircle } from "lucide-react";
@@ -20,7 +20,8 @@ interface Check {
 }
 
 export default function VerifyRxPage() {
-  const f = useFormat();
+  // Ethiopian prescriptions: dates in Addis Ababa time, wherever the pharmacist's device is set (SES-15)
+  const f = useFormat(TIMEZONE_ADDIS);
   const { code } = useParams();
   const { t } = useTranslation();
   const q = useQuery({
@@ -69,7 +70,7 @@ export default function VerifyRxPage() {
               {d.items?.map((it, i) => (
                 <li key={i}>
                   <span className="font-medium">{it.medicine}</span> · {it.dose} · {it.frequency} ·{" "}
-                  {it.durationDays}
+                  {t("rx.daysCount", { count: it.durationDays })}
                 </li>
               ))}
             </ul>
