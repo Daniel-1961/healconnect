@@ -4,7 +4,6 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   EmptyState,
   ErrorState,
   FilterChips,
@@ -19,6 +18,7 @@ import {
   BookOpen,
   Brain,
   ChevronLeft,
+  ChevronRight,
   ClipboardCheck,
   HeartHandshake,
   Phone,
@@ -49,6 +49,8 @@ interface ArticleCard {
   category: Category;
   readingMinutes: number;
 }
+
+const FULL_WIDTH = "w-full px-4 sm:px-6 lg:px-10 xl:px-14";
 
 // ---------------- List ----------------
 export function SelfHelpPage() {
@@ -87,91 +89,171 @@ export function SelfHelpPage() {
     },
   ];
   return (
-    <div className="hc-container py-8">
-      <h1 className="text-2xl font-bold text-navy sm:text-3xl">{t("selfHelp.title")}</h1>
-      <p className="mt-2 max-w-2xl text-ink-muted">{t("selfHelp.subtitle")}</p>
+    <>
+      {/* Full-width dark hero header with compact pill search */}
+      <section className="relative overflow-hidden bg-inverse text-inverse-fg">
+        <svg
+          viewBox="0 0 1440 240"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        >
+          <polygon points="0,240 420,75 940,195 1440,50 1440,240" className="fill-teal/15" />
+          <polygon points="0,240 280,145 760,225 1220,105 1440,160 1440,240" className="fill-white/5" />
+        </svg>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
-        {tools.map((tool) => (
-          <Link
-            key={tool.to}
-            to={tool.to}
-            className="rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal"
-          >
-            <Card className="flex h-full gap-3 transition hover:border-teal">
-              <tool.icon className="h-6 w-6 shrink-0 text-teal" aria-hidden />
-              <div>
-                <p className="font-semibold text-navy">{tool.title}</p>
-                <p className="text-sm text-ink-muted">{tool.body}</p>
-              </div>
-            </Card>
-          </Link>
-        ))}
-      </div>
-
-      <div className="mt-8 space-y-3">
-        <SearchBar
-          value={q}
-          onChange={setQ}
-          onSubmit={() => setQuery(q.trim())}
-          placeholder={t("selfHelp.searchPlaceholder")}
-          buttonLabel={t("common.search")}
-          label={t("selfHelp.searchPlaceholder")}
-        />
-        <FilterChips
-          label={t("selfHelp.categories")}
-          multiple={false}
-          options={CATEGORIES.map((c) => ({ value: c, label: t(`selfHelp.cat.${c}`) }))}
-          selected={cat ? [cat] : []}
-          onToggle={(v) => setCat(cat === v ? null : v)}
-        />
-      </div>
-
-      {list.isError ? (
-        <ErrorState
-          title={t("common.errorTitle")}
-          retryLabel={t("common.retry")}
-          onRetry={() => void list.refetch()}
-        />
-      ) : list.isLoading ? (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <Skeleton key={i} className="h-40" />
-          ))}
+        <div className={`relative py-9 sm:py-11 ${FULL_WIDTH}`}>
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="max-w-2xl">
+              <h1 className="text-3xl font-bold tracking-tight text-white sm:text-4xl">
+                {t("selfHelp.title")}
+              </h1>
+              <p className="mt-2 text-base text-white/80 sm:text-lg">{t("selfHelp.subtitle")}</p>
+            </div>
+            <div className="w-full lg:w-80 xl:w-96">
+              <SearchBar
+                variant="pill"
+                value={q}
+                onChange={setQ}
+                onSubmit={() => setQuery(q.trim())}
+                placeholder={t("selfHelp.searchPlaceholder")}
+                label={t("selfHelp.searchPlaceholder")}
+              />
+            </div>
+          </div>
         </div>
-      ) : list.data!.length === 0 ? (
-        <EmptyState title={t("selfHelp.none")} icon={BookOpen} />
-      ) : (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {list.data!.map((a) => (
+      </section>
+
+      <div className={`py-8 sm:py-10 ${FULL_WIDTH}`}>
+        {/* 3 interactive self-help tools */}
+        <div className="grid gap-4 sm:grid-cols-3">
+          {tools.map((tool) => (
             <Link
-              key={a.id}
-              to={`/self-help/${a.slug}`}
-              className="rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal"
+              key={tool.to}
+              to={tool.to}
+              className="group flex h-full items-start justify-between gap-3 border border-line border-t-2 border-t-teal bg-surface p-5 shadow-soft transition hover:border-teal hover:shadow-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal"
             >
-              <Card className="flex h-full flex-col overflow-hidden p-0 transition hover:border-teal">
-                {a.coverUrl && (
-                  <img src={a.coverUrl} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" />
-                )}
-                <div className="flex flex-1 flex-col gap-2 p-4">
-                  <div className="flex items-center gap-2">
-                    <Badge tone="teal">{t(`selfHelp.cat.${a.category}`)}</Badge>
-                    {a.kind === "VIDEO" && (
-                      <PlayCircle className="h-4 w-4 text-teal" aria-label={t("selfHelp.video")} />
-                    )}
-                  </div>
-                  <p className="font-semibold text-navy">{a.title}</p>
-                  {a.summary && <p className="text-sm text-ink-muted">{a.summary}</p>}
-                  <p className="mt-auto text-xs text-ink-muted">
-                    {t("selfHelp.minutesRead", { count: a.readingMinutes })}
-                  </p>
+              <div className="flex items-start gap-3.5">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-teal-soft text-teal-dark">
+                  <tool.icon className="h-5 w-5" aria-hidden />
+                </span>
+                <div>
+                  <p className="font-semibold text-navy group-hover:text-teal-dark">{tool.title}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-ink-muted">{tool.body}</p>
                 </div>
-              </Card>
+              </div>
+              <ChevronRight
+                className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-teal"
+                aria-hidden
+              />
             </Link>
           ))}
         </div>
-      )}
-    </div>
+
+        {/* Topic filter chips */}
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <FilterChips
+            label={t("selfHelp.categories")}
+            multiple={false}
+            options={CATEGORIES.map((c) => ({ value: c, label: t(`selfHelp.cat.${c}`) }))}
+            selected={cat ? [cat] : []}
+            onToggle={(v) => setCat(cat === v ? null : v)}
+          />
+          {(cat || query) && (
+            <button
+              type="button"
+              onClick={() => {
+                setCat(null);
+                setQ("");
+                setQuery("");
+              }}
+              className="min-h-touch px-2 text-sm font-medium text-teal-dark hover:underline"
+            >
+              {t("find.clearFilters")}
+            </button>
+          )}
+        </div>
+
+        {/* Articles & videos grid */}
+        {list.isError ? (
+          <div className="mt-6">
+            <ErrorState
+              title={t("common.errorTitle")}
+              retryLabel={t("common.retry")}
+              onRetry={() => void list.refetch()}
+            />
+          </div>
+        ) : list.isLoading ? (
+          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-44 rounded-none" />
+            ))}
+          </div>
+        ) : list.data!.length === 0 ? (
+          <div className="mt-6 border border-line bg-surface shadow-soft">
+            <EmptyState title={t("selfHelp.none")} icon={BookOpen} />
+          </div>
+        ) : (
+          <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            {list.data!.map((a) => (
+              <Link
+                key={a.id}
+                to={`/self-help/${a.slug}`}
+                className="group flex h-full flex-col overflow-hidden border border-line bg-surface shadow-soft transition hover:border-teal/60 hover:shadow-lift focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal"
+              >
+                {a.coverUrl ? (
+                  <img src={a.coverUrl} alt="" loading="lazy" className="aspect-[16/9] w-full object-cover" />
+                ) : (
+                  <div className="h-1.5 w-full bg-teal" aria-hidden />
+                )}
+                <div className="flex flex-1 flex-col gap-2 p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge tone="teal" className="text-xs">
+                      {t(`selfHelp.cat.${a.category}`)}
+                    </Badge>
+                    {a.kind === "VIDEO" && (
+                      <span className="inline-flex items-center gap-1 text-xs font-medium text-teal-dark">
+                        <PlayCircle className="h-3.5 w-3.5" aria-hidden />
+                        {t("selfHelp.video")}
+                      </span>
+                    )}
+                  </div>
+                  <h2 className="font-semibold leading-snug text-navy group-hover:text-teal-dark">
+                    {a.title}
+                  </h2>
+                  {a.summary && <p className="text-sm leading-relaxed text-ink-muted">{a.summary}</p>}
+                </div>
+                <div className="mt-auto flex items-center justify-between border-t border-line bg-page/50 px-4 py-2.5 text-xs text-ink-muted">
+                  <span>{t("selfHelp.minutesRead", { count: a.readingMinutes })}</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-ink-muted group-hover:text-teal" aria-hidden />
+                </div>
+              </Link>
+            ))}
+          </div>
+        )}
+
+        {/* Supportive CTA strip */}
+        <div className="mt-10 flex flex-col items-start justify-between gap-4 bg-inverse p-6 text-inverse-fg shadow-soft sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-lg font-semibold text-white">{t("selfHelp.talkTitle")}</h2>
+            <p className="mt-1 text-sm text-white/80">{t("selfHelp.talkBody")}</p>
+          </div>
+          <div className="flex flex-wrap gap-2.5 sm:shrink-0">
+            <Button asChild size="sm" className="rounded-full px-5">
+              <Link to="/match">{t("nav.getMatched")}</Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="secondary"
+              className="rounded-full border-white/25 bg-white/10 px-5 text-white hover:bg-white/20"
+            >
+              <Link to="/find">{t("nav.find")}</Link>
+            </Button>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }
 
@@ -243,7 +325,7 @@ export function ArticlePage() {
           <div className="mt-6">
             <Markdown source={a.body} />
           </div>
-          <Card className="mt-10 bg-teal-soft">
+          <div className="mt-10 border border-teal/25 bg-teal-soft p-5">
             <p className="font-semibold text-navy">{t("selfHelp.talkTitle")}</p>
             <p className="mt-1 text-ink-muted">{t("selfHelp.talkBody")}</p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -254,7 +336,7 @@ export function ArticlePage() {
                 <Link to="/find">{t("nav.find")}</Link>
               </Button>
             </div>
-          </Card>
+          </div>
         </>
       )}
     </article>
@@ -314,7 +396,7 @@ export function SelfCheckPage() {
         <h1 className="text-2xl font-bold text-navy">{t(`selfHelp.${def.slug}Title`)}</h1>
         {result.crisis ? (
           // A self-harm answer: supportive, action-first text instead of the score summary (SAF-04)
-          <Card className="mt-4 space-y-4 border-danger/40 bg-danger-soft">
+          <div className="mt-4 space-y-4 border border-danger/40 bg-danger-soft p-5 shadow-soft">
             <h2 className="flex items-start gap-2 text-xl font-semibold text-navy">
               <HeartHandshake className="mt-0.5 h-6 w-6 shrink-0 text-danger" aria-hidden />
               {t("selfHelp.crisisResultTitle")}
@@ -335,19 +417,19 @@ export function SelfCheckPage() {
             <p className="text-sm text-ink-muted">
               {t("selfHelp.crisisResultScore", { score: result.score, max: def.maxScore })}
             </p>
-          </Card>
+          </div>
         ) : (
-          <Card className="mt-4 space-y-3">
+          <div className="mt-4 space-y-3 border border-line bg-surface p-5 shadow-soft">
             <p className="text-sm text-ink-muted">
               {t("selfHelp.yourScore", { score: result.score, max: def.maxScore })}
             </p>
             <p className="text-xl font-semibold text-navy">{t(`selfHelp.band.${result.band}`)}</p>
             <p className="text-ink">{t(`selfHelp.bandText.${result.band}`)}</p>
             <p className="text-sm text-ink-muted">{t("selfHelp.notDiagnosis")}</p>
-          </Card>
+          </div>
         )}
         {result.crisis ? null : result.suggestHelp ? (
-          <Card className="mt-4 bg-teal-soft">
+          <div className="mt-4 border border-teal/25 bg-teal-soft p-5">
             <p className="font-semibold text-navy">{t("selfHelp.suggestTitle")}</p>
             <p className="mt-1 text-ink-muted">{t("selfHelp.suggestBody")}</p>
             <div className="mt-3 flex flex-wrap gap-2">
@@ -358,7 +440,7 @@ export function SelfCheckPage() {
                 <Link to="/find">{t("nav.find")}</Link>
               </Button>
             </div>
-          </Card>
+          </div>
         ) : (
           <div className="mt-4 flex flex-wrap gap-2">
             <Button asChild variant="secondary">
