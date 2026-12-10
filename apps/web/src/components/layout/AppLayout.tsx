@@ -31,12 +31,12 @@ import { api } from "../../lib/api";
 import { useCrisis } from "../crisis-context";
 import { LanguageFirstVisit } from "./LanguageFirstVisit";
 
-export function Logo() {
+export function Logo({ inverted = false }: { inverted?: boolean }) {
   const { t } = useTranslation();
   return (
     <Link
       to="/"
-      className="flex min-h-touch items-center gap-2 font-bold text-navy"
+      className={`flex min-h-touch items-center gap-2 font-bold ${inverted ? "text-white" : "text-navy"}`}
       aria-label={t("nav.home")}
     >
       <span className="flex h-9 w-9 items-center justify-center rounded-control bg-teal">
@@ -333,58 +333,78 @@ export function AppLayout() {
 function Footer() {
   const { t } = useTranslation();
   return (
-    <footer className="mt-16 border-t border-line bg-surface pb-24 pt-10 sm:pb-10">
-      <div className="hc-container grid gap-8 sm:grid-cols-3">
-        <div>
-          <Logo />
-          <p className="mt-2 max-w-xs text-sm text-ink-muted">{t("footer.tagline")}</p>
+    <footer className="mt-10 border-t-2 border-teal bg-[#122536] pb-20 pt-6 text-white dark:bg-[#080E14] sm:pb-5 sm:pt-6">
+      <div className="hc-container">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
+            <Logo inverted />
+            <p className="max-w-sm text-xs text-white/70 sm:text-sm">{t("footer.tagline")}</p>
+          </div>
+          <ul className="flex flex-wrap items-center gap-x-5 gap-y-0.5 text-sm">
+            <li>
+              <Link
+                className="inline-flex min-h-touch items-center text-white/85 transition-colors hover:text-white"
+                to="/how-it-works"
+              >
+                {t("nav.howItWorks")}
+              </Link>
+            </li>
+            <li>
+              <Link
+                className="inline-flex min-h-touch items-center text-white/85 transition-colors hover:text-white"
+                to="/sponsored"
+              >
+                {t("sponsor.title")}
+              </Link>
+            </li>
+            <li>
+              <Link
+                className="inline-flex min-h-touch items-center text-white/85 transition-colors hover:text-white"
+                to="/facilities"
+              >
+                {t("facility.title")}
+              </Link>
+            </li>
+            <li>
+              <Link
+                className="inline-flex min-h-touch items-center text-white/85 transition-colors hover:text-white"
+                to="/specializations"
+              >
+                {t("specsPage.title")}
+              </Link>
+            </li>
+            <li>
+              <Link
+                className="inline-flex min-h-touch items-center text-white/85 transition-colors hover:text-white"
+                to="/pro/apply"
+              >
+                {t("nav.forProfessionals")}
+              </Link>
+            </li>
+          </ul>
         </div>
-        <ul className="space-y-0.5 text-sm">
-          <li>
-            <Link
-              className="inline-flex min-h-touch items-center text-ink hover:text-teal"
-              to="/how-it-works"
-            >
-              {t("nav.howItWorks")}
-            </Link>
-          </li>
-          <li>
-            <Link className="inline-flex min-h-touch items-center text-ink hover:text-teal" to="/sponsored">
-              {t("sponsor.title")}
-            </Link>
-          </li>
-          <li>
-            <Link className="inline-flex min-h-touch items-center text-ink hover:text-teal" to="/facilities">
-              {t("facility.title")}
-            </Link>
-          </li>
-          <li>
-            <Link
-              className="inline-flex min-h-touch items-center text-ink hover:text-teal"
-              to="/specializations"
-            >
-              {t("specsPage.title")}
-            </Link>
-          </li>
-          <li>
-            <Link className="inline-flex min-h-touch items-center text-ink hover:text-teal" to="/pro/apply">
-              {t("nav.forProfessionals")}
-            </Link>
-          </li>
-        </ul>
-        <ul className="space-y-0.5 text-sm">
-          <li>
-            <Link className="inline-flex min-h-touch items-center text-ink hover:text-teal" to="/privacy">
-              {t("footer.privacy")}
-            </Link>
-          </li>
-          <li>
-            <Link className="inline-flex min-h-touch items-center text-ink hover:text-teal" to="/support">
-              {t("footer.contact")}
-            </Link>
-          </li>
-          <li className="text-ink-muted">{t("footer.rights", { year: new Date().getFullYear() })}</li>
-        </ul>
+
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-white/15 pt-2 text-xs text-white/70">
+          <p>{t("footer.rights", { year: new Date().getFullYear() })}</p>
+          <ul className="flex items-center gap-5">
+            <li>
+              <Link
+                className="inline-flex min-h-touch items-center text-white/80 transition-colors hover:text-white"
+                to="/privacy"
+              >
+                {t("footer.privacy")}
+              </Link>
+            </li>
+            <li>
+              <Link
+                className="inline-flex min-h-touch items-center text-white/80 transition-colors hover:text-white"
+                to="/support"
+              >
+                {t("footer.contact")}
+              </Link>
+            </li>
+          </ul>
+        </div>
       </div>
     </footer>
   );
