@@ -1,5 +1,5 @@
 // /pro routes: onboarding wizard, documents, submit, dashboard, availability, time off (FR-10, FR-11, FR-21).
-import { onboardingSchema, timeOffSchema, weeklyHourSchema } from "@healconnect/shared";
+import { hoursOverlap, onboardingSchema, timeOffSchema, weeklyHourSchema } from "@healconnect/shared";
 import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
@@ -296,15 +296,7 @@ proRouter.put(
   ah(async (req, res) => {
     const { weeklyHours } = parse(z.object({ weeklyHours: z.array(weeklyHourSchema).max(50) }), req.body);
     const professionalId = professionalIdOf(req);
-    // No overlapping blocks on the same day
-    for (const d of [0, 1, 2, 3, 4, 5, 6]) {
-      const blocks = weeklyHours
-        .filter((w) => w.weekday === d)
-        .sort((a, b) => a.startTime.localeCompare(b.startTime));
-      for (let i = 1; i < blocks.length; i++)
-        if (blocks[i]!.startTime < blocks[i - 1]!.endTime)
-          throw badRequest("Working hours overlap on the same day", "HOURS_OVERLAP");
-    }
+    if (hoursOverlap(weeklyHours)) throw badRequest("Working hours overlap on the same day", "HOURS_OVERLAP");
     await db.transaction(async (tx) => {
       await tx.delete(availability).where(eq(availability.professionalId, professionalId));
       if (weeklyHours.length)

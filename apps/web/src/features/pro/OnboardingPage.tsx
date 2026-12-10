@@ -683,6 +683,18 @@ function FeesEditor({
   );
 }
 
+const hhmm = (m: number) =>
+  `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+/** A new block for a day: 09:00–12:00 on an empty day, otherwise starting where the day's last block ends. */
+function nextBlock(blocks: { startTime: string; endTime: string }[]) {
+  if (!blocks.length) return { startTime: "09:00", endTime: "12:00" };
+  const lastEnd = Math.max(...blocks.map((b) => minutesOf(b.endTime)));
+  const start = Math.min(Math.ceil(lastEnd / 30) * 30, 23 * 60);
+  return { startTime: hhmm(start), endTime: hhmm(Math.min(start + 180, 23 * 60 + 30)) };
+}
+
 export function WeeklyHoursEditor({
   value,
   onChange,
@@ -740,16 +752,7 @@ export function WeeklyHoursEditor({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() =>
-                onChange([
-                  ...value,
-                  {
-                    weekday: wd,
-                    startTime: blocks.length ? "14:00" : "09:00",
-                    endTime: blocks.length ? "17:00" : "12:00",
-                  },
-                ])
-              }
+              onClick={() => onChange([...value, { weekday: wd, ...nextBlock(blocks) }])}
             >
               <Plus className="h-4 w-4" aria-hidden />
               {t("pro.addHours")}
