@@ -4,6 +4,7 @@ import {
   Button,
   Field,
   Input,
+  PasswordInput,
   PhoneInput,
   Tabs,
   TabsContent,
@@ -19,7 +20,7 @@ import type { z } from "zod";
 import { ADMIN_URL, api } from "../../lib/api";
 import { apiErrorMessage, fieldError } from "../../lib/forms";
 import { isStaffRole, takeSessionEnded, useAuth } from "./auth-context";
-import { AuthShell, postLoginPath } from "./AuthShell";
+import { AuthModalFrame, postLoginPath } from "./AuthShell";
 import { OtpInput } from "./OtpInput";
 
 type VerifyResponse = Partial<AuthResponse> & {
@@ -29,22 +30,33 @@ type VerifyResponse = Partial<AuthResponse> & {
   ticket?: string;
 };
 
-export default function LoginPage() {
+export function LoginModalContent({
+  initialTab = "phone",
+  initialMessage,
+  from,
+  headingLevel = 2,
+  onSwitchToSignup,
+  onClose,
+  onAuthenticated,
+}: {
+  initialTab?: "phone" | "email";
+  initialMessage?: string;
+  from?: string | null;
+  headingLevel?: 1 | 2;
+  onSwitchToSignup: (signupTicket?: string) => void;
+  onClose?: () => void;
+  onAuthenticated?: (r: AuthResponse) => void;
+}) {
   const { t } = useTranslation();
-  const { user, ready, setSession } = useAuth();
+  const { setSession } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-  const from = new URLSearchParams(location.search).get("from");
-  // Set by the reset page: "Password changed", and the email tab open (WEB-15)
-  const state = location.state as { message?: string; tab?: "phone" | "email" } | null;
   const [ended] = React.useState(takeSessionEnded);
   const [totpTicket, setTotpTicket] = React.useState<string | null>(null);
   const [staff, setStaff] = React.useState(false);
 
   const done = (r: VerifyResponse) => {
     if (r.twoFactorRequired && r.ticket) return setTotpTicket(r.ticket);
-    if (r.needsProfile && r.signupTicket)
-      return navigate(`/signup${location.search}`, { state: { signupTicket: r.signupTicket } });
+    if (r.needsProfile && r.signupTicket) return onSwitchToSignup(r.signupTicket);
     if (r.accessToken && r.user) {
       // Staff are not kept signed in here: end the new session and point to the console (WEB-17)
       if (isStaffRole(r.user.role)) {
@@ -52,49 +64,70 @@ export default function LoginPage() {
         setTotpTicket(null);
         return setStaff(true);
       }
-      setSession(r as AuthResponse);
-      navigate(postLoginPath(r.user.role, from), { replace: true });
+      const authRes = r as AuthResponse;
+      setSession(authRes);
+      if (onAuthenticated) onAuthenticated(authRes);
+      else navigate(postLoginPath(authRes.user.role, from), { replace: true });
     }
   };
 
-  // Already signed in: nothing to do here
-  if (ready && user && !staff) return <Navigate to={postLoginPath(user.role, from)} replace />;
-  if (staff)
+  if (staff) {
     return (
-      <AuthShell title={t("auth.staffTitle")} subtitle={t("auth.staffBody")}>
+      <AuthModalFrame
+        title={t("auth.staffTitle")}
+        subtitle={t("auth.staffBody")}
+        mode="login"
+        showModeSwitch={false}
+        headingLevel={headingLevel}
+        onClose={onClose}
+      >
         {ADMIN_URL && (
-          <Button asChild block size="lg">
+          <Button asChild block size="lg" className="rounded-full">
             <a href={`${ADMIN_URL}/login`}>{t("auth.openConsole")}</a>
           </Button>
         )}
-      </AuthShell>
+      </AuthModalFrame>
     );
-  if (totpTicket) return <TotpStep ticket={totpTicket} onDone={done} />;
+  }
+
+  if (totpTicket) {
+    return <TotpStep ticket={totpTicket} onDone={done} onClose={onClose} headingLevel={headingLevel} />;
+  }
 
   return (
-    <AuthShell
+    <AuthModalFrame
       title={t("auth.loginTitle")}
       subtitle={t("auth.welcomeBody")}
+      mode="login"
+      onModeChange={(m) => {
+        if (m === "signup") onSwitchToSignup();
+      }}
+      onClose={onClose}
+      headingLevel={headingLevel}
       footer={
         <>
           {t("auth.noAccount")}{" "}
-          <Link to={`/signup${location.search}`} className="font-semibold text-teal hover:underline">
+          <button
+            type="button"
+            onClick={() => onSwitchToSignup()}
+            className="font-semibold text-teal-dark hover:underline"
+          >
             {t("nav.signup")}
-          </Link>
+          </button>
         </>
       }
     >
-      {state?.message && (
+      {initialMessage && (
         <Alert tone="success" className="mb-4">
-          {state.message}
+          {initialMessage}
         </Alert>
       )}
-      {ended && !state?.message && (
+      {ended && !initialMessage && (
         <Alert tone="info" className="mb-4">
           {t("auth.sessionEnded")}
         </Alert>
       )}
-      <Tabs defaultValue={state?.tab ?? "phone"}>
+      <Tabs defaultValue={initialTab}>
         <TabsList className="w-full">
           <TabsTrigger value="phone">{t("auth.withPhone")}</TabsTrigger>
           <TabsTrigger value="email">{t("auth.withEmail")}</TabsTrigger>
@@ -103,10 +136,41 @@ export default function LoginPage() {
           <PhoneLogin onDone={done} />
         </TabsContent>
         <TabsContent value="email">
-          <EmailLogin onDone={done} />
+          <EmailLogin onDone={done} onForgot={onClose} />
         </TabsContent>
       </Tabs>
-    </AuthShell>
+    </AuthModalFrame>
+  );
+}
+
+export default function LoginPage() {
+  const { user, ready } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const from = new URLSearchParams(location.search).get("from");
+  // Set by the reset page: "Password changed", and the email tab open (WEB-15)
+  const state = location.state as { message?: string; tab?: "phone" | "email" } | null;
+
+  // Already signed in: nothing to do here
+  if (ready && user) return <Navigate to={postLoginPath(user.role, from)} replace />;
+
+  return (
+    <div className="flex min-h-[calc(100vh-10rem)] items-center justify-center px-4 py-8 sm:py-12">
+      <div className="w-full max-w-2xl md:max-w-3xl">
+        <LoginModalContent
+          initialTab={state?.tab ?? "phone"}
+          initialMessage={state?.message}
+          from={from}
+          headingLevel={1}
+          onClose={() => navigate("/", { replace: true })}
+          onSwitchToSignup={(signupTicket) =>
+            navigate(`/signup${location.search}`, {
+              state: signupTicket ? { signupTicket } : undefined,
+            })
+          }
+        />
+      </div>
+    </div>
   );
 }
 
@@ -178,14 +242,14 @@ export function PhoneLogin({
       <Field label={t("auth.phone")} hint={t("auth.phoneHint")} error={error}>
         <PhoneInput value={phone} onValueChange={setPhone} />
       </Field>
-      <Button type="submit" block size="lg" loading={loading}>
+      <Button type="submit" block size="lg" loading={loading} className="rounded-full">
         {t("auth.sendCode")}
       </Button>
     </form>
   );
 }
 
-function EmailLogin({ onDone }: { onDone: (r: VerifyResponse) => void }) {
+function EmailLogin({ onDone, onForgot }: { onDone: (r: VerifyResponse) => void; onForgot?: () => void }) {
   const { t } = useTranslation();
   const [serverError, setServerError] = React.useState<string>();
   const form = useForm<z.input<typeof emailLoginSchema>>({ resolver: zodResolver(emailLoginSchema) });
@@ -208,27 +272,53 @@ function EmailLogin({ onDone }: { onDone: (r: VerifyResponse) => void }) {
         <Input type="email" autoComplete="email" {...form.register("email")} />
       </Field>
       <Field label={t("auth.password")} error={errors.password && t("validation.required")}>
-        <Input type="password" autoComplete="current-password" {...form.register("password")} />
+        <PasswordInput
+          autoComplete="current-password"
+          showLabel={t("auth.showPassword")}
+          hideLabel={t("auth.hidePassword")}
+          {...form.register("password")}
+        />
       </Field>
       <div className="text-right">
-        <Link to="/forgot-password" className="text-sm font-medium text-teal hover:underline">
+        <Link
+          to="/forgot-password"
+          onClick={() => onForgot?.()}
+          className="text-sm font-medium text-teal-dark hover:underline"
+        >
           {t("auth.forgot")}
         </Link>
       </div>
-      <Button type="submit" block size="lg" loading={isSubmitting}>
+      <Button type="submit" block size="lg" loading={isSubmitting} className="rounded-full">
         {t("auth.loginTitle")}
       </Button>
     </form>
   );
 }
 
-function TotpStep({ ticket, onDone }: { ticket: string; onDone: (r: VerifyResponse) => void }) {
+function TotpStep({
+  ticket,
+  onDone,
+  onClose,
+  headingLevel = 2,
+}: {
+  ticket: string;
+  onDone: (r: VerifyResponse) => void;
+  onClose?: () => void;
+  headingLevel?: 1 | 2;
+}) {
   const { t } = useTranslation();
   const [code, setCode] = React.useState("");
   const [error, setError] = React.useState<string>();
   const [loading, setLoading] = React.useState(false);
   return (
-    <AuthShell title={t("auth.totpTitle")} subtitle={t("auth.totpBody")}>
+    <AuthModalFrame
+      title={t("auth.totpTitle")}
+      subtitle={t("auth.totpBody")}
+      mode="login"
+      showModeSwitch={false}
+      headingLevel={headingLevel}
+      onClose={onClose}
+    >
       <form
         className="space-y-4"
         onSubmit={async (e) => {
@@ -253,11 +343,18 @@ function TotpStep({ ticket, onDone }: { ticket: string; onDone: (r: VerifyRespon
             autoFocus
           />
         </Field>
-        <Button type="submit" block size="lg" loading={loading} disabled={code.length !== 6}>
+        <Button
+          type="submit"
+          block
+          size="lg"
+          loading={loading}
+          disabled={code.length !== 6}
+          className="rounded-full"
+        >
           {t("auth.verify")}
         </Button>
       </form>
-    </AuthShell>
+    </AuthModalFrame>
   );
 }
 

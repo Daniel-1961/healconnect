@@ -27,6 +27,7 @@ import {
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { AuthModalProvider, useAuthModal } from "../../features/auth/auth-modal";
 import { useAuth } from "../../features/auth/auth-context";
 import { useUnreadCount } from "../../features/notifications/hooks";
 import i18n, { markLanguageChosen } from "../../i18n";
@@ -185,9 +186,19 @@ function AccountMenu() {
 }
 
 export function AppLayout() {
+  return (
+    <AuthModalProvider>
+      <AppLayoutInner />
+    </AuthModalProvider>
+  );
+}
+
+function AppLayoutInner() {
   const { t, i18n: i } = useTranslation();
   const { user } = useAuth();
+  const { openLogin, openSignup } = useAuthModal();
   const openCrisis = useCrisis();
+  const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = React.useState(false);
   const location = useLocation();
   const changeLanguage = useChangeLanguage();
@@ -212,6 +223,16 @@ export function AppLayout() {
         { to: "/how-it-works", label: t("nav.howItWorks") },
         { to: "/self-help", label: t("nav.selfHelp") },
       ];
+
+  const isAuthRoute = location.pathname === "/login" || location.pathname === "/signup";
+  const handleOpenLogin = () => {
+    if (isAuthRoute) navigate("/login");
+    else openLogin();
+  };
+  const handleOpenSignup = () => {
+    if (isAuthRoute) navigate("/signup");
+    else openSignup();
+  };
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -261,9 +282,18 @@ export function AppLayout() {
               </>
             ) : (
               // Phones too: "Log in" stays in the header (WEB-31)
-              <Button asChild size="sm">
-                <Link to="/login">{t("nav.login")}</Link>
-              </Button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleOpenSignup}
+                  className="hidden min-h-touch items-center rounded-full px-3 text-sm font-medium text-ink transition-colors hover:bg-page hover:text-navy sm:inline-flex"
+                >
+                  {t("nav.signup")}
+                </button>
+                <Button type="button" size="sm" onClick={handleOpenLogin} className="rounded-full px-4">
+                  {t("nav.login")}
+                </Button>
+              </div>
             )}
             <button
               type="button"
@@ -290,12 +320,6 @@ export function AppLayout() {
           {[
             ...(isPro ? [{ to: "/", label: t("nav.home") }] : []),
             ...links,
-            ...(user
-              ? []
-              : [
-                  { to: "/login", label: t("nav.login") },
-                  { to: "/signup", label: t("nav.signup") },
-                ]),
             ...(isPro ? [] : [{ to: "/support", label: t("nav.support") }]),
             ...(user ? [] : [{ to: "/pro/apply", label: t("nav.forProfessionals") }]),
           ].map((l) => (
@@ -308,6 +332,31 @@ export function AppLayout() {
               {l.label}
             </NavLink>
           ))}
+          {!user && (
+            <div className="mt-2 grid grid-cols-2 gap-2 border-t border-line pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                className="rounded-full"
+                onClick={() => {
+                  setMenuOpen(false);
+                  handleOpenLogin();
+                }}
+              >
+                {t("nav.login")}
+              </Button>
+              <Button
+                type="button"
+                className="rounded-full"
+                onClick={() => {
+                  setMenuOpen(false);
+                  handleOpenSignup();
+                }}
+              >
+                {t("nav.signup")}
+              </Button>
+            </div>
+          )}
         </nav>
         {user && (
           <div className="mt-4 border-t border-line pt-4">

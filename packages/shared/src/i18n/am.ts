@@ -430,6 +430,8 @@ export const am: typeof en = {
     verify: "አረጋግጥ",
     email: "ኢሜል",
     password: "የይለፍ ቃል",
+    showPassword: "የይለፍ ቃል አሳይ",
+    hidePassword: "የይለፍ ቃል ደብቅ",
     passwordHint: "ቢያንስ 8 ቁምፊዎች፣ ፊደልና ቁጥር ያለው",
     forgot: "የይለፍ ቃል ረሱ?",
     noAccount: "አዲስ ነዎት?",

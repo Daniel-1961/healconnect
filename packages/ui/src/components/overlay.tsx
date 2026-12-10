@@ -17,6 +17,7 @@ export function Dialog({
   closeLabel,
   className,
   tone = "default",
+  hideHeader = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -26,39 +27,52 @@ export function Dialog({
   closeLabel: string;
   className?: string;
   tone?: "default" | "calm";
+  hideHeader?: boolean;
 }) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim/50 backdrop-blur-[2px] animate-fade-in" />
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim/55 backdrop-blur-[2px] animate-fade-in" />
         <DialogPrimitive.Content
           className={cn(
-            "fixed inset-x-0 bottom-0 z-50 max-h-[92vh] overflow-y-auto rounded-t-2xl bg-surface p-6 shadow-lift animate-fade-in",
+            "fixed inset-x-0 bottom-0 z-50 max-h-[92vh] overflow-y-auto rounded-t-2xl bg-surface shadow-lift animate-fade-in",
+            !hideHeader && "p-6",
             "sm:inset-auto sm:left-1/2 sm:top-1/2 sm:w-full sm:max-w-lg sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl",
             tone === "calm" && "bg-teal-soft",
             className,
           )}
         >
-          <div className="mb-4 flex items-start justify-between gap-4">
-            <div>
-              <DialogPrimitive.Title className="text-xl font-semibold text-navy">
-                {title}
-              </DialogPrimitive.Title>
-              {description ? (
-                <DialogPrimitive.Description className="mt-1 text-ink-muted">
-                  {description}
-                </DialogPrimitive.Description>
-              ) : (
-                <DialogPrimitive.Description className="sr-only">{String(title)}</DialogPrimitive.Description>
-              )}
+          {hideHeader ? (
+            <>
+              <DialogPrimitive.Title className="sr-only">{String(title)}</DialogPrimitive.Title>
+              <DialogPrimitive.Description className="sr-only">
+                {description ? String(description) : String(title)}
+              </DialogPrimitive.Description>
+            </>
+          ) : (
+            <div className="mb-4 flex items-start justify-between gap-4">
+              <div>
+                <DialogPrimitive.Title className="text-xl font-semibold text-navy">
+                  {title}
+                </DialogPrimitive.Title>
+                {description ? (
+                  <DialogPrimitive.Description className="mt-1 text-ink-muted">
+                    {description}
+                  </DialogPrimitive.Description>
+                ) : (
+                  <DialogPrimitive.Description className="sr-only">
+                    {String(title)}
+                  </DialogPrimitive.Description>
+                )}
+              </div>
+              <DialogPrimitive.Close
+                className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-page"
+                aria-label={closeLabel}
+              >
+                <X className="h-5 w-5" />
+              </DialogPrimitive.Close>
             </div>
-            <DialogPrimitive.Close
-              className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-muted hover:bg-page"
-              aria-label={closeLabel}
-            >
-              <X className="h-5 w-5" />
-            </DialogPrimitive.Close>
-          </div>
+          )}
           {children}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

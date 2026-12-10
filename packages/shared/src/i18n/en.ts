@@ -429,6 +429,8 @@ export const en = {
     verify: "Verify",
     email: "Email",
     password: "Password",
+    showPassword: "Show password",
+    hidePassword: "Hide password",
     passwordHint: "At least 8 characters, with a letter and a number",
     forgot: "Forgot password?",
     noAccount: "New here?",

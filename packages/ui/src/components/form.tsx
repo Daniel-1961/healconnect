@@ -2,7 +2,7 @@
 import * as CheckboxPrimitive from "@radix-ui/react-checkbox";
 import * as RadioGroupPrimitive from "@radix-ui/react-radio-group";
 import * as SwitchPrimitive from "@radix-ui/react-switch";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Eye, EyeOff } from "lucide-react";
 import * as React from "react";
 import { normalizePhone } from "@healconnect/shared";
 import { cn } from "../lib/cn";
@@ -70,6 +70,32 @@ export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttribute
   ),
 );
 Input.displayName = "Input";
+
+/** Password input with a 44px visibility toggle button. */
+export const PasswordInput = React.forwardRef<
+  HTMLInputElement,
+  Omit<React.InputHTMLAttributes<HTMLInputElement>, "type"> & {
+    showLabel?: string;
+    hideLabel?: string;
+  }
+>(({ className, showLabel = "Show password", hideLabel = "Hide password", ...props }, ref) => {
+  const [visible, setVisible] = React.useState(false);
+  return (
+    <div className="relative">
+      <Input ref={ref} type={visible ? "text" : "password"} className={cn("pr-11", className)} {...props} />
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? hideLabel : showLabel}
+        aria-pressed={visible}
+        className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-control text-ink-muted transition-colors hover:text-ink"
+      >
+        {visible ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />}
+      </button>
+    </div>
+  );
+});
+PasswordInput.displayName = "PasswordInput";
 
 /**
  * Phone number field (CON-13). Takes "0911 23 45 67", "0911-234567", "+251…" or "00…"; when the person leaves

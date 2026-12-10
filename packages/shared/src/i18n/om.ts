@@ -441,6 +441,8 @@ export const om: typeof en = {
     verify: "Mirkaneessi",
     email: "Imeelii",
     password: "Jecha icciitii",
+    showPassword: "Jecha icciitii agarsiisi",
+    hidePassword: "Jecha icciitii dhoksi",
     passwordHint: "Yoo xiqqaate qubee 8, qubee fi lakkoofsa qabaachuu qaba",
     forgot: "Jecha icciitii irraanfattee?",
     noAccount: "Haaraa dhaa?",
