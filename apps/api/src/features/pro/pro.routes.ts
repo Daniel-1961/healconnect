@@ -15,7 +15,7 @@ import {
   timeOff,
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
-import { badRequest, notFound } from "../../lib/errors";
+import { badRequest, conflict, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
 import { professionalIdOf, requireProfessional } from "../../middleware/auth";
 import { getStorage, signedFileUrl } from "../../providers/storage";
@@ -163,6 +163,37 @@ proRouter.get(
       .where(and(eq(documents.id, req.params.id!), eq(documents.ownerProfessionalId, professionalIdOf(req))));
     if (!d) throw notFound();
     res.json({ url: signedFileUrl(d.storageKey, d.fileName, d.mimeType) });
+  }),
+);
+
+/**
+ * Remove an uploaded file (PRO-17). Degrees and the photo can always go. The license and ID can be removed
+ * only before approval: a live profile replaces them by uploading a new file, so it is never without one.
+ */
+proRouter.delete(
+  "/pro/documents/:id",
+  ah(async (req, res) => {
+    const professionalId = professionalIdOf(req);
+    const [d] = await db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.id, req.params.id!), eq(documents.ownerProfessionalId, professionalId)));
+    if (!d) throw notFound();
+    const [p] = await db
+      .select({ status: professionals.status })
+      .from(professionals)
+      .where(eq(professionals.id, professionalId));
+    const reviewed = p?.status === "APPROVED" || p?.status === "SUSPENDED" || p?.status === "PENDING_REVIEW";
+    if (reviewed && (d.kind === "LICENSE" || d.kind === "ID_CARD"))
+      throw conflict("Upload a new file to replace this one", "DOCUMENT_REQUIRED");
+    await db.delete(documents).where(eq(documents.id, d.id));
+    await getStorage()
+      .delete(d.storageKey)
+      .catch(() => undefined);
+    if (d.kind === "PHOTO")
+      await db.update(professionals).set({ photoUrl: null }).where(eq(professionals.id, professionalId));
+    await audit(req, "professional.document_removed", "professional", professionalId, { kind: d.kind });
+    res.status(204).end();
   }),
 );
 

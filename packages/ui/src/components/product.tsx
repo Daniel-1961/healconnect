@@ -39,7 +39,20 @@ function useMediaQuery(query: string) {
 }
 
 // ---------- Stepper ----------
-export function Stepper({ steps, current, label }: { steps: string[]; current: number; label: string }) {
+export function Stepper({
+  steps,
+  current,
+  label,
+  canSelect,
+  onSelect,
+}: {
+  steps: string[];
+  current: number;
+  label: string;
+  /** Steps that can be opened directly, for example the ones already saved */
+  canSelect?: (index: number) => boolean;
+  onSelect?: (index: number) => void;
+}) {
   return (
     <nav aria-label={label} className="w-full">
       {/* Compact progress bar on phones */}
@@ -72,23 +85,43 @@ export function Stepper({ steps, current, label }: { steps: string[]; current: n
             className="flex flex-1 items-center gap-2"
             aria-current={i === current ? "step" : undefined}
           >
-            <span
-              className={cn(
-                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
-                i < current
-                  ? "bg-teal text-on-teal"
-                  : i === current
-                    ? "border-2 border-teal text-teal"
-                    : "border-2 border-line text-ink-muted",
-              )}
-            >
-              {i < current ? <Check className="h-4 w-4" aria-hidden /> : i + 1}
-            </span>
-            <span
-              className={cn("truncate text-sm", i === current ? "font-semibold text-navy" : "text-ink-muted")}
-            >
-              {s}
-            </span>
+            {(() => {
+              const body = (
+                <>
+                  <span
+                    className={cn(
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold",
+                      i < current
+                        ? "bg-teal text-on-teal"
+                        : i === current
+                          ? "border-2 border-teal text-teal"
+                          : "border-2 border-line text-ink-muted",
+                    )}
+                  >
+                    {i < current ? <Check className="h-4 w-4" aria-hidden /> : i + 1}
+                  </span>
+                  <span
+                    className={cn(
+                      "truncate text-sm",
+                      i === current ? "font-semibold text-navy" : "text-ink-muted",
+                    )}
+                  >
+                    {s}
+                  </span>
+                </>
+              );
+              return onSelect && i !== current && canSelect?.(i) ? (
+                <button
+                  type="button"
+                  onClick={() => onSelect(i)}
+                  className="flex min-h-touch min-w-0 items-center gap-2 rounded-control hover:underline"
+                >
+                  {body}
+                </button>
+              ) : (
+                <span className="flex min-w-0 items-center gap-2">{body}</span>
+              );
+            })()}
             {i < steps.length - 1 && <span className="h-px flex-1 bg-line" aria-hidden />}
           </li>
         ))}

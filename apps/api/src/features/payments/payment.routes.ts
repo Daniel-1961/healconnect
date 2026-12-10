@@ -1,11 +1,11 @@
 // Payment routes (Prompt 8) and professional earnings / payouts.
-import { payoutRequestSchema, startPaymentSchema } from "@healconnect/shared";
+import { MIN_PAYOUT_ETB, payoutRequestSchema, startPaymentSchema } from "@healconnect/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { config } from "../../config";
 import { db } from "../../db";
-import { earningEntries, payouts } from "../../db/schema";
+import { bookings, earningEntries, payouts } from "../../db/schema";
 import { audit } from "../../lib/audit";
 import { encrypt } from "../../lib/crypto";
 import { badRequest, notFound } from "../../lib/errors";
@@ -103,18 +103,34 @@ async function balances(professionalId: string) {
   };
 }
 
+const LEDGER_PAGE = 20;
+
+// Earnings (PRO-12, PRO-13): each line says which session it is for, and the list comes in pages
 paymentRouter.get(
   "/pro/earnings",
   requireProfessional,
   ah(async (req, res) => {
+    const { page } = parse(z.object({ page: z.coerce.number().int().min(0).max(500).default(0) }), req.query);
     const professionalId = professionalIdOf(req);
     const [ledger, history] = await Promise.all([
       db
-        .select()
+        .select({
+          id: earningEntries.id,
+          type: earningEntries.type,
+          amount: earningEntries.amount,
+          currency: earningEntries.currency,
+          description: earningEntries.description,
+          createdAt: earningEntries.createdAt,
+          bookingId: earningEntries.bookingId,
+          sessionStartsAt: bookings.startsAt,
+          sessionType: bookings.sessionType,
+        })
         .from(earningEntries)
+        .leftJoin(bookings, eq(bookings.id, earningEntries.bookingId))
         .where(eq(earningEntries.professionalId, professionalId))
-        .orderBy(desc(earningEntries.createdAt))
-        .limit(100),
+        .orderBy(desc(earningEntries.createdAt), desc(earningEntries.id))
+        .limit(LEDGER_PAGE + 1)
+        .offset(page * LEDGER_PAGE),
       db
         .select({
           id: payouts.id,
@@ -131,7 +147,13 @@ paymentRouter.get(
         .where(eq(payouts.professionalId, professionalId))
         .orderBy(desc(payouts.createdAt)),
     ]);
-    res.json({ balance: await balances(professionalId), ledger, payouts: history });
+    res.json({
+      balance: await balances(professionalId),
+      minPayoutEtb: MIN_PAYOUT_ETB,
+      ledger: ledger.slice(0, LEDGER_PAGE),
+      hasMore: ledger.length > LEDGER_PAGE,
+      payouts: history,
+    });
   }),
 );
 

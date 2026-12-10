@@ -4,6 +4,7 @@ import {
   CURRENCIES,
   GENDERS,
   MAIN_CONCERNS,
+  MIN_PAYOUT_ETB,
   PROFESSIONAL_TYPES,
   REVIEW_TAGS,
   SESSION_TYPES,
@@ -260,7 +261,7 @@ export const startPaymentSchema = z.object({
 });
 
 export const payoutRequestSchema = z.object({
-  amountEtb: z.number().int().min(100),
+  amountEtb: z.number().int().min(MIN_PAYOUT_ETB),
   method: z.enum(["BANK", "TELEBIRR"]),
   accountName: z.string().min(2).max(100),
   accountNumber: z.string().min(4).max(40),

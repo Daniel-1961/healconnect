@@ -1,6 +1,6 @@
 import { Spinner } from "@healconnect/ui";
 import * as React from "react";
-import { createBrowserRouter, Outlet, ScrollRestoration } from "react-router-dom";
+import { createBrowserRouter, Navigate, Outlet, ScrollRestoration } from "react-router-dom";
 import { CrisisProvider } from "./components/crisis-context";
 import { AppLayout } from "./components/layout/AppLayout";
 import { RequireAuth } from "./features/auth/RequireAuth";
@@ -130,6 +130,7 @@ export const router = createBrowserRouter([
                   import("./features/pro/ProBookingsEarnings").then((m) => ({ default: m.ProBookingsPage })),
                 ),
               },
+              { path: "bookings/:id", element: lazy(() => import("./features/pro/ProBookingPage")) },
               {
                 path: "earnings",
                 element: lazy(() =>
@@ -137,11 +138,13 @@ export const router = createBrowserRouter([
                 ),
               },
               {
-                path: "calendar",
+                path: "availability",
                 element: lazy(() =>
                   import("./features/pro/ProPages").then((m) => ({ default: m.ProCalendarPage })),
                 ),
               },
+              // Old address, kept for bookmarks and sent messages
+              { path: "calendar", element: <Navigate to="/pro/availability" replace /> },
             ],
           },
           { path: "/book/:slug", element: lazy(() => import("./features/booking/BookingPage")) },

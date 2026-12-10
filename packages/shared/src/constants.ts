@@ -33,6 +33,9 @@ export function joinWindow(b: { startsAt: string | Date; endsAt: string | Date }
   };
 }
 
+// Smallest payout a professional can ask for (the payout form and the API use the same number)
+export const MIN_PAYOUT_ETB = 100;
+
 // Client document uploads: the same limits as the API (10 MB; PDF, JPEG, PNG), checked before sending
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const CLIENT_UPLOAD_TYPES = ["application/pdf", "image/jpeg", "image/png"] as const;

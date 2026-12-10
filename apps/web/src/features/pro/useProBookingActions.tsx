@@ -97,8 +97,12 @@ export function useProBookingActions() {
     />
   );
 
+  // The row whose request is running: its buttons are disabled until it finishes (PRO-09)
+  const busyId = accept.isPending ? accept.variables : act.isPending ? act.variables?.id : undefined;
+
   return {
     accept,
+    busyId,
     ask: (kind: ProConfirmAction, b: ProActionTarget) => setAsking({ kind, b }),
     dialog,
     refresh,

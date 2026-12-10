@@ -30,6 +30,7 @@ import { api } from "../../lib/api";
 import { useFormat } from "../../lib/format";
 import { LoadError } from "../../components/Query";
 import { apiErrorMessage } from "../../lib/forms";
+import { useOpenSigned } from "../../lib/openSigned";
 import { uploadWithProgress } from "../../lib/upload";
 
 interface Doc {
@@ -49,29 +50,6 @@ interface Rx {
   items: { medicine: string; dose: string; frequency: string; durationDays: number }[];
   notes: string | null;
   cancelReason: string | null;
-}
-
-/**
- * Open a file through its 5-minute signed link. The tab opens first (popup blockers); when the link cannot
- * be had, the blank tab is closed again and the reason shown (SES-11).
- */
-function useOpenSigned() {
-  const { t } = useTranslation();
-  const toast = useToast();
-  return React.useCallback(
-    async (path: string) => {
-      const w = window.open("", "_blank");
-      try {
-        const { url } = await api.get<{ url: string }>(path);
-        if (w) w.location.href = url;
-        else window.location.assign(url);
-      } catch (e) {
-        w?.close();
-        toast({ title: apiErrorMessage(t, e), tone: "error" });
-      }
-    },
-    [t, toast],
-  );
 }
 
 export default function DocumentsPage() {

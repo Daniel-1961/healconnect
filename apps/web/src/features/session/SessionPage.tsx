@@ -211,7 +211,7 @@ export default function SessionPage() {
             <Button
               variant="ghost"
               size="icon"
-              aria-label={t("session.notes")}
+              aria-label={t("session.toolsTitle")}
               onClick={() => setNotesOpen(true)}
             >
               <FileText className="h-5 w-5" />
