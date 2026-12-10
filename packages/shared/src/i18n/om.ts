@@ -372,6 +372,8 @@ export const om: typeof en = {
     specializations: "Ogummaawwan",
     languages: "Afaanota",
     experience: "Muuxannoo waggaa {{count}}",
+    yearsShort: "Waggaa {{count}}",
+    experienceLabel: "Muuxannoo",
     education: "Barnoota",
     fees: "Kaffaltiiwwan",
     nextSlots: "Yeroo banaa itti aanan",

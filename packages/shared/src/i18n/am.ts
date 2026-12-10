@@ -362,6 +362,8 @@ export const am: typeof en = {
     specializations: "ሙያዎች",
     languages: "ቋንቋዎች",
     experience: "{{count}} ዓመት ልምድ",
+    yearsShort: "{{count}} ዓመት",
+    experienceLabel: "ልምድ",
     education: "ትምህርት",
     fees: "ክፍያዎች",
     nextSlots: "ቀጣይ ክፍት ሰዓቶች",

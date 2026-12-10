@@ -360,6 +360,8 @@ export const en = {
     specializations: "Specialties",
     languages: "Languages",
     experience: "{{count}} years of experience",
+    yearsShort: "{{count}} yrs",
+    experienceLabel: "Experience",
     education: "Education",
     fees: "Fees",
     nextSlots: "Next free times",
