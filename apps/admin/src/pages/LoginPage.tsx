@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
-import { api } from "../lib/api";
+import { SESSION_ENDED_KEY, api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { errMsg } from "../lib/errors";
 
@@ -24,6 +24,12 @@ export default function LoginPage() {
   const [code, setCode] = React.useState("");
   const [error, setError] = React.useState<string>();
   const [loading, setLoading] = React.useState(false);
+  // Read once: shown after the sign-in ran out, not after signing out
+  const [sessionEnded] = React.useState(() => {
+    const ended = sessionStorage.getItem(SESSION_ENDED_KEY) === "1";
+    sessionStorage.removeItem(SESSION_ENDED_KEY);
+    return ended;
+  });
 
   const run = async (fn: () => Promise<void>) => {
     setLoading(true);
@@ -58,6 +64,11 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-page p-4">
       <Card className="w-full max-w-sm p-8">
         <h1 className="text-xl font-bold text-navy">{t("admin.title")}</h1>
+        {sessionEnded && (
+          <Alert tone="info" className="mt-4">
+            {t("admin.sessionEnded")}
+          </Alert>
+        )}
         {error && (
           <Alert tone="danger" className="mt-4">
             {error}
