@@ -11,6 +11,19 @@ import {
 } from "./constants";
 
 // E.164 phone. Ethiopian numbers +2519XXXXXXXX / +2517XXXXXXXX; diaspora numbers allowed (FR-26).
+/** IANA time zone name such as "Africa/Addis_Ababa" or "America/New_York" (WEB-04). */
+export const timezoneSchema = z
+  .string()
+  .max(60)
+  .refine((tz) => {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "Unknown time zone");
+
 export const phoneSchema = z
   .string()
   .trim()
@@ -51,6 +64,7 @@ export const emailSignupSchema = z.object({
     .or(z.literal("").transform(() => undefined)),
   isAnonymous: z.boolean().default(true),
   language: z.enum(UI_LOCALES).default("en"),
+  timezone: timezoneSchema.optional(),
   consent: z.literal(true, { errorMap: () => ({ message: "Please accept to continue" }) }),
 });
 
@@ -74,7 +88,10 @@ export const professionalSignupSchema = z.object({
 export const passwordResetRequestSchema = z.object({ email: z.string().trim().toLowerCase().email() });
 export const passwordResetSchema = z.object({ token: z.string().min(20), password: passwordSchema });
 
-export const googleLoginSchema = z.object({ idToken: z.string().min(10) });
+export const googleLoginSchema = z.object({
+  idToken: z.string().min(10),
+  timezone: timezoneSchema.optional(),
+});
 
 // ---------- Client profile ----------
 export const clientProfileSchema = z.object({
@@ -83,7 +100,7 @@ export const clientProfileSchema = z.object({
   isAnonymous: z.boolean(),
   language: z.enum(UI_LOCALES),
   city: z.string().trim().max(60).optional().nullable(),
-  timezone: z.string().max(60).optional(),
+  timezone: timezoneSchema.optional(),
   shareRealNameByDefault: z.boolean().optional(),
 });
 
@@ -137,7 +154,8 @@ export const feeSchema = z.object({
     .number()
     .int()
     .refine((v) => [30, 50, 60, 90].includes(v), "30, 50, 60 or 90 minutes"),
-  priceEtb: z.number().int().min(0).max(100000),
+  // CON-06: a session always has an ETB price. USD 0 means "not offered in USD", never "free".
+  priceEtb: z.number().int().min(1, "Enter a price").max(100000),
   priceUsd: z.number().int().min(0).max(2000),
 });
 

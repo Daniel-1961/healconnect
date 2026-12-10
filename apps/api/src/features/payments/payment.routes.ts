@@ -123,6 +123,7 @@ paymentRouter.get(
           method: payouts.method,
           accountNumberMasked: payouts.accountNumberMasked,
           status: payouts.status,
+          rejectReason: payouts.rejectReason,
           createdAt: payouts.createdAt,
           paidAt: payouts.paidAt,
         })

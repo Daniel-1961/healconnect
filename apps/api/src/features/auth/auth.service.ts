@@ -199,7 +199,8 @@ async function claimsFor(userId: string): Promise<AccessClaims> {
       supportAgent: { columns: { id: true } },
     },
   });
-  if (!user || !user.isActive || user.deletedAt) throw unauthorized("This account is not active");
+  if (!user || !user.isActive || user.deletedAt)
+    throw unauthorized("This account is not active", "ACCOUNT_INACTIVE");
   return {
     sub: user.id,
     role: user.role as Role,
@@ -223,6 +224,9 @@ export async function issueTokens(userId: string, userAgent?: string, family?: s
   return { accessToken: signAccessToken(claims), refreshToken };
 }
 
+/** How long a just-replaced refresh token is still accepted (two tabs refreshing at once, WEB-18). */
+export const REFRESH_GRACE_MS = 30_000;
+
 /** Rotation with reuse detection: if an old token is presented again, revoke the whole family. */
 export async function rotateRefreshToken(token: string, userAgent?: string) {
   const [row] = await db
@@ -231,6 +235,26 @@ export async function rotateRefreshToken(token: string, userAgent?: string) {
     .where(eq(refreshTokens.tokenHash, sha256(token)))
     .limit(1);
   if (!row) throw unauthorized("Please log in again", "REFRESH_INVALID");
+  if (
+    row.revokedAt &&
+    row.expiresAt > new Date() &&
+    Date.now() - row.revokedAt.getTime() < REFRESH_GRACE_MS
+  ) {
+    // WEB-18: replaced moments ago, most likely by another tab of the same browser. If the login is still
+    // active (not logged out), give this tab its own token in the same family instead of treating it as theft.
+    const [active] = await db
+      .select({ id: refreshTokens.id })
+      .from(refreshTokens)
+      .where(
+        and(
+          eq(refreshTokens.family, row.family),
+          isNull(refreshTokens.revokedAt),
+          gt(refreshTokens.expiresAt, new Date()),
+        ),
+      )
+      .limit(1);
+    if (active) return issueTokens(row.userId, userAgent, row.family);
+  }
   if (row.revokedAt) {
     await db
       .update(refreshTokens)
@@ -289,7 +313,7 @@ export async function verifyGoogleIdToken(
 ): Promise<{ sub: string; email: string; name?: string }> {
   if (!config.GOOGLE_CLIENT_ID) throw badRequest("Google sign-in is not set up yet", "GOOGLE_DISABLED");
   const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
-  if (!res.ok) throw unauthorized("Google sign-in failed");
+  if (!res.ok) throw unauthorized("Google sign-in failed", "GOOGLE_FAILED");
   const data = (await res.json()) as {
     aud?: string;
     sub?: string;
@@ -298,7 +322,7 @@ export async function verifyGoogleIdToken(
     name?: string;
   };
   if (data.aud !== config.GOOGLE_CLIENT_ID || !data.sub || !data.email || data.email_verified !== "true") {
-    throw unauthorized("Google sign-in failed");
+    throw unauthorized("Google sign-in failed", "GOOGLE_FAILED");
   }
   return { sub: data.sub, email: data.email.toLowerCase(), name: data.name };
 }

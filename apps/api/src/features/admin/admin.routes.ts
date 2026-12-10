@@ -23,6 +23,7 @@ import {
   paymentTransactions,
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
+import { decrypt } from "../../lib/crypto";
 import { AppError, badRequest, conflict, notFound } from "../../lib/errors";
 import { setSetting, getSetting } from "../../lib/settings";
 import { ah, parse } from "../../lib/validate";
@@ -293,7 +294,7 @@ adminRouter.post(
     const [p] = await db.select().from(professionals).where(eq(professionals.id, req.params.id!));
     if (!p) throw notFound();
     if ((decision === "reject" || decision === "request-info") && !reason)
-      throw badRequest("Please write a reason for the professional");
+      throw badRequest("Please write a reason for the professional", "REASON_REQUIRED");
 
     const map = {
       approve: { status: "APPROVED", record: "APPROVED", event: "application_approved" },
@@ -334,6 +335,13 @@ adminRouter.post(
         // Rejecting a change request keeps the professional live with the old values
         set.status = "APPROVED";
         set.pendingChanges = null;
+      }
+      if (decision === "request-info" && p.status === "APPROVED" && p.pendingChanges) {
+        // ADM-05: a question about a change request applies to the change only. The professional stays
+        // approved and in search; the question is kept with the change so the portal can show it.
+        set.status = "APPROVED";
+        set.rejectionReason = null;
+        set.pendingChanges = { ...(p.pendingChanges as Record<string, unknown>), infoRequest: reason };
       }
       await tx.update(professionals).set(set).where(eq(professionals.id, p.id));
       await tx.insert(verificationRecords).values({
@@ -602,18 +610,46 @@ adminRouter.get(
   }),
 );
 
+/** Full account number for making the transfer (ADM-04). Admins only; every view is in the audit log. */
+adminRouter.get(
+  "/admin/payouts/:id/account",
+  ah(async (req, res) => {
+    const [p] = await db.select().from(payouts).where(eq(payouts.id, req.params.id!));
+    if (!p) throw notFound();
+    await audit(req, "payout.account_viewed", "payout", p.id);
+    res.json({
+      method: p.method,
+      bankName: p.bankName,
+      accountName: p.accountName,
+      accountNumber: decrypt(p.accountNumberEncrypted),
+    });
+  }),
+);
+
+const payoutActionSchema = z.object({
+  reason: z.string().trim().min(3).max(1000).optional(),
+  // The bank or telebirr transfer reference, kept in the audit log (ADM-04)
+  transferReference: z.string().trim().min(3).max(100).optional(),
+});
+
 adminRouter.post(
   "/admin/payouts/:id/:action(approve|reject|mark-paid)",
   ah(async (req, res) => {
-    const { reason } = parse(decisionSchema, req.body);
+    const { reason, transferReference } = parse(payoutActionSchema, req.body);
     const [p] = await db.select().from(payouts).where(eq(payouts.id, req.params.id!));
     if (!p) throw notFound();
     const action = req.params.action!;
+    // ADM-04: a rejection is explained to the professional; a payment is traceable to the transfer
+    if (action === "reject" && !reason)
+      throw badRequest("Please write a reason for the professional", "REASON_REQUIRED");
+    if (action === "mark-paid" && !transferReference)
+      throw badRequest("Enter the transfer reference", "TRANSFER_REFERENCE_REQUIRED");
     if (action === "approve" && p.status !== "REQUESTED")
-      throw badRequest("Only requested payouts can be approved");
-    if (action === "mark-paid" && p.status !== "APPROVED") throw badRequest("Approve the payout first");
+      throw badRequest("Only requested payouts can be approved", "PAYOUT_NOT_REQUESTED");
+    if (action === "mark-paid" && p.status !== "APPROVED")
+      throw badRequest("Approve the payout first", "PAYOUT_NOT_APPROVED");
     if (action === "reject" && !["REQUESTED", "APPROVED"].includes(p.status))
-      throw badRequest("This payout cannot be rejected");
+      throw badRequest("This payout cannot be rejected", "PAYOUT_NOT_REJECTABLE");
     await db.transaction(async (tx) => {
       if (action === "approve")
         await tx
@@ -643,7 +679,7 @@ adminRouter.post(
         });
       }
     });
-    await audit(req, `payout.${action}`, "payout", p.id, { reason });
+    await audit(req, `payout.${action}`, "payout", p.id, { reason, transferReference });
     if (action === "mark-paid") {
       const [pro] = await db
         .select({ userId: professionals.userId })
@@ -829,7 +865,7 @@ adminRouter.post(
       req.body,
     );
     const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
-    if (exists) throw conflict("This email already has an account");
+    if (exists) throw conflict("This email already has an account", "EMAIL_TAKEN");
     const agent = await db.transaction(async (tx) => {
       const [u] = await tx
         .insert(users)

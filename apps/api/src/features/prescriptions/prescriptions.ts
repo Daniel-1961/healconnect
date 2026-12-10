@@ -139,7 +139,8 @@ export async function issuePrescription(
     .innerJoin(professionals, eq(professionals.id, bookings.professionalId))
     .innerJoin(clients, eq(clients.id, bookings.clientId))
     .where(eq(sessions.id, input.sessionId));
-  if (!row || row.booking.professionalId !== professionalId) throw notFound("Session not found");
+  if (!row || row.booking.professionalId !== professionalId)
+    throw notFound("Session not found", "SESSION_NOT_FOUND");
   if (row.pro.type !== "PSYCHIATRIST" || row.pro.status !== "APPROVED")
     throw forbidden("Only psychiatrists can issue prescriptions", "NOT_PSYCHIATRIST");
   if (!["CONFIRMED", "COMPLETED"].includes(row.booking.status) || row.booking.startsAt > new Date()) {
@@ -198,7 +199,7 @@ export async function cancelPrescription(professionalId: string, id: string, rea
     .from(prescriptions)
     .where(and(eq(prescriptions.id, id), eq(prescriptions.professionalId, professionalId)));
   if (!rx) throw notFound();
-  if (rx.status === "CANCELLED") throw badRequest("Already cancelled");
+  if (rx.status === "CANCELLED") throw badRequest("Already cancelled", "ALREADY_CANCELLED");
   await db
     .update(prescriptions)
     .set({ status: "CANCELLED", cancelledAt: new Date(), cancelReason: reason })

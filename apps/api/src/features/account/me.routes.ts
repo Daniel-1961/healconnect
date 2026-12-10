@@ -1,7 +1,7 @@
 // /me routes: profile, language, family members, favorites, notification settings, 2FA, data export, deletion.
 // FR-12 (client accounts), FR-16 (anonymity, delete data), Ethiopia PDPP (export and deletion).
 import { UI_LOCALES, clientProfileSchema, familyMemberSchema } from "@healconnect/shared";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../../db";
@@ -27,11 +27,14 @@ import {
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
 import { decryptText, encryptText } from "../../lib/crypto";
-import { badRequest, notFound, unauthorized } from "../../lib/errors";
+import { badRequest, conflict, notFound, unauthorized } from "../../lib/errors";
+import { getCancellationPolicy } from "../../lib/settings";
 import { ah, parse } from "../../lib/validate";
 import { clientIdOf, requireAuth, requireClient } from "../../middleware/auth";
 import { checkTotp, encryptTotpSecret, getMe, newTotpSecret, revokeAllForUser } from "../auth/auth.service";
 import { getStorage } from "../../providers/storage";
+import { ACTIVE_STATUSES, cancelBooking } from "../booking/booking.service";
+import { refundPercent } from "../booking/policy";
 
 export const meRouter = Router();
 meRouter.use("/me", requireAuth);
@@ -107,7 +110,7 @@ meRouter.post(
       .select({ id: familyMembers.id })
       .from(familyMembers)
       .where(eq(familyMembers.clientId, clientId));
-    if (existing.length >= 10) throw badRequest("You can add up to 10 family members");
+    if (existing.length >= 10) throw badRequest("You can add up to 10 family members", "FAMILY_LIMIT");
     const [row] = await db
       .insert(familyMembers)
       .values({ ...input, notes: encryptText(input.notes), clientId })
@@ -255,7 +258,7 @@ meRouter.post(
   ah(async (req, res) => {
     const [user] = await db.select().from(users).where(eq(users.id, req.user!.id));
     if (!user) throw unauthorized();
-    if (user.twoFactorEnabled) throw badRequest("Two-step login is already on");
+    if (user.twoFactorEnabled) throw badRequest("Two-step login is already on", "TWO_FACTOR_ALREADY_ON");
     const { secret, otpauthUrl } = newTotpSecret(user.email ?? user.id);
     await db
       .update(users)
@@ -370,6 +373,34 @@ meRouter.delete(
   ah(async (req, res) => {
     const clientId = clientIdOf(req);
     const userId = req.user!.id;
+    // SAF-12: upcoming sessions are never left on a professional's calendar. The client first sees them
+    // and the refund for each, then confirms with ?cancelUpcoming=true (normal refund rules apply).
+    const { cancelUpcoming } = parse(
+      z.object({ cancelUpcoming: z.enum(["true", "false"]).optional() }),
+      req.query,
+    );
+    const upcoming = await db
+      .select()
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.clientId, clientId),
+          inArray(bookings.status, [...ACTIVE_STATUSES]),
+          gt(bookings.startsAt, new Date()),
+        ),
+      );
+    if (upcoming.length && cancelUpcoming !== "true") {
+      const policy = await getCancellationPolicy();
+      throw conflict("Please cancel your upcoming sessions first", "UPCOMING_SESSIONS", {
+        sessions: upcoming.map((b) => ({
+          id: b.id,
+          startsAt: b.startsAt.toISOString(),
+          status: b.status,
+          refundPercent: b.status === "HELD" ? 0 : refundPercent(b.startsAt, new Date(), "CLIENT", policy),
+        })),
+      });
+    }
+    for (const b of upcoming) await cancelBooking(b.id, userId, "CLIENT", "Account deleted");
     const docs = await db
       .select({ id: documents.id, storageKey: documents.storageKey })
       .from(documents)

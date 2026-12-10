@@ -330,7 +330,7 @@ describe("sponsor portal and reports", () => {
 describe("discount codes", () => {
   it("percent and ETB codes lower the price; uses are counted and released on expiry", async () => {
     const admin = await createStaff("ADMIN");
-    const pro = await createProfessional();
+    const pro = await createProfessional({ acceptsAbroad: true });
     const c = await createClient();
     await request()
       .post("/admin/discount-codes")

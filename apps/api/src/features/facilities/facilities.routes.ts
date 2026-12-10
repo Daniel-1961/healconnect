@@ -160,7 +160,7 @@ facilitiesRouter.get(
       .select()
       .from(partnerFacilities)
       .where(and(eq(partnerFacilities.slug, req.params.slug!), eq(partnerFacilities.isActive, true)));
-    if (!f) throw notFound("We could not find this facility");
+    if (!f) throw notFound("We could not find this facility", "FACILITY_NOT_FOUND");
     res.json(await facilityDetail(f, localeOf(req)));
   }),
 );
@@ -170,7 +170,7 @@ const requireFacilityAdmin: RequestHandler[] = [
   ...requireRole("FACILITY_ADMIN"),
   ah(async (req, _res, next) => {
     const [fa] = await db.select().from(facilityAdmins).where(eq(facilityAdmins.userId, req.user!.id));
-    if (!fa) throw forbidden("No facility linked to this account");
+    if (!fa) throw forbidden("No facility linked to this account", "NO_FACILITY_LINKED");
     (req as FacilityRequest).facilityId = fa.facilityId;
     next();
   }),
@@ -219,7 +219,8 @@ facilitiesRouter.post(
       .where(
         identifier.includes("@") ? eq(users.email, identifier.toLowerCase()) : eq(professionals.slug, slug),
       );
-    if (!p || p.status !== "APPROVED") throw notFound("No approved professional found");
+    if (!p || p.status !== "APPROVED")
+      throw notFound("No approved professional found", "PROFESSIONAL_NOT_FOUND");
     await db
       .insert(facilityProfessionals)
       .values({ facilityId: myFacility(req), professionalId: p.id })
@@ -269,7 +270,7 @@ facilitiesRouter.put(
       .select()
       .from(facilityProfessionals)
       .where(and(eq(facilityProfessionals.facilityId, fid), eq(facilityProfessionals.professionalId, pid)));
-    if (!link) throw notFound("This professional is not on your staff list");
+    if (!link) throw notFound("This professional is not on your staff list", "NOT_ON_STAFF");
     await db.transaction(async (tx) => {
       await tx
         .delete(opdSchedules)
@@ -363,7 +364,7 @@ facilitiesRouter.post(
       .select({ id: partnerFacilities.id })
       .from(partnerFacilities)
       .where(eq(partnerFacilities.slug, input.slug));
-    if (exists) throw conflict("This link name is taken");
+    if (exists) throw conflict("This link name is taken", "SLUG_TAKEN");
     const [f] = await db.insert(partnerFacilities).values(input).returning();
     await audit(req, "facility.create", "partner_facility", f!.id);
     res.status(201).json(f);
@@ -401,7 +402,7 @@ facilitiesRouter.post(
       .where(eq(partnerFacilities.id, req.params.id!));
     if (!f) throw notFound();
     const [exists] = await db.select({ id: users.id }).from(users).where(eq(users.email, input.email));
-    if (exists) throw conflict("This email already has an account");
+    if (exists) throw conflict("This email already has an account", "EMAIL_TAKEN");
     const userId = await db.transaction(async (tx) => {
       const [u] = await tx
         .insert(users)

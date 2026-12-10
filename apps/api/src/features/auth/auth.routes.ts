@@ -3,6 +3,7 @@ import {
   emailLoginSchema,
   emailSignupSchema,
   googleLoginSchema,
+  timezoneSchema,
   otpRequestSchema,
   otpVerifySchema,
   passwordResetRequestSchema,
@@ -53,15 +54,65 @@ import type { Role } from "@healconnect/shared";
 
 export const authRouter = Router();
 
-// Stricter limit on auth endpoints to slow brute force.
-const authLimiter = rateLimit({
-  windowMs: 15 * 60_000,
-  limit: isTest ? 10_000 : config.AUTH_RATE_LIMIT, // 30 by default; raise only in development for e2e runs
-  standardHeaders: "draft-7",
-  legacyHeaders: false,
-  message: { error: { code: "RATE_LIMITED", message: "Too many tries. Please wait 15 minutes." } },
+// Rate limits (WEB-32). Session restore and log out are kept apart from the strict limits: the apps call
+// refresh on every page load, and many people share one internet address on mobile networks and in offices.
+const WINDOW_MS = 15 * 60_000;
+const TOO_MANY = { error: { code: "RATE_LIMITED", message: "Too many tries. Please wait 15 minutes." } };
+const limiter = (limit: number, extra: Parameters<typeof rateLimit>[0] = {}) =>
+  rateLimit({
+    windowMs: WINDOW_MS,
+    limit: isTest ? 10_000 : limit,
+    standardHeaders: "draft-7",
+    legacyHeaders: false,
+    message: TOO_MANY,
+    ...extra,
+  });
+
+/** Password and code checks: only failed attempts count, per internet address. 30 by default. */
+const credentialLimiter = limiter(config.AUTH_RATE_LIMIT, { skipSuccessfulRequests: true });
+/** The same checks per account (email or phone), so guessing one account is slow from any number of addresses. */
+const accountLimiter = limiter(10, {
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => {
+    const b = (req.body ?? {}) as { email?: unknown; phone?: unknown };
+    const id =
+      typeof b.email === "string"
+        ? b.email.trim().toLowerCase()
+        : typeof b.phone === "string"
+          ? b.phone.trim()
+          : "";
+    return id ? `account:${id}` : `ip:${req.ip}`;
+  },
 });
-authRouter.use("/auth", authLimiter);
+/** Requests that send an SMS or email, or create an account: every request counts. */
+const sendLimiter = limiter(config.AUTH_RATE_LIMIT);
+/** Session restore and log out: generous, only against floods. */
+const sessionLimiter = limiter(300);
+
+authRouter.use(
+  [
+    "/auth/login",
+    "/auth/2fa/verify",
+    "/auth/2fa/enable",
+    "/auth/otp/verify",
+    "/auth/password/reset",
+    "/auth/google",
+  ],
+  credentialLimiter,
+);
+authRouter.use(["/auth/login", "/auth/otp/verify"], accountLimiter);
+authRouter.use(
+  [
+    "/auth/otp/request",
+    "/auth/otp/complete",
+    "/auth/signup/email",
+    "/auth/pro/signup",
+    "/auth/password/forgot",
+    "/auth/2fa/setup",
+  ],
+  sendLimiter,
+);
+authRouter.use(["/auth/refresh", "/auth/logout", "/auth/logout-all"], sessionLimiter);
 
 async function sendSession(req: Request, res: Response, userId: string) {
   const { accessToken, refreshToken } = await issueTokens(userId, req.headers["user-agent"]);
@@ -89,7 +140,7 @@ authRouter.post(
     await verifyOtp(input.phone, input.code);
     let [user] = await db.select().from(users).where(eq(users.phone, input.phone)).limit(1);
     if (user && isStaffRole(user.role as Role))
-      throw unauthorized("Staff must log in with email and two-step check");
+      throw unauthorized("Staff must log in with email and two-step check", "STAFF_EMAIL_LOGIN_ONLY");
     if (!user) {
       // New user: needs a nickname and consent to finish sign-up (FR-16)
       if (!input.nickname || !input.consent) {
@@ -127,7 +178,7 @@ const completeSchema = z.object({
     .or(z.literal("").transform(() => undefined)),
   isAnonymous: z.boolean().default(true),
   language: z.enum(["en", "am", "om"]).optional(),
-  timezone: z.string().max(60).optional(),
+  timezone: timezoneSchema.optional(),
   consent: z.literal(true),
 });
 
@@ -168,6 +219,7 @@ authRouter.post(
       fullName: input.fullName,
       isAnonymous: input.isAnonymous,
       language: input.language,
+      timezone: input.timezone, // WEB-04: reminders in the client's own time
       consent: input.consent,
     });
     await audit(req, "client.signup", "user", user.id, { method: "email" }, user.id);
@@ -246,7 +298,7 @@ authRouter.post(
     const userId = userIdFromTicket(ticket);
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!user) throw unauthorized();
-    if (user.twoFactorEnabled) throw badRequest("Two-step login is already on");
+    if (user.twoFactorEnabled) throw badRequest("Two-step login is already on", "TWO_FACTOR_ALREADY_ON");
     const { secret, otpauthUrl } = newTotpSecret(user.email ?? user.id);
     await db
       .update(users)
@@ -274,14 +326,14 @@ authRouter.post(
 authRouter.post(
   "/auth/google",
   ah(async (req, res) => {
-    const { idToken } = parse(googleLoginSchema, req.body);
+    const { idToken, timezone } = parse(googleLoginSchema, req.body);
     const g = await verifyGoogleIdToken(idToken);
     let [user] = await db.select().from(users).where(eq(users.googleId, g.sub)).limit(1);
     if (!user) {
       const [byEmail] = await db.select().from(users).where(eq(users.email, g.email)).limit(1);
       if (byEmail) {
         if (isStaffRole(byEmail.role as Role))
-          throw unauthorized("Staff must log in with email and two-step check");
+          throw unauthorized("Staff must log in with email and two-step check", "STAFF_EMAIL_LOGIN_ONLY");
         [user] = await db.update(users).set({ googleId: g.sub }).where(eq(users.id, byEmail.id)).returning();
       } else {
         // Anonymous by default: nickname from the first name only
@@ -289,6 +341,7 @@ authRouter.post(
           email: g.email,
           googleId: g.sub,
           nickname: g.name?.split(" ")[0] ?? "Friend",
+          timezone,
           consent: true,
         });
       }

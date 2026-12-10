@@ -32,7 +32,7 @@ discoveryRouter.get(
   "/professionals/:idOrSlug",
   ah(async (req, res) => {
     const profile = await getProfessionalProfile(req.params.idOrSlug!, localeOf(req));
-    if (!profile) throw notFound("We could not find this professional");
+    if (!profile) throw notFound("We could not find this professional", "PROFESSIONAL_NOT_FOUND");
     res.json(profile);
   }),
 );
@@ -46,7 +46,8 @@ discoveryRouter.get(
       .select({ id: professionals.id, status: professionals.status, isActive: professionals.isActive })
       .from(professionals)
       .where(eq(professionals.id, req.params.id!));
-    if (!p || p.status !== "APPROVED" || !p.isActive) throw notFound("We could not find this professional");
+    if (!p || p.status !== "APPROVED" || !p.isActive)
+      throw notFound("We could not find this professional", "PROFESSIONAL_NOT_FOUND");
     const to = addDays(q.from, q.days - 1);
     const data = (await loadScheduleData([p.id], q.from, to, { facilityId: q.facilityId })).get(p.id)!;
     const locale = localeOf(req);

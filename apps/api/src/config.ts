@@ -94,5 +94,13 @@ if (isProd) {
   // A test-phone list in production would silently stop SMS to every real client
   if (!config.ALLOW_MOCK_PROVIDERS && config.SMS_TEST_PHONES)
     throw new Error("SMS_TEST_PHONES is for local and staging only; remove it in production");
+  // Without the key every payment fails; without the webhook secret Chapa's callbacks are ignored
+  if (config.PAYMENT_PROVIDER === "chapa" && (!config.CHAPA_SECRET_KEY || !config.CHAPA_WEBHOOK_SECRET))
+    throw new Error("PAYMENT_PROVIDER=chapa needs CHAPA_SECRET_KEY and CHAPA_WEBHOOK_SECRET");
+  // The local dev keys are public: anyone knowing them could create tokens for any session room
+  if (config.LIVEKIT_API_KEY === "devkey" || config.LIVEKIT_API_SECRET === "secret")
+    throw new Error("Set real LIVEKIT_API_KEY and LIVEKIT_API_SECRET in production (not the dev defaults)");
+  if (!/^wss:\/\//.test(config.LIVEKIT_URL))
+    throw new Error("LIVEKIT_URL must be a secure wss:// address in production");
 }
 export const isTest = config.NODE_ENV === "test";

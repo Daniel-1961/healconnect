@@ -1168,6 +1168,8 @@ export const om: typeof en = {
     type: "Gosa",
     actions: "Gochaalee",
     markPaid: "Akka kaffalameetti mallatteessi",
+    transferReference: "Lakkoofsa ragaa dabarsa baankii",
+    payoutRejectReason: "Sababa (ogeessaaf ni mul'ata)",
     commission: "Komishinii waltajjii (%)",
     callCenterNumber: "Lakkoofsa giddugala bilbilaa",
     policy: "Imaammata haquu",

@@ -1142,6 +1142,8 @@ export const en = {
     type: "Type",
     actions: "Actions",
     markPaid: "Mark as paid",
+    transferReference: "Bank transfer reference",
+    payoutRejectReason: "Reason (shown to the professional)",
     commission: "Platform commission (%)",
     callCenterNumber: "Call center number",
     policy: "Cancellation policy",

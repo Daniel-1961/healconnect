@@ -14,6 +14,7 @@ import { decryptText } from "../../lib/crypto";
 import { getCancellationPolicy } from "../../lib/settings";
 import { contactFor } from "../payments/payment.service";
 import { canReschedule, refundPercent } from "./policy";
+import { followUpEligible } from "./booking.service";
 
 type Viewer =
   { kind: "client"; clientId: string } | { kind: "professional"; professionalId: string } | { kind: "staff" };
@@ -66,6 +67,21 @@ export async function toBookingDtos(
         ).map((r) => r.sessionId)
       : [],
   );
+  // WEB-05: which completed session can still get a free follow-up, and until when (same rule as booking).
+  const followUpUntil = new Map<string, string>();
+  if (viewer.kind === "client") {
+    const proIds = [...new Set(rows.filter((r) => r.status === "COMPLETED").map((r) => r.professionalId))];
+    for (const pid of proIds) {
+      const p = pros.find((x) => x.id === pid);
+      if (!p || p.freeFollowUpDays <= 0) continue;
+      const prev = await followUpEligible(viewer.clientId, pid, p.freeFollowUpDays);
+      if (prev)
+        followUpUntil.set(
+          prev.id,
+          new Date(prev.endsAt.getTime() + p.freeFollowUpDays * 86400_000).toISOString(),
+        );
+    }
+  }
   const now = new Date();
   const out: BookingDto[] = [];
   for (const b of rows) {
@@ -88,6 +104,7 @@ export async function toBookingDtos(
       price: b.price,
       currency: b.currency,
       isFollowUp: b.kind === "FOLLOW_UP",
+      followUpUntil: viewer.kind === "client" ? (followUpUntil.get(b.id) ?? null) : undefined,
       professional: {
         id: p.id,
         slug: p.slug,

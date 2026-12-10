@@ -4,7 +4,16 @@ import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../../db";
-import { availability, bookings, clients, documents, earningEntries, professionals, reviews, timeOff } from "../../db/schema";
+import {
+  availability,
+  bookings,
+  clients,
+  documents,
+  earningEntries,
+  professionals,
+  reviews,
+  timeOff,
+} from "../../db/schema";
 import { audit } from "../../lib/audit";
 import { badRequest, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
@@ -28,19 +37,44 @@ proRouter.get(
       rejectionReason: p.rejectionReason,
       pendingChanges: p.pendingChanges,
       onboardingStep: p.onboardingStep,
-      personal: { fullName: p.fullName, title: p.title, gender: p.gender, city: p.city, phone: p.personalPhone },
+      personal: {
+        fullName: p.fullName,
+        title: p.title,
+        gender: p.gender,
+        city: p.city,
+        phone: p.personalPhone,
+      },
       email: p.user.email,
       professionalType: p.type,
-      qualifications: p.qualifications.map((q) => ({ degree: q.degree, institution: q.institution, year: q.year })),
-      license: p.licenses[0] ? { number: p.licenses[0].number, issuedBy: p.licenses[0].issuedBy, expiresAt: p.licenses[0].expiresAt ?? undefined } : null,
+      qualifications: p.qualifications.map((q) => ({
+        degree: q.degree,
+        institution: q.institution,
+        year: q.year,
+      })),
+      license: p.licenses[0]
+        ? {
+            number: p.licenses[0].number,
+            issuedBy: p.licenses[0].issuedBy,
+            expiresAt: p.licenses[0].expiresAt ?? undefined,
+          }
+        : null,
       specializations: p.specializations.map((s) => s.specialization.slug),
       languages: p.languages.map((l) => l.languageCode),
       yearsExperience: p.yearsExperience,
       bio: p.bio,
       photoUrl: p.photoUrl,
-      fees: p.fees.map((f) => ({ sessionType: f.sessionType, durationMinutes: f.durationMinutes, priceEtb: f.priceEtb, priceUsd: f.priceUsd })),
+      fees: p.fees.map((f) => ({
+        sessionType: f.sessionType,
+        durationMinutes: f.durationMinutes,
+        priceEtb: f.priceEtb,
+        priceUsd: f.priceUsd,
+      })),
       sessionTypes: p.sessionTypes,
-      weeklyHours: p.availability.map((a) => ({ weekday: a.weekday, startTime: a.startTime, endTime: a.endTime })),
+      weeklyHours: p.availability.map((a) => ({
+        weekday: a.weekday,
+        startTime: a.startTime,
+        endTime: a.endTime,
+      })),
       freeFollowUpDays: p.freeFollowUpDays,
       allowContactUnlock: p.allowContactUnlock,
       acceptsAbroad: p.acceptsAbroad,
@@ -58,9 +92,13 @@ proRouter.get(
 proRouter.put(
   "/pro/onboarding",
   ah(async (req, res) => {
-    const body = z.object({ step: z.number().int().min(0).max(20).optional(), data: onboardingSchema }).parse(req.body);
+    const body = parse(
+      z.object({ step: z.number().int().min(0).max(20).optional(), data: onboardingSchema }),
+      req.body,
+    );
     const result = await saveOnboarding(professionalIdOf(req), body.data, body.step, req.user!.id);
-    if (result.needsReview) await audit(req, "professional.change_requested", "professional", professionalIdOf(req));
+    if (result.needsReview)
+      await audit(req, "professional.change_requested", "professional", professionalIdOf(req));
     res.json(result);
   }),
 );
@@ -70,22 +108,48 @@ proRouter.post(
   "/pro/documents",
   uploadSingle,
   ah(async (req, res) => {
-    const kind = z.enum(["LICENSE", "ID_CARD", "DEGREE", "PHOTO"]).parse(req.body.kind);
+    const kind = parse(z.enum(["LICENSE", "ID_CARD", "DEGREE", "PHOTO"]), req.body.kind);
     const professionalId = professionalIdOf(req);
-    const stored = await storeUpload(req.file, `pro/${professionalId}`, kind === "PHOTO" ? ["image/jpeg", "image/png", "image/webp"] : undefined);
+    const stored = await storeUpload(
+      req.file,
+      `pro/${professionalId}`,
+      kind === "PHOTO" ? ["image/jpeg", "image/png", "image/webp"] : undefined,
+    );
     // One current file per kind (except degrees)
     if (kind !== "DEGREE") {
-      const old = await db.select().from(documents).where(and(eq(documents.ownerProfessionalId, professionalId), eq(documents.kind, kind)));
-      for (const d of old) await getStorage().delete(d.storageKey).catch(() => undefined);
-      if (old.length) await db.delete(documents).where(inArray(documents.id, old.map((d) => d.id)));
+      const old = await db
+        .select()
+        .from(documents)
+        .where(and(eq(documents.ownerProfessionalId, professionalId), eq(documents.kind, kind)));
+      for (const d of old)
+        await getStorage()
+          .delete(d.storageKey)
+          .catch(() => undefined);
+      if (old.length)
+        await db.delete(documents).where(
+          inArray(
+            documents.id,
+            old.map((d) => d.id),
+          ),
+        );
     }
-    const [doc] = await db.insert(documents).values({ ownerProfessionalId: professionalId, kind, scanStatus: "CLEAN", ...stored }).returning();
+    const [doc] = await db
+      .insert(documents)
+      .values({ ownerProfessionalId: professionalId, kind, scanStatus: "CLEAN", ...stored })
+      .returning();
     if (kind === "PHOTO") {
       // Photos are public once approved; served through /photos/:professionalId
-      await db.update(professionals).set({ photoUrl: `/photos/${professionalId}?v=${doc!.id.slice(0, 8)}` }).where(eq(professionals.id, professionalId));
+      await db
+        .update(professionals)
+        .set({ photoUrl: `/photos/${professionalId}?v=${doc!.id.slice(0, 8)}` })
+        .where(eq(professionals.id, professionalId));
     }
-    const [p] = await db.select({ status: professionals.status }).from(professionals).where(eq(professionals.id, professionalId));
-    if (kind === "LICENSE" && p?.status === "APPROVED") await audit(req, "professional.license_document_changed", "professional", professionalId);
+    const [p] = await db
+      .select({ status: professionals.status })
+      .from(professionals)
+      .where(eq(professionals.id, professionalId));
+    if (kind === "LICENSE" && p?.status === "APPROVED")
+      await audit(req, "professional.license_document_changed", "professional", professionalId);
     res.status(201).json({ id: doc!.id, kind, fileName: doc!.fileName });
   }),
 );
@@ -93,7 +157,10 @@ proRouter.post(
 proRouter.get(
   "/pro/documents/:id/url",
   ah(async (req, res) => {
-    const [d] = await db.select().from(documents).where(and(eq(documents.id, req.params.id!), eq(documents.ownerProfessionalId, professionalIdOf(req))));
+    const [d] = await db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.id, req.params.id!), eq(documents.ownerProfessionalId, professionalIdOf(req))));
     if (!d) throw notFound();
     res.json({ url: signedFileUrl(d.storageKey, d.fileName, d.mimeType) });
   }),
@@ -137,29 +204,60 @@ proRouter.get(
         .select(bookingCols)
         .from(bookings)
         .innerJoin(clients, eq(clients.id, bookings.clientId))
-        .where(and(eq(bookings.professionalId, professionalId), inArray(bookings.status, [...active]), gte(bookings.startsAt, dayStart), lt(bookings.startsAt, dayEnd)))
+        .where(
+          and(
+            eq(bookings.professionalId, professionalId),
+            inArray(bookings.status, [...active]),
+            gte(bookings.startsAt, dayStart),
+            lt(bookings.startsAt, dayEnd),
+          ),
+        )
         .orderBy(asc(bookings.startsAt)),
       db
         .select(bookingCols)
         .from(bookings)
         .innerJoin(clients, eq(clients.id, bookings.clientId))
-        .where(and(eq(bookings.professionalId, professionalId), inArray(bookings.status, [...active]), gte(bookings.startsAt, dayEnd)))
+        .where(
+          and(
+            eq(bookings.professionalId, professionalId),
+            inArray(bookings.status, [...active]),
+            gte(bookings.startsAt, dayEnd),
+          ),
+        )
         .orderBy(asc(bookings.startsAt))
         .limit(10),
       db
-        .select({ currency: earningEntries.currency, total: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int` })
+        .select({
+          currency: earningEntries.currency,
+          total: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int`,
+        })
         .from(earningEntries)
-        .where(and(eq(earningEntries.professionalId, professionalId), eq(earningEntries.type, "SESSION_EARNING"), gte(earningEntries.createdAt, monthStart)))
+        .where(
+          and(
+            eq(earningEntries.professionalId, professionalId),
+            eq(earningEntries.type, "SESSION_EARNING"),
+            gte(earningEntries.createdAt, monthStart),
+          ),
+        )
         .groupBy(earningEntries.currency),
       db
-        .select({ id: reviews.id, rating: reviews.rating, text: reviews.text, createdAt: reviews.createdAt, reply: reviews.reply })
+        .select({
+          id: reviews.id,
+          rating: reviews.rating,
+          text: reviews.text,
+          createdAt: reviews.createdAt,
+          reply: reviews.reply,
+        })
         .from(reviews)
         .where(and(eq(reviews.professionalId, professionalId), eq(reviews.status, "APPROVED")))
         .orderBy(desc(reviews.createdAt))
         .limit(3),
       loadPro(professionalId),
       db
-        .select({ currency: earningEntries.currency, total: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int` })
+        .select({
+          currency: earningEntries.currency,
+          total: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int`,
+        })
         .from(earningEntries)
         .where(eq(earningEntries.professionalId, professionalId))
         .groupBy(earningEntries.currency),
@@ -200,12 +298,17 @@ proRouter.put(
     const professionalId = professionalIdOf(req);
     // No overlapping blocks on the same day
     for (const d of [0, 1, 2, 3, 4, 5, 6]) {
-      const blocks = weeklyHours.filter((w) => w.weekday === d).sort((a, b) => a.startTime.localeCompare(b.startTime));
-      for (let i = 1; i < blocks.length; i++) if (blocks[i]!.startTime < blocks[i - 1]!.endTime) throw badRequest("Working hours overlap on the same day");
+      const blocks = weeklyHours
+        .filter((w) => w.weekday === d)
+        .sort((a, b) => a.startTime.localeCompare(b.startTime));
+      for (let i = 1; i < blocks.length; i++)
+        if (blocks[i]!.startTime < blocks[i - 1]!.endTime)
+          throw badRequest("Working hours overlap on the same day", "HOURS_OVERLAP");
     }
     await db.transaction(async (tx) => {
       await tx.delete(availability).where(eq(availability.professionalId, professionalId));
-      if (weeklyHours.length) await tx.insert(availability).values(weeklyHours.map((w) => ({ ...w, professionalId })));
+      if (weeklyHours.length)
+        await tx.insert(availability).values(weeklyHours.map((w) => ({ ...w, professionalId })));
     });
     res.json({ weeklyHours });
   }),
@@ -214,21 +317,37 @@ proRouter.put(
 proRouter.get(
   "/pro/time-off",
   ah(async (req, res) => {
-    res.json(await db.select().from(timeOff).where(and(eq(timeOff.professionalId, professionalIdOf(req)), gte(timeOff.endDate, addisDateOf(new Date())))).orderBy(asc(timeOff.startDate)));
+    res.json(
+      await db
+        .select()
+        .from(timeOff)
+        .where(
+          and(
+            eq(timeOff.professionalId, professionalIdOf(req)),
+            gte(timeOff.endDate, addisDateOf(new Date())),
+          ),
+        )
+        .orderBy(asc(timeOff.startDate)),
+    );
   }),
 );
 proRouter.post(
   "/pro/time-off",
   ah(async (req, res) => {
     const input = parse(timeOffSchema, req.body);
-    const [row] = await db.insert(timeOff).values({ ...input, professionalId: professionalIdOf(req) }).returning();
+    const [row] = await db
+      .insert(timeOff)
+      .values({ ...input, professionalId: professionalIdOf(req) })
+      .returning();
     res.status(201).json(row);
   }),
 );
 proRouter.delete(
   "/pro/time-off/:id",
   ah(async (req, res) => {
-    await db.delete(timeOff).where(and(eq(timeOff.id, req.params.id!), eq(timeOff.professionalId, professionalIdOf(req))));
+    await db
+      .delete(timeOff)
+      .where(and(eq(timeOff.id, req.params.id!), eq(timeOff.professionalId, professionalIdOf(req))));
     res.status(204).end();
   }),
 );
@@ -237,7 +356,10 @@ proRouter.put(
   "/pro/settings/booking-mode",
   ah(async (req, res) => {
     const { instantBooking } = parse(z.object({ instantBooking: z.boolean() }), req.body);
-    await db.update(professionals).set({ instantBooking }).where(eq(professionals.id, professionalIdOf(req)));
+    await db
+      .update(professionals)
+      .set({ instantBooking })
+      .where(eq(professionals.id, professionalIdOf(req)));
     res.json({ instantBooking });
   }),
 );

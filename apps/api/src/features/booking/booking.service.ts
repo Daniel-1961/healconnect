@@ -209,7 +209,7 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
   const startsAt = new Date(input.startsAt);
   const [pro] = await db.select().from(professionals).where(eq(professionals.id, input.professionalId));
   if (!pro || pro.status !== "APPROVED" || !pro.isActive)
-    throw notFound("We could not find this professional");
+    throw notFound("We could not find this professional", "PROFESSIONAL_NOT_FOUND");
   const [client] = await db.select().from(clients).where(eq(clients.id, clientId));
   if (!client) throw forbidden();
   const own = await resolveOwnHold(clientId, input, startsAt);
@@ -220,7 +220,7 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
       .select()
       .from(familyMembers)
       .where(and(eq(familyMembers.id, input.familyMemberId), eq(familyMembers.clientId, clientId)));
-    if (!fm) throw badRequest("Family member not found");
+    if (!fm) throw badRequest("Family member not found", "FAMILY_MEMBER_NOT_FOUND");
   }
 
   const [fee] = await db
@@ -235,7 +235,7 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
     );
   if (!fee) throw badRequest("This professional does not offer this session type and length", "NO_FEE");
   if (input.sessionType === "IN_PERSON" && !pro.clinicAddress && !input.facilityId)
-    throw badRequest("In-person sessions are not available");
+    throw badRequest("In-person sessions are not available", "IN_PERSON_UNAVAILABLE");
 
   // Price: normal fee, free follow-up (0), or package credit (0)
   let price = input.currency === "USD" ? fee.priceUsd : fee.priceEtb;
@@ -258,11 +258,14 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
     if (!cp || !cp.cp.paid || cp.cp.sessionsRemaining <= 0 || cp.pkg.professionalId !== pro.id)
       throw badRequest("No package sessions left", "PACKAGE_EMPTY");
     if (cp.pkg.sessionType !== input.sessionType || cp.pkg.durationMinutes !== input.durationMinutes)
-      throw badRequest("This package is for a different session type");
+      throw badRequest("This package is for a different session type", "PACKAGE_MISMATCH");
     price = 0;
     kind = "PACKAGE";
     clientPackageId = cp.cp.id;
   }
+  // CON-06: a missing price (0) never means "free". Free sessions are only follow-ups, packages and sponsorships.
+  if (kind === "STANDARD" && price <= 0)
+    throw badRequest("This session is not offered in this currency", "PRICE_NOT_SET");
 
   // Partner facility (FR-23): the professional must work there; rules depend on the facility
   if (input.facilityId) {
@@ -270,7 +273,7 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
       .select()
       .from(partnerFacilities)
       .where(and(eq(partnerFacilities.id, input.facilityId), eq(partnerFacilities.isActive, true)));
-    if (!f) throw notFound("We could not find this facility");
+    if (!f) throw notFound("We could not find this facility", "FACILITY_NOT_FOUND");
     const [link] = await db
       .select()
       .from(facilityProfessionals)
@@ -284,7 +287,8 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
         throw badRequest("International second opinions are paid in USD", "USD_ONLY");
       if (!["VIDEO", "VOICE", "CHAT"].includes(input.sessionType))
         throw badRequest("International second opinions happen online", "ONLINE_ONLY");
-      if (kind !== "STANDARD") throw badRequest("Free follow-ups and packages do not apply here");
+      if (kind !== "STANDARD")
+        throw badRequest("Free follow-ups and packages do not apply here", "FOLLOW_UP_NOT_ALLOWED_HERE");
       await assertSharedDocument(pro.id, clientId);
       kind = "SECOND_OPINION";
     } else if (
@@ -294,6 +298,12 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
       throw badRequest("This facility offers in-person sessions only", "IN_PERSON_ONLY");
     }
   }
+
+  // CON-06: paying in USD means the client lives abroad. Follow-ups, packages and international partner
+  // hospitals (always USD) are not new client relationships, so they are not refused here. Sponsored
+  // sessions are refused in USD with their own reason (ETB_ONLY).
+  if (input.currency === "USD" && !pro.acceptsAbroad && kind === "STANDARD" && !input.sponsorshipId)
+    throw badRequest("This professional does not take clients living abroad", "NOT_ACCEPTING_ABROAD");
 
   if (input.secondOpinion && kind === "STANDARD") {
     await assertSharedDocument(pro.id, clientId);
@@ -380,6 +390,15 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
       "expire-hold",
       { bookingId: booking.id },
       { runAt: booking.holdExpiresAt!, jobId: `hold-${booking.id}` },
+    );
+    // CON-08: remind the client shortly before the hold ends, if they have not paid by then
+    await enqueue(
+      "hold-warning",
+      { bookingId: booking.id, holdExpiresAt: booking.holdExpiresAt!.toISOString() },
+      {
+        runAt: new Date(booking.holdExpiresAt!.getTime() - HOLD_WARNING_MINUTES * 60_000),
+        jobId: `hold-warning-${booking.id}`,
+      },
     );
     return booking;
   } catch (err) {
@@ -544,6 +563,21 @@ export async function scheduleBookingJobs(b: Booking) {
 }
 
 /** Job: release an unpaid hold after 15 minutes. */
+/** Minutes before the hold ends that the client is reminded to pay (CON-08). */
+export const HOLD_WARNING_MINUTES = 5;
+
+/** Job: the hold ends soon and the booking is still unpaid. In-app and push only (see notify.ts). */
+export async function warnHoldExpiring(bookingId: string, holdExpiresAt: string) {
+  const [b] = await db
+    .select({ status: bookings.status, holdExpiresAt: bookings.holdExpiresAt, clientId: bookings.clientId })
+    .from(bookings)
+    .where(eq(bookings.id, bookingId));
+  // Paid, cancelled or re-held since: nothing to warn about
+  if (!b || b.status !== "HELD" || b.holdExpiresAt?.toISOString() !== holdExpiresAt) return;
+  const [c] = await db.select({ userId: clients.userId }).from(clients).where(eq(clients.id, b.clientId));
+  if (c) await notify(c.userId, "hold_expiring", {}, "/bookings");
+}
+
 export async function expireHold(bookingId: string): Promise<boolean> {
   // The client may have paid at the last minute while the webhook is late or lost: ask the provider
   // before releasing, so a paid booking is confirmed instead of cancelled.
@@ -780,7 +814,7 @@ export async function acceptBooking(bookingId: string, professionalId: string) {
     .set({ status: "CONFIRMED", confirmedAt: new Date(), acceptDeadline: null })
     .where(and(eq(bookings.id, b.id), eq(bookings.status, "PENDING_ACCEPT")))
     .returning();
-  if (!u) throw conflict("This booking changed. Please refresh.");
+  if (!u) throw conflict("This booking changed. Please refresh.", "BOOKING_CHANGED");
   await cancelJob(`accept-${b.id}`);
   await afterConfirmed(u);
   return u;

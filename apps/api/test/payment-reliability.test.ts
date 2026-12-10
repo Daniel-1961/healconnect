@@ -208,7 +208,7 @@ describe("pressing Pay again on the client's own hold (WEB-01)", () => {
 
   it("releases the old hold when the client changes their choice for the same time", async () => {
     const c = await createClient();
-    const { pro } = await createProfessional();
+    const { pro } = await createProfessional({ acceptsAbroad: true });
     const etb = await book(c.auth, pro.id).expect(201);
     await startPay(c.auth, etb.body.id).expect(200);
     const usd = await book(c.auth, pro.id, { currency: "USD" }).expect(201);

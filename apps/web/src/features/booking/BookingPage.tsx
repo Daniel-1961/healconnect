@@ -127,7 +127,9 @@ export default function BookingPage() {
     // International partners are paid in USD
     if (facility?.isInternational) {
       if (currency !== "USD") setCurrency("USD");
-    } else if (p && !p.acceptsAbroad && currency === "USD" && !isAbroad()) setCurrency("ETB");
+      // CON-06: paying in USD means living abroad, which this professional does not accept. Clients abroad
+      // can still pay in ETB (for example through family in Ethiopia).
+    } else if (p && !p.acceptsAbroad && currency === "USD") setCurrency("ETB");
   }, [p, currency, facility]);
 
   const slots = useSlotDays(p?.id, duration ?? 50, facility?.id);
@@ -300,7 +302,7 @@ export default function BookingPage() {
                 </Select>
               </Field>
             )}
-            {(p.acceptsAbroad || isAbroad()) && !followUp && !facility?.isInternational && (
+            {p.acceptsAbroad && !followUp && !facility?.isInternational && (
               <Field label={t("booking.payCurrency")}>
                 <Select value={currency} onChange={(e) => setCurrency(e.target.value as "ETB" | "USD")}>
                   <option value="ETB">ETB</option>

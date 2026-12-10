@@ -1,9 +1,9 @@
 // Prompt 4 tests: login, OTP, refresh, role checks, anonymous sign-up, 2FA for staff.
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 import { authenticator } from "otplib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../src/db";
-import { clients, otpCodes, users } from "../src/db/schema";
+import { clients, otpCodes, refreshTokens, users } from "../src/db/schema";
 import { mockSms, SmsError } from "../src/providers/sms";
 import { PASSWORD, createClient, createProfessional, createStaff, request, resetDb } from "./helpers";
 
@@ -147,6 +147,14 @@ describe("email sign-up and login", () => {
   });
 });
 
+/** Moves "replaced at" past the grace period, as if the old token came back minutes later. */
+async function ageReplacedTokens(userId: string) {
+  await db
+    .update(refreshTokens)
+    .set({ revokedAt: new Date(Date.now() - 60_000) })
+    .where(and(eq(refreshTokens.userId, userId), isNotNull(refreshTokens.revokedAt)));
+}
+
 describe("refresh tokens", () => {
   it("rotates the refresh token and detects reuse", async () => {
     const { user } = await createClient();
@@ -159,9 +167,30 @@ describe("refresh tokens", () => {
     expect(r1.body.accessToken).toBeTruthy();
     const c2 = cookieFrom(r1)!;
     expect(c2).not.toBe(c1);
-    // Reusing the old token revokes the whole family
+    // Reusing the old token after the short grace period revokes the whole family
+    await ageReplacedTokens(user.id);
     await request().post("/auth/refresh").set("Cookie", c1).expect(401);
     await request().post("/auth/refresh").set("Cookie", c2).expect(401);
+  });
+
+  it("two tabs refreshing with the same token both stay logged in (WEB-18)", async () => {
+    const { user } = await createClient();
+    const login = await request().post("/auth/login").send({ email: user.email, password: PASSWORD });
+    const c = cookieFrom(login)!;
+    const tabA = await request().post("/auth/refresh").set("Cookie", c).expect(200);
+    const tabB = await request().post("/auth/refresh").set("Cookie", c).expect(200);
+    // Both new tokens keep working
+    await request().post("/auth/refresh").set("Cookie", cookieFrom(tabA)!).expect(200);
+    await request().post("/auth/refresh").set("Cookie", cookieFrom(tabB)!).expect(200);
+  });
+
+  it("a replaced token is not accepted again once the user has logged out (WEB-18)", async () => {
+    const { user } = await createClient();
+    const login = await request().post("/auth/login").send({ email: user.email, password: PASSWORD });
+    const c1 = cookieFrom(login)!;
+    const r1 = await request().post("/auth/refresh").set("Cookie", c1).expect(200);
+    await request().post("/auth/logout").set("Cookie", cookieFrom(r1)!).expect(204);
+    await request().post("/auth/refresh").set("Cookie", c1).expect(401);
   });
 
   it("logout revokes the refresh token", async () => {

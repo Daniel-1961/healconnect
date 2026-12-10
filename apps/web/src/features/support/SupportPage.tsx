@@ -27,9 +27,16 @@ interface Msg {
 export default function SupportPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const crisis = useQuery({ queryKey: ["crisis-lines"], queryFn: () => api.get<{ lines: CrisisLineDto[]; callCenter: string | null }>("/crisis-lines") });
+  const crisis = useQuery({
+    queryKey: ["crisis-lines"],
+    queryFn: () => api.get<{ lines: CrisisLineDto[]; callCenter: string | null }>("/crisis-lines"),
+  });
   const [active, setActive] = React.useState<string | null>(null);
-  const tickets = useQuery({ queryKey: ["my-tickets"], queryFn: () => api.get<Ticket[]>("/support/tickets"), enabled: user?.role === "CLIENT" });
+  const tickets = useQuery({
+    queryKey: ["my-tickets"],
+    queryFn: () => api.get<Ticket[]>("/support/tickets"),
+    enabled: !!user,
+  });
   return (
     <div className="hc-container max-w-3xl space-y-6 py-8">
       <div>
@@ -52,7 +59,10 @@ export default function SupportPage() {
             {crisis.data?.lines.map((l) => (
               <li key={l.id} className="flex items-center justify-between gap-2">
                 <span className="text-sm text-ink">{l.name}</span>
-                <a href={`tel:${l.phone}`} className="rounded-full bg-danger px-3 py-1 text-sm font-semibold text-white">
+                <a
+                  href={`tel:${l.phone}`}
+                  className="rounded-full bg-danger px-3 py-1 text-sm font-semibold text-white"
+                >
                   {l.phone}
                 </a>
               </li>
@@ -83,11 +93,19 @@ export default function SupportPage() {
                 <ul className="mt-2 divide-y divide-line">
                   {tickets.data!.map((tk) => (
                     <li key={tk.id}>
-                      <button type="button" className="flex min-h-touch w-full items-center justify-between py-2 text-left hover:text-teal" onClick={() => setActive(tk.id)}>
+                      <button
+                        type="button"
+                        className="flex min-h-touch w-full items-center justify-between py-2 text-left hover:text-teal"
+                        onClick={() => setActive(tk.id)}
+                      >
                         <span>
                           #{tk.number} · {tk.subject}
                         </span>
-                        <span className="text-sm text-ink-muted">{["RESOLVED", "CLOSED"].includes(tk.status) ? t("support.statusClosed") : t("support.statusOpen")}</span>
+                        <span className="text-sm text-ink-muted">
+                          {["RESOLVED", "CLOSED"].includes(tk.status)
+                            ? t("support.statusClosed")
+                            : t("support.statusOpen")}
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -116,7 +134,13 @@ function NewTicket({ onCreated }: { onCreated: (id: string) => void }) {
   return (
     <form className="mt-4 space-y-3" onSubmit={(e) => (e.preventDefault(), create.mutate())}>
       <Field label={t("support.subject")}>
-        <Input value={subject} onChange={(e) => setSubject(e.target.value)} minLength={3} maxLength={120} required />
+        <Input
+          value={subject}
+          onChange={(e) => setSubject(e.target.value)}
+          minLength={3}
+          maxLength={120}
+          required
+        />
       </Field>
       <Field label={t("support.message")}>
         <Textarea rows={3} value={body} onChange={(e) => setBody(e.target.value)} required />
@@ -133,10 +157,16 @@ function TicketChat({ id, onBack }: { id: string; onBack: () => void }) {
   const qc = useQueryClient();
   const socket = useSocket();
   const key = React.useMemo(() => ["ticket", id], [id]);
-  const q = useQuery({ queryKey: key, queryFn: () => api.get<{ messages: Msg[] }>(`/support/tickets/${id}/messages`) });
+  const q = useQuery({
+    queryKey: key,
+    queryFn: () => api.get<{ messages: Msg[] }>(`/support/tickets/${id}/messages`),
+  });
   const [text, setText] = React.useState("");
   const add = React.useCallback(
-    (m: Msg) => qc.setQueryData<{ messages: Msg[] }>(key, (old) => (old && !old.messages.some((x) => x.id === m.id) ? { ...old, messages: [...old.messages, m] } : old)),
+    (m: Msg) =>
+      qc.setQueryData<{ messages: Msg[] }>(key, (old) =>
+        old && !old.messages.some((x) => x.id === m.id) ? { ...old, messages: [...old.messages, m] } : old,
+      ),
     [qc, key],
   );
   React.useEffect(() => {
@@ -163,11 +193,16 @@ function TicketChat({ id, onBack }: { id: string; onBack: () => void }) {
       <Button variant="ghost" size="sm" onClick={onBack}>
         {t("common.back")}
       </Button>
-      <div className="mt-2 max-h-[50vh] space-y-2 overflow-y-auto rounded-card bg-page p-3" aria-live="polite">
+      <div
+        className="mt-2 max-h-[50vh] space-y-2 overflow-y-auto rounded-card bg-page p-3"
+        aria-live="polite"
+      >
         {q.data?.messages.length === 0 && <EmptyState title={t("support.noChats")} />}
         {q.data?.messages.map((m) => (
           <div key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"}`}>
-            <div className={`max-w-[80%] rounded-2xl px-3.5 py-2 ${m.mine ? "bg-teal text-white" : "bg-surface shadow-soft"}`}>
+            <div
+              className={`max-w-[80%] rounded-2xl px-3.5 py-2 ${m.mine ? "bg-teal text-white" : "bg-surface shadow-soft"}`}
+            >
               {!m.mine && <p className="text-xs font-semibold text-teal-dark">{t("support.team")}</p>}
               <p className="whitespace-pre-wrap">{m.body}</p>
             </div>
@@ -175,7 +210,12 @@ function TicketChat({ id, onBack }: { id: string; onBack: () => void }) {
         ))}
       </div>
       <form className="mt-3 flex gap-2" onSubmit={(e) => (e.preventDefault(), text.trim() && send.mutate())}>
-        <Input value={text} onChange={(e) => setText(e.target.value)} placeholder={t("session.chatPlaceholder")} aria-label={t("session.chatPlaceholder")} />
+        <Input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder={t("session.chatPlaceholder")}
+          aria-label={t("session.chatPlaceholder")}
+        />
         <Button type="submit" size="icon" aria-label={t("session.send")} loading={send.isPending}>
           <Send className="h-5 w-5" />
         </Button>

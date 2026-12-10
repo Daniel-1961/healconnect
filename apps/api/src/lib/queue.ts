@@ -7,7 +7,14 @@ import { config } from "../config";
 import { logger } from "./logger";
 
 export type JobName =
-  "expire-hold" | "accept-deadline" | "complete-booking" | "reminder" | "deliver" | "sweep" | "phone-bridge";
+  | "expire-hold"
+  | "hold-warning"
+  | "accept-deadline"
+  | "complete-booking"
+  | "reminder"
+  | "deliver"
+  | "sweep"
+  | "phone-bridge";
 
 let connection: IORedis | null = null;
 let queue: Queue | null = null;

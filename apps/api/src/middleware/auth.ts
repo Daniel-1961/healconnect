@@ -75,10 +75,11 @@ export const requireStaff = requireRole(...ADMIN_AND_AGENT);
 
 /** Helpers that throw if the token lacks the profile id. */
 export function clientIdOf(req: Request): string {
-  if (!req.user?.clientId) throw forbidden("Client account required");
+  if (!req.user?.clientId) throw forbidden("Client account required", "CLIENT_ACCOUNT_REQUIRED");
   return req.user.clientId;
 }
 export function professionalIdOf(req: Request): string {
-  if (!req.user?.professionalId) throw forbidden("Professional account required");
+  if (!req.user?.professionalId)
+    throw forbidden("Professional account required", "PROFESSIONAL_ACCOUNT_REQUIRED");
   return req.user.professionalId;
 }

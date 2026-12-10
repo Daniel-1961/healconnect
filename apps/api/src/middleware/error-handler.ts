@@ -1,8 +1,10 @@
 import type { ErrorRequestHandler, RequestHandler } from "express";
 import multer from "multer";
+import { ZodError } from "zod";
 import { AppError } from "../lib/errors";
 import { captureError } from "../lib/sentry";
 import { logger } from "../lib/logger";
+import { validationError } from "../lib/validate";
 
 interface PgError {
   code?: string;
@@ -16,6 +18,12 @@ export const notFoundHandler: RequestHandler = (_req, res) => {
 export const errorHandler: ErrorRequestHandler = (err: unknown, req, res, _next) => {
   if (err instanceof AppError) {
     res.status(err.status).json({ error: { code: err.code, message: err.message, details: err.details } });
+    return;
+  }
+  // Safety net (PRO-01): a schema checked without parse() must still answer 400, never 500
+  if (err instanceof ZodError) {
+    const e = validationError(err);
+    res.status(e.status).json({ error: { code: e.code, message: e.message, details: e.details } });
     return;
   }
   // Postgres constraint errors -> friendly 409
