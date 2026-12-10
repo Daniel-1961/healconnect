@@ -19,3 +19,7 @@ dist-android/
 .test-uploads/
 docker-compose.override.yml
 VERCEL_DEPLOYMENT_GUIDE.md
+
+# Local notes: demo logins and deploy settings (keep out of git)
+DEMO_ACCOUNTS.md
+VERCEL_SETUP_FIELDS.md
