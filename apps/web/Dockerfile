@@ -8,6 +8,9 @@ ENV VITE_API_URL=${VITE_API_URL}
 # Where staff are sent to sign in (the admin console), for example https://staging-admin.healconnect.et
 ARG VITE_ADMIN_URL
 ENV VITE_ADMIN_URL=${VITE_ADMIN_URL}
+# "true" only for builds that talk to an API with PAYMENT_PROVIDER=mock (adds the /pay/mock test checkout)
+ARG VITE_MOCK_PAYMENTS=false
+ENV VITE_MOCK_PAYMENTS=${VITE_MOCK_PAYMENTS}
 RUN corepack enable
 WORKDIR /repo
 COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json ./

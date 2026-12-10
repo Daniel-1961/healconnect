@@ -4,12 +4,11 @@ import {
   Badge,
   Button,
   Card,
-  Dialog,
-  Field,
+  ConfirmDialog,
   Input,
   Select,
+  Spinner,
   StatusBadge,
-  Textarea,
   useToast,
 } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 import { DataTable, fmtDate } from "../components/DataTable";
 import { api } from "../lib/api";
+import { LoadError } from "../components/Query";
 import { errMsg } from "../lib/errors";
 
 interface ProRow {
@@ -235,30 +235,72 @@ export function ProfessionalDetailPage() {
   });
   const [doc, setDoc] = React.useState<string | null>(null);
   const [decision, setDecision] = React.useState<string | null>(null);
-  const [reason, setReason] = React.useState("");
   const act = useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown }) =>
       api.post(`/admin/professionals/${id}/${path}`, body ?? {}),
     onSuccess: () => {
       setDecision(null);
-      setReason("");
       void qc.invalidateQueries({ queryKey: ["admin-pro", id] });
       void qc.invalidateQueries({ queryKey: ["admin-pros"] });
       toast({ title: t("common.saved"), tone: "success" });
     },
-    onError: (e) => toast({ title: errMsg(e), tone: "error" }),
   });
   const toggleActive = useMutation({
     mutationFn: (isActive: boolean) => api.patch(`/admin/professionals/${id}`, { isActive }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-pro", id] }),
+    onSuccess: () => {
+      setDecision(null);
+      toast({ title: t("common.saved"), tone: "success" });
+      void qc.invalidateQueries({ queryKey: ["admin-pro", id] });
+      void qc.invalidateQueries({ queryKey: ["admin-pros"] });
+    },
   });
   const p = q.data;
   React.useEffect(() => {
     if (p?.documents[0] && !doc) setDoc(p.documents[0].id);
   }, [p, doc]);
-  if (!p) return null;
+  if (!p)
+    return q.isError ? (
+      <LoadError headingLevel={1} onRetry={q.refetch} />
+    ) : (
+      <Spinner label={t("common.loading")} className="py-24" />
+    );
   const current = p.documents.find((d) => d.id === doc);
   const needsReason = decision === "reject" || decision === "request-info" || decision === "suspend";
+  const name = [p.title, p.fullName].filter(Boolean).join(" ");
+  // Every decision asks first and says what it does (SAF-11, ADM-03)
+  const copy: Record<string, { title: string; body?: string; confirm: string; danger?: boolean }> = {
+    approve: {
+      title: t("admin.confirmApproveTitle", { name }),
+      body: p.pendingChanges ? t("admin.confirmChangeBody") : t("admin.confirmApproveBody"),
+      confirm: t("admin.approve"),
+    },
+    "request-info": { title: t("admin.confirmInfoTitle", { name }), confirm: t("admin.requestInfo") },
+    reject: { title: t("admin.confirmRejectTitle", { name }), confirm: t("admin.reject"), danger: true },
+    suspend: {
+      title: t("admin.confirmSuspendTitle", { name }),
+      body: t("admin.confirmSuspendBody"),
+      confirm: t("admin.suspend"),
+      danger: true,
+    },
+    reactivate: {
+      title: t("admin.confirmReactivateTitle", { name }),
+      body: t("admin.confirmReactivateBody"),
+      confirm: t("admin.reactivate"),
+    },
+    deactivate: {
+      title: t("admin.confirmDeactivateTitle", { name }),
+      body: t("admin.confirmDeactivateBody"),
+      confirm: t("admin.deactivate"),
+      danger: true,
+    },
+    activate: {
+      title: t("admin.confirmActivateTitle", { name }),
+      body: t("admin.confirmActivateBody"),
+      confirm: t("admin.activate"),
+    },
+  };
+  const c = decision ? copy[decision] : undefined;
+  const running = act.isPending || toggleActive.isPending;
 
   return (
     <div className="space-y-4">
@@ -271,15 +313,13 @@ export function ProfessionalDetailPage() {
           <div className="mt-2 flex gap-2">
             <StatusBadge family="professional" status={p.status} t={t} />
             <Badge>{p.completeness.percent}%</Badge>
-            {!p.isActive && <Badge tone="neutral">inactive</Badge>}
+            {!p.isActive && <Badge tone="neutral">{t("admin.inactive")}</Badge>}
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {(p.status === "PENDING_REVIEW" || p.status === "NEEDS_INFO" || p.pendingChanges) && (
             <>
-              <Button onClick={() => act.mutate({ path: "approve" })} loading={act.isPending}>
-                {t("admin.approve")}
-              </Button>
+              <Button onClick={() => setDecision("approve")}>{t("admin.approve")}</Button>
               <Button variant="secondary" onClick={() => setDecision("request-info")}>
                 {t("admin.requestInfo")}
               </Button>
@@ -294,9 +334,9 @@ export function ProfessionalDetailPage() {
             </Button>
           )}
           {p.status === "SUSPENDED" && (
-            <Button onClick={() => act.mutate({ path: "reactivate" })}>{t("admin.reactivate")}</Button>
+            <Button onClick={() => setDecision("reactivate")}>{t("admin.reactivate")}</Button>
           )}
-          <Button variant="ghost" onClick={() => toggleActive.mutate(!p.isActive)}>
+          <Button variant="ghost" onClick={() => setDecision(p.isActive ? "deactivate" : "activate")}>
             {p.isActive ? t("admin.deactivate") : t("admin.activate")}
           </Button>
         </div>
@@ -419,26 +459,34 @@ export function ProfessionalDetailPage() {
         </Card>
       </div>
 
-      <Dialog
+      <ConfirmDialog
         open={!!decision}
-        onOpenChange={(o) => !o && setDecision(null)}
-        title={decision ? t(`admin.${decision === "request-info" ? "requestInfo" : decision}`) : ""}
+        onOpenChange={(o) => {
+          if (!o && !running) {
+            setDecision(null);
+            act.reset();
+            toggleActive.reset();
+          }
+        }}
+        title={c?.title ?? ""}
+        description={c?.body}
+        confirmLabel={c?.confirm ?? t("common.submit")}
+        cancelLabel={t("common.cancel")}
         closeLabel={t("common.close")}
-      >
-        <Field label={t("admin.reason")}>
-          <Textarea rows={4} value={reason} onChange={(e) => setReason(e.target.value)} />
-        </Field>
-        <Button
-          block
-          className="mt-4"
-          variant={decision === "reject" ? "danger" : "primary"}
-          disabled={needsReason && reason.trim().length < 3}
-          loading={act.isPending}
-          onClick={() => act.mutate({ path: decision!, body: { reason } })}
-        >
-          {t("common.submit")}
-        </Button>
-      </Dialog>
+        tone={c?.danger ? "danger" : "default"}
+        reason={
+          needsReason
+            ? { label: t("admin.reason"), required: true, minLength: 3, maxLength: 1000 }
+            : undefined
+        }
+        loading={running}
+        error={act.isError ? errMsg(act.error) : toggleActive.isError ? errMsg(toggleActive.error) : null}
+        onConfirm={(reason) => {
+          if (decision === "activate" || decision === "deactivate")
+            toggleActive.mutate(decision === "activate");
+          else if (decision) act.mutate({ path: decision, body: needsReason ? { reason } : {} });
+        }}
+      />
     </div>
   );
 }

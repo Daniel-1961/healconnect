@@ -1,5 +1,5 @@
 // Settings (commission, call center number, cancellation policy, crisis lines, support agents) and audit log.
-import { Button, Card, Dialog, Field, Input, Switch, useToast } from "@healconnect/ui";
+import { Alert, Button, Card, ConfirmDialog, Dialog, Field, Input, Switch, useToast } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import * as React from "react";
@@ -25,37 +25,81 @@ interface CrisisLine {
   isActive: boolean;
 }
 
+type NumKey = "commissionPercent" | "fullRefundHours" | "halfRefundHours" | "maxReschedules";
+// Limits from the API (admin settings schema). An empty field is "not set" and blocks saving, never 0 (ADM-12).
+const LIMITS: Record<NumKey, [number, number]> = {
+  commissionPercent: [0, 50],
+  fullRefundHours: [0, 168],
+  halfRefundHours: [0, 168],
+  maxReschedules: [0, 10],
+};
+
 export function SettingsPage() {
   const { t } = useTranslation();
   const toast = useToast();
   const { user } = useAuth();
   const q = useQuery({ queryKey: ["admin-settings"], queryFn: () => api.get<Settings>("/admin/settings") });
-  const [s, setS] = React.useState<Settings | null>(null);
+  const [s, setS] = React.useState<(Record<NumKey, string> & { callCenterNumber: string }) | null>(null);
   React.useEffect(() => {
-    if (q.data) setS(q.data);
+    if (q.data)
+      setS({
+        commissionPercent: String(q.data.commissionPercent),
+        callCenterNumber: q.data.callCenterNumber,
+        fullRefundHours: String(q.data.cancellationPolicy.fullRefundHours),
+        halfRefundHours: String(q.data.cancellationPolicy.halfRefundHours),
+        maxReschedules: String(q.data.cancellationPolicy.maxReschedules),
+      });
   }, [q.data]);
+  const errorOf = (k: NumKey) => {
+    if (!s) return undefined;
+    const v = s[k].trim();
+    const [min, max] = LIMITS[k];
+    const n = Number(v);
+    return v === "" ||
+      !Number.isFinite(n) ||
+      n < min ||
+      n > max ||
+      (k !== "commissionPercent" && !Number.isInteger(n))
+      ? t("admin.numberRange", { min, max })
+      : undefined;
+  };
+  const keys: NumKey[] = ["commissionPercent", "fullRefundHours", "halfRefundHours", "maxReschedules"];
+  const invalid = keys.some((k) => errorOf(k));
   const save = useMutation({
-    mutationFn: () => api.put("/admin/settings", s),
+    mutationFn: () =>
+      api.put("/admin/settings", {
+        commissionPercent: Number(s!.commissionPercent),
+        callCenterNumber: s!.callCenterNumber,
+        cancellationPolicy: {
+          fullRefundHours: Number(s!.fullRefundHours),
+          halfRefundHours: Number(s!.halfRefundHours),
+          maxReschedules: Number(s!.maxReschedules),
+        },
+      }),
     onSuccess: () => toast({ title: t("common.saved"), tone: "success" }),
     onError: (e) => toast({ title: errMsg(e), tone: "error" }),
   });
   const canEdit = user?.role === "SUPER_ADMIN";
+  const num = (k: NumKey, label: string) => (
+    <Field label={label} error={errorOf(k)}>
+      <Input
+        type="number"
+        inputMode="decimal"
+        min={LIMITS[k][0]}
+        max={LIMITS[k][1]}
+        disabled={!canEdit}
+        value={s![k]}
+        onChange={(e) => setS({ ...s!, [k]: e.target.value })}
+      />
+    </Field>
+  );
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold text-navy">{t("admin.settings")}</h1>
       {!s && <Query q={q}>{() => null}</Query>}
       {s && (
         <Card className="grid gap-4 sm:grid-cols-2">
-          <Field label={t("admin.commission")}>
-            <Input
-              type="number"
-              min={0}
-              max={50}
-              disabled={!canEdit}
-              value={s.commissionPercent}
-              onChange={(e) => setS({ ...s, commissionPercent: Number(e.target.value) })}
-            />
-          </Field>
+          {num("commissionPercent", t("admin.commission"))}
           <Field label={t("admin.callCenterNumber")}>
             <Input
               disabled={!canEdit}
@@ -63,48 +107,12 @@ export function SettingsPage() {
               onChange={(e) => setS({ ...s, callCenterNumber: e.target.value })}
             />
           </Field>
-          <Field label={t("admin.fullRefundHours")}>
-            <Input
-              type="number"
-              disabled={!canEdit}
-              value={s.cancellationPolicy.fullRefundHours}
-              onChange={(e) =>
-                setS({
-                  ...s,
-                  cancellationPolicy: { ...s.cancellationPolicy, fullRefundHours: Number(e.target.value) },
-                })
-              }
-            />
-          </Field>
-          <Field label={t("admin.halfRefundHours")}>
-            <Input
-              type="number"
-              disabled={!canEdit}
-              value={s.cancellationPolicy.halfRefundHours}
-              onChange={(e) =>
-                setS({
-                  ...s,
-                  cancellationPolicy: { ...s.cancellationPolicy, halfRefundHours: Number(e.target.value) },
-                })
-              }
-            />
-          </Field>
-          <Field label={t("admin.maxReschedules")}>
-            <Input
-              type="number"
-              disabled={!canEdit}
-              value={s.cancellationPolicy.maxReschedules}
-              onChange={(e) =>
-                setS({
-                  ...s,
-                  cancellationPolicy: { ...s.cancellationPolicy, maxReschedules: Number(e.target.value) },
-                })
-              }
-            />
-          </Field>
+          {num("fullRefundHours", t("admin.fullRefundHours"))}
+          {num("halfRefundHours", t("admin.halfRefundHours"))}
+          {num("maxReschedules", t("admin.maxReschedules"))}
           {canEdit && (
             <div className="flex items-end">
-              <Button onClick={() => save.mutate()} loading={save.isPending}>
+              <Button onClick={() => save.mutate()} loading={save.isPending} disabled={invalid}>
                 {t("common.save")}
               </Button>
             </div>
@@ -117,35 +125,45 @@ export function SettingsPage() {
   );
 }
 
+/**
+ * Crisis lines (SAF-10): switching off is the usual way to hide one, deleting asks first, and the last active
+ * line can be neither (the API refuses it too), so the website always has a number to show.
+ */
 function CrisisLines() {
   const { t } = useTranslation();
   const qc = useQueryClient();
+  const toast = useToast();
   const q = useQuery({
     queryKey: ["admin-crisis"],
     queryFn: () => api.get<CrisisLine[]>("/admin/crisis-lines"),
   });
   const [edit, setEdit] = React.useState<Partial<CrisisLine> | null>(null);
+  const [asking, setAsking] = React.useState<{ line: CrisisLine; kind: "off" | "delete" } | null>(null);
+  const bodyOf = (l: Partial<CrisisLine>) => ({
+    name: l.name,
+    phone: l.phone,
+    description: l.description || null,
+    available: l.available || null,
+    sortOrder: l.sortOrder ?? 0,
+    isActive: l.isActive ?? true,
+  });
+  const done = () => {
+    setEdit(null);
+    setAsking(null);
+    toast({ title: t("common.saved"), tone: "success" });
+    void qc.invalidateQueries({ queryKey: ["admin-crisis"] });
+  };
   const save = useMutation({
-    mutationFn: (l: Partial<CrisisLine>) => {
-      const body = {
-        name: l.name,
-        phone: l.phone,
-        description: l.description || null,
-        available: l.available || null,
-        sortOrder: l.sortOrder ?? 0,
-        isActive: l.isActive ?? true,
-      };
-      return l.id ? api.put(`/admin/crisis-lines/${l.id}`, body) : api.post("/admin/crisis-lines", body);
-    },
-    onSuccess: () => {
-      setEdit(null);
-      void qc.invalidateQueries({ queryKey: ["admin-crisis"] });
-    },
+    mutationFn: (l: Partial<CrisisLine>) =>
+      l.id ? api.put(`/admin/crisis-lines/${l.id}`, bodyOf(l)) : api.post("/admin/crisis-lines", bodyOf(l)),
+    onSuccess: done,
   });
   const del = useMutation({
     mutationFn: (id: string) => api.delete(`/admin/crisis-lines/${id}`),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-crisis"] }),
+    onSuccess: done,
   });
+  const activeCount = q.data?.filter((l) => l.isActive).length ?? 0;
+  const isLast = (l: CrisisLine) => l.isActive && activeCount <= 1;
   return (
     <Card>
       <div className="flex items-center justify-between">
@@ -153,7 +171,10 @@ function CrisisLines() {
         <Button
           size="sm"
           variant="secondary"
-          onClick={() => setEdit({ isActive: true, sortOrder: (q.data?.length ?? 0) + 1 })}
+          onClick={() => {
+            save.reset();
+            setEdit({ isActive: true, sortOrder: (q.data?.length ?? 0) + 1 });
+          }}
         >
           <Plus className="h-4 w-4" aria-hidden />
           {t("admin.addLine")}
@@ -161,28 +182,89 @@ function CrisisLines() {
       </div>
       <Query q={q} headingLevel={3}>
         {(lines) => (
-          <ul className="mt-3 divide-y divide-line">
-            {lines.map((l) => (
-              <li key={l.id} className="flex items-center justify-between gap-3 py-2">
-                <button type="button" className="text-left" onClick={() => setEdit(l)}>
-                  <span className="font-medium text-navy">{l.name}</span> ·{" "}
-                  <span className="font-mono">{l.phone}</span>
-                  {!l.isActive && <span className="ml-2 text-xs text-ink-muted">(off)</span>}
-                  {l.description && <span className="block text-sm text-ink-muted">{l.description}</span>}
-                </button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={t("common.remove")}
-                  onClick={() => del.mutate(l.id)}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="mt-3 divide-y divide-line">
+              {lines.map((l) => (
+                <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                  <button
+                    type="button"
+                    className="min-h-touch text-left"
+                    onClick={() => {
+                      save.reset();
+                      setEdit(l);
+                    }}
+                  >
+                    <span className="font-medium text-navy">{l.name}</span> ·{" "}
+                    <span className="font-mono">{l.phone}</span>
+                    {!l.isActive && (
+                      <span className="ml-2 text-xs text-ink-muted">({t("admin.lineOff")})</span>
+                    )}
+                    {l.description && <span className="block text-sm text-ink-muted">{l.description}</span>}
+                  </button>
+                  <span className="flex gap-1">
+                    {l.isActive ? (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={isLast(l)}
+                        onClick={() => setAsking({ line: l, kind: "off" })}
+                      >
+                        {t("admin.switchOff")}
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        loading={save.isPending && save.variables?.id === l.id}
+                        onClick={() => save.mutate({ ...l, isActive: true })}
+                      >
+                        {t("admin.switchOn")}
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      disabled={isLast(l)}
+                      aria-label={`${t("admin.delete")}: ${l.name}`}
+                      onClick={() => setAsking({ line: l, kind: "delete" })}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {activeCount <= 1 && <p className="mt-2 text-sm text-ink-muted">{t("admin.lastLineNote")}</p>}
+          </>
         )}
       </Query>
+      <ConfirmDialog
+        open={!!asking}
+        onOpenChange={(o) => {
+          if (!o) {
+            setAsking(null);
+            save.reset();
+            del.reset();
+          }
+        }}
+        title={
+          asking?.kind === "off"
+            ? t("admin.crisisOffTitle", { name: asking.line.name })
+            : t("admin.crisisDeleteTitle", { name: asking?.line.name ?? "" })
+        }
+        description={asking?.kind === "off" ? t("admin.crisisOffBody") : t("admin.crisisDeleteBody")}
+        confirmLabel={asking?.kind === "off" ? t("admin.switchOff") : t("admin.delete")}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        tone="danger"
+        loading={save.isPending || del.isPending}
+        error={save.isError ? errMsg(save.error) : del.isError ? errMsg(del.error) : null}
+        onConfirm={() => {
+          if (!asking) return;
+          if (asking.kind === "off") save.mutate({ ...asking.line, isActive: false });
+          else del.mutate(asking.line.id);
+        }}
+      />
       <Dialog
         open={!!edit}
         onOpenChange={(o) => !o && setEdit(null)}
@@ -191,6 +273,7 @@ function CrisisLines() {
       >
         {edit && (
           <div className="space-y-3">
+            {save.isError && <Alert tone="danger">{errMsg(save.error)}</Alert>}
             <Field label={t("admin.name")}>
               <Input value={edit.name ?? ""} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
             </Field>
@@ -218,7 +301,7 @@ function CrisisLines() {
               block
               onClick={() => save.mutate(edit)}
               loading={save.isPending}
-              disabled={!edit.name || !edit.phone}
+              disabled={(edit.name?.trim().length ?? 0) < 2 || (edit.phone?.trim().length ?? 0) < 3}
             >
               {t("common.save")}
             </Button>

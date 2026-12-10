@@ -9,6 +9,8 @@ import i18n from "./i18n";
 import { NotFoundPage } from "./pages/NotFoundPage";
 import { RouteErrorPage } from "./pages/RouteErrorPage";
 
+const MOCK_PAYMENTS = import.meta.env.DEV || import.meta.env.VITE_MOCK_PAYMENTS === "true";
+
 // Pages are lazy-loaded to keep the first download small on 3G (Prompt 0 rule 10).
 const lazy = (load: () => Promise<{ default: React.ComponentType }>) => {
   const C = React.lazy(load);
@@ -178,12 +180,17 @@ export const router = createBrowserRouter([
               </RequireAuth>
             ),
           },
-          {
-            path: "/pay/mock",
-            element: lazy(() =>
-              import("./features/booking/PaymentPages").then((m) => ({ default: m.MockCheckoutPage })),
-            ),
-          },
+          // WEB-30: the test checkout only in development, or in builds made for mock payments
+          ...(MOCK_PAYMENTS
+            ? [
+                {
+                  path: "/pay/mock",
+                  element: lazy(() =>
+                    import("./features/booking/PaymentPages").then((m) => ({ default: m.MockCheckoutPage })),
+                  ),
+                },
+              ]
+            : []),
           { path: "/match", element: lazy(() => import("./features/matching/MatchPage")) },
           {
             path: "/saved",
@@ -209,7 +216,10 @@ export const router = createBrowserRouter([
               <RequireAuth>{lazy(() => import("./features/notifications/NotificationsPage"))}</RequireAuth>
             ),
           },
-          { path: "/design", element: lazy(() => import("./pages/DesignPage")) },
+          // WEB-30: the component gallery is for development only
+          ...(import.meta.env.DEV
+            ? [{ path: "/design", element: lazy(() => import("./pages/DesignPage")) }]
+            : []),
           { path: "/login", element: lazy(() => import("./features/auth/LoginPage")) },
           { path: "/signup", element: lazy(() => import("./features/auth/SignupPage")) },
           { path: "/forgot-password", element: lazy(() => import("./features/auth/PasswordPages")) },

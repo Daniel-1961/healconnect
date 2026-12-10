@@ -66,3 +66,25 @@ describe("a 401 during a request", () => {
     expect(c.token()).toBe("old");
   });
 });
+
+describe("download (ADM-14)", () => {
+  it("returns the file and renews the sign-in once on a 401", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(reply(401, { error: { code: "UNAUTHORIZED" } }))
+        .mockResolvedValueOnce(reply(200, { accessToken: "new" }))
+        .mockResolvedValueOnce(new Response("a,b\n1,2", { status: 200 })),
+    );
+    const c = client();
+    const blob = await c.api.download("/admin/payments/export.csv", { status: "SUCCESSFUL" });
+    expect(await blob.text()).toBe("a,b\n1,2");
+    expect(c.token()).toBe("new");
+  });
+
+  it("throws the server's error instead of saving it as a file", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(403, { error: { code: "FORBIDDEN" } })));
+    await expect(client().api.download("/x")).rejects.toMatchObject({ status: 403, code: "FORBIDDEN" });
+  });
+});

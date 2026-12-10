@@ -94,6 +94,7 @@ export function createApiClient(opts: ApiClientOptions) {
     body?: unknown,
     query?: Query,
     retry = true,
+    asBlob = false,
   ): Promise<T> {
     const headers: Record<string, string> = {};
     const token = opts.getAccessToken();
@@ -117,7 +118,7 @@ export function createApiClient(opts: ApiClientOptions) {
 
     if (res.status === 401 && retry && !path.startsWith("/auth/")) {
       const r = await restore();
-      if (r === "ok") return request<T>(method, path, body, query, false);
+      if (r === "ok") return request<T>(method, path, body, query, false, asBlob);
       // Only a real "no" ends the session; a network hiccup during the refresh keeps it
       if (r === "signed-out") {
         opts.setAccessToken(null);
@@ -125,6 +126,7 @@ export function createApiClient(opts: ApiClientOptions) {
       }
     }
     if (res.status === 204) return undefined as T;
+    if (asBlob && res.ok) return (await res.blob()) as T;
     const text = await res.text();
     const data: unknown = text ? JSON.parse(text) : undefined;
     if (!res.ok) {
@@ -146,6 +148,8 @@ export function createApiClient(opts: ApiClientOptions) {
     patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body ?? {}),
     delete: <T>(path: string) => request<T>("DELETE", path),
     upload: <T>(path: string, form: FormData) => request<T>("POST", path, form),
+    /** A file (CSV export and the like) with the same sign-in renewal and errors as other requests (ADM-14) */
+    download: (path: string, query?: Query) => request<Blob>("GET", path, undefined, query, true, true),
     refresh,
     restore,
   };

@@ -1432,6 +1432,16 @@ export const om: typeof en = {
       "Labsii Eegumsa Odeeffannoo Dhuunfaa Itoophiyaa fi seera telemedicine Ministeera Fayyaa ni hordofna.",
   },
   admin: {
+    emptyList: "Ammaaf homtuu hin jiru",
+    removeStaffTitle: "{{name}} dhaabbata kana irraa haa haqamu?",
+    removeStaffBody:
+      "Sa'aatiin OPD isaanii asitti jiru ni haqama. Piroofaayiliin isaanii fi beellamni isaanii hin jijjiiramu.",
+    approveApplicationTitle: "Gaaffiin deeggarsaa kun haa raggaasifamu?",
+    approveApplicationBody:
+      "Maamilli marii {{program}} irraa kaffalame beellamachuu danda'a, haftee deeggaraa irraa kaffalama.",
+    rejectApplicationTitle: "Gaaffiin deeggarsaa kun haa didamu?",
+    rejectApplicationBody:
+      "Maamilaaf gaaffiin akka hin raggaasifamne himama. Ammas ofii kaffalanii beellamachuu danda'u.",
     openTicketsCount: "Tikeetii banaa: {{count}}",
     crisisTicketsCount: "Balaa: {{count}}",
     crisisAlert_one: "Tikeetii balaa tokko kan qabate hin jiru",

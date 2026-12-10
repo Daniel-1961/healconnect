@@ -1322,6 +1322,13 @@ export const am: typeof en = {
     lawNote: "የኢትዮጵያን የግል መረጃ ጥበቃ አዋጅና የጤና ሚኒስቴርን የቴሌሜዲሲን ደንቦች እንከተላለን።",
   },
   admin: {
+    emptyList: "እስካሁን ምንም የለም",
+    removeStaffTitle: "{{name}} ከዚህ ተቋም ይወገዱ?",
+    removeStaffBody: "እዚህ ያላቸው የተመላላሽ ሰዓት ይወገዳል። የራሳቸው መገለጫና ቀጠሮዎች አይቀየሩም።",
+    approveApplicationTitle: "ይህ የስፖንሰርሺፕ ጥያቄ ይጽደቅ?",
+    approveApplicationBody: "ደንበኛው ከ{{program}} የሚሸፈኑ ክፍለ ጊዜዎችን መያዝ ይችላል፤ ከስፖንሰሩ ቀሪ ሂሳብ ይከፈላል።",
+    rejectApplicationTitle: "ይህ የስፖንሰርሺፕ ጥያቄ ውድቅ ይደረግ?",
+    rejectApplicationBody: "ደንበኛው ጥያቄው እንዳልጸደቀ ይነገረዋል። አሁንም ራሳቸው ከፍለው መያዝ ይችላሉ።",
     openTicketsCount: "ክፍት ትኬቶች፦ {{count}}",
     crisisTicketsCount: "አደጋ፦ {{count}}",
     crisisAlert_one: "አንድ የአደጋ ትኬት የሚይዘው የለም",

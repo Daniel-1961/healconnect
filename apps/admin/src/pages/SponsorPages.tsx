@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   Checkbox,
+  ConfirmDialog,
   Dialog,
   EmptyState,
   Field,
@@ -86,11 +87,18 @@ function Applications() {
     queryKey: ["applications", status],
     queryFn: () => api.get<Application[]>("/sponsorship-applications", { status }),
   });
+  // Sponsorship decisions move a sponsor's money: they ask first (SAF-11)
+  const [deciding, setDeciding] = React.useState<{ id: string; approve: boolean; program: string } | null>(
+    null,
+  );
   const decide = useMutation({
     mutationFn: (p: { id: string; approve: boolean }) =>
       api.post(`/sponsorship-applications/${p.id}/decide`, { approve: p.approve }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["applications"] }),
-    onError: (e) => toast({ title: errMsg(e), tone: "error" }),
+    onSuccess: () => {
+      setDeciding(null);
+      toast({ title: t("common.saved"), tone: "success" });
+      void qc.invalidateQueries({ queryKey: ["applications"] });
+    },
   });
   return (
     <div className="space-y-3">
@@ -126,13 +134,22 @@ function Applications() {
                 <p className="whitespace-pre-wrap text-ink">{a.reason}</p>
                 {a.status === "PENDING" ? (
                   <div className="flex gap-2">
-                    <Button size="sm" onClick={() => decide.mutate({ id: a.id, approve: true })}>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        decide.reset();
+                        setDeciding({ id: a.id, approve: true, program: a.programName });
+                      }}
+                    >
                       {t("admin.approve")}
                     </Button>
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => decide.mutate({ id: a.id, approve: false })}
+                      onClick={() => {
+                        decide.reset();
+                        setDeciding({ id: a.id, approve: false, program: a.programName });
+                      }}
                     >
                       {t("admin.reject")}
                     </Button>
@@ -148,6 +165,23 @@ function Applications() {
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={!!deciding}
+        onOpenChange={(o) => !o && !decide.isPending && setDeciding(null)}
+        title={deciding?.approve ? t("admin.approveApplicationTitle") : t("admin.rejectApplicationTitle")}
+        description={
+          deciding?.approve
+            ? t("admin.approveApplicationBody", { program: deciding.program })
+            : t("admin.rejectApplicationBody")
+        }
+        confirmLabel={deciding?.approve ? t("admin.approve") : t("admin.reject")}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        tone={deciding?.approve ? "default" : "danger"}
+        loading={decide.isPending}
+        error={decide.isError ? errMsg(decide.error) : null}
+        onConfirm={() => deciding && decide.mutate(deciding)}
+      />
     </div>
   );
 }
@@ -565,12 +599,16 @@ function ProgramDialog({
     queryFn: () =>
       api.get<Paginated<ProfessionalCardDto>>("/professionals", { q: q || undefined, pageSize: 20 }),
   });
+  // Once created, a retry updates that programme instead of creating a second one (ADM-19)
+  const createdId = React.useRef<string | null>(null);
   const save = useMutation({
     mutationFn: async () => {
       const body = { ...form, description: form.description || null, eligibility: form.eligibility || null };
-      const p = program
-        ? await api.patch<Program>(`/admin/programs/${program.id}`, body)
+      const existingId = program?.id ?? createdId.current;
+      const p = existingId
+        ? await api.patch<Program>(`/admin/programs/${existingId}`, body)
         : await api.post<Program>(`/admin/sponsors/${sponsor.id}/programs`, body);
+      createdId.current = p.id;
       await api.put(`/admin/programs/${p.id}/professionals`, { professionalIds: pros });
     },
     onSuccess: () => {

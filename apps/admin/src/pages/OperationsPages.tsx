@@ -3,6 +3,7 @@ import {
   Alert,
   Badge,
   Button,
+  ConfirmDialog,
   Dialog,
   Field,
   Input,
@@ -21,7 +22,8 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { DataTable, fmtDate } from "../components/DataTable";
-import { API_URL, api, tokenStore } from "../lib/api";
+import { api } from "../lib/api";
+import { downloadFile } from "../lib/download";
 import { errMsg } from "../lib/errors";
 
 type Paged<T> = { items: T[]; total: number; page: number; pageSize: number };
@@ -103,18 +105,15 @@ function Transactions() {
       toast({ title: errMsg(e), tone: "error" });
     },
   });
-  const exportCsv = async () => {
-    const qs = new URLSearchParams(query as Record<string, string>).toString();
-    const res = await fetch(`${API_URL}/admin/payments/export.csv?${qs}`, {
-      headers: { Authorization: `Bearer ${tokenStore.get()}` },
-    });
-    const url = URL.createObjectURL(await res.blob());
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `healconnect-revenue-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const exportCsv = useMutation({
+    mutationFn: () =>
+      downloadFile(
+        "/admin/payments/export.csv",
+        `healconnect-revenue-${new Date().toISOString().slice(0, 10)}.csv`,
+        query as Record<string, string>,
+      ),
+    onError: (e) => toast({ title: errMsg(e), tone: "error" }),
+  });
   return (
     <div className="space-y-3">
       <form
@@ -141,7 +140,9 @@ function Transactions() {
           <option value="">{t("admin.all")}</option>
           {["PENDING", "SUCCESSFUL", "FAILED", "CANCELLED", "EXPIRED", "REFUNDED", "PARTIALLY_REFUNDED"].map(
             (s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>
+                {t(`statuses.payment.${s}`)}
+              </option>
             ),
           )}
         </Select>
@@ -173,9 +174,14 @@ function Transactions() {
         <Button type="submit" variant="secondary">
           {t("admin.search")}
         </Button>
-        <Button type="button" variant="ghost" onClick={exportCsv}>
+        <Button
+          type="button"
+          variant="ghost"
+          loading={exportCsv.isPending}
+          onClick={() => exportCsv.mutate()}
+        >
           <Download className="h-4 w-4" aria-hidden />
-          {t("admin.exportCsv")}
+          {exportCsv.isPending ? t("admin.exporting") : t("admin.exportCsv")}
         </Button>
       </form>
       <DataTable
@@ -187,6 +193,7 @@ function Transactions() {
         total={q.data?.total}
         pageSize={25}
         onPage={setPage}
+        emptyTitle={t("admin.emptyPayments")}
         columns={[
           {
             key: "ref",
@@ -239,7 +246,16 @@ function Transactions() {
         closeLabel={t("common.close")}
       >
         <div className="space-y-3">
-          <Field label={t("admin.refundAmount")}>
+          <Field
+            label={t("admin.refundAmount")}
+            error={
+              refund &&
+              amount &&
+              !(Number(amount) >= 1 && Number(amount) <= refund.amount - refund.refundedAmount)
+                ? t("admin.refundAmountRange", { max: refund.amount - refund.refundedAmount })
+                : undefined
+            }
+          >
             <Input
               type="number"
               min={1}
@@ -248,13 +264,17 @@ function Transactions() {
               onChange={(e) => setAmount(e.target.value)}
             />
           </Field>
-          <Field label={t("admin.reason")}>
+          <Field label={t("admin.auditReason")} hint={t("admin.refundReasonHint")}>
             <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
           </Field>
           <Button
             block
             variant="danger"
-            disabled={reason.trim().length < 3 || !Number(amount)}
+            disabled={
+              !refund ||
+              reason.trim().length < 3 ||
+              !(Number(amount) >= 1 && Number(amount) <= refund.amount - refund.refundedAmount)
+            }
             loading={doRefund.isPending}
             onClick={() => doRefund.mutate()}
           >
@@ -298,6 +318,7 @@ function Refunds() {
       loading={q.isLoading}
       error={q.isError}
       onRetry={() => void q.refetch()}
+      emptyTitle={t("admin.emptyRefunds")}
       columns={[
         {
           key: "ref",
@@ -307,7 +328,11 @@ function Refunds() {
         { key: "date", header: t("admin.date"), render: (r) => fmtDate(r.createdAt) },
         { key: "amount", header: t("admin.amount"), render: (r) => money(r.amount, r.currency) },
         { key: "reason", header: t("admin.reason"), render: (r) => r.reason },
-        { key: "auto", header: t("admin.type"), render: (r) => (r.isAutomatic ? "auto" : "manual") },
+        {
+          key: "auto",
+          header: t("admin.type"),
+          render: (r) => (r.isAutomatic ? t("admin.refundAuto") : t("admin.refundManual")),
+        },
         {
           key: "status",
           header: t("admin.status"),
@@ -344,8 +369,10 @@ function Payouts() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
+  // Opens on the payouts that need someone (ADM-04)
+  const [status, setStatus] = React.useState("REQUESTED,APPROVED");
   const q = useQuery({
-    queryKey: ["admin-payouts"],
+    queryKey: ["admin-payouts", status],
     queryFn: () =>
       api.get<
         {
@@ -360,10 +387,11 @@ function Payouts() {
           createdAt: string;
           professional: string;
         }[]
-      >("/admin/payouts"),
+      >("/admin/payouts", { status: status || undefined }),
   });
   // Marking as paid needs the bank transfer reference; rejecting needs a reason the professional sees (ADM-04)
   const [pending, setPending] = React.useState<{ id: string; action: "mark-paid" | "reject" } | null>(null);
+  const [approving, setApproving] = React.useState<{ id: string; amount: string; name: string } | null>(null);
   const [text, setText] = React.useState("");
   const act = useMutation({
     mutationFn: ({
@@ -379,10 +407,13 @@ function Payouts() {
     }) => api.post(`/admin/payouts/${id}/${action}`, { reason, transferReference }),
     onSuccess: () => {
       setPending(null);
+      setApproving(null);
+      toast({ title: t("common.saved"), tone: "success" });
       void qc.invalidateQueries({ queryKey: ["admin-payouts"] });
     },
     onError: (e) => toast({ title: errMsg(e), tone: "error" }),
   });
+  const busy = (id: string) => act.isPending && act.variables?.id === id;
   const open = (id: string, action: "mark-paid" | "reject") => (setPending({ id, action }), setText(""));
   const submit = () =>
     pending &&
@@ -392,12 +423,27 @@ function Payouts() {
         : { id: pending.id, action: "reject", reason: text.trim() },
     );
   return (
-    <>
+    <div className="space-y-3">
+      <Select
+        aria-label={t("admin.status")}
+        value={status}
+        onChange={(e) => setStatus(e.target.value)}
+        className="max-w-[300px]"
+      >
+        <option value="REQUESTED,APPROVED">{t("admin.payoutsWaiting")}</option>
+        {["REQUESTED", "APPROVED", "PAID", "REJECTED"].map((s) => (
+          <option key={s} value={s}>
+            {t(`statuses.payout.${s}`)}
+          </option>
+        ))}
+        <option value="">{t("admin.all")}</option>
+      </Select>
       <DataTable
         rows={q.data}
         loading={q.isLoading}
         error={q.isError}
         onRetry={() => void q.refetch()}
+        emptyTitle={t("admin.emptyPayouts")}
         columns={[
           { key: "pro", header: t("admin.professional"), render: (r) => r.professional },
           { key: "date", header: t("admin.date"), render: (r) => fmtDate(r.createdAt) },
@@ -419,17 +465,28 @@ function Payouts() {
             render: (r) => (
               <span className="flex gap-1">
                 {r.status === "REQUESTED" && (
-                  <Button size="sm" onClick={() => act.mutate({ id: r.id, action: "approve" })}>
+                  <Button
+                    size="sm"
+                    disabled={busy(r.id)}
+                    onClick={() =>
+                      setApproving({ id: r.id, amount: money(r.amount, r.currency), name: r.professional })
+                    }
+                  >
                     {t("admin.approve")}
                   </Button>
                 )}
                 {r.status === "APPROVED" && (
-                  <Button size="sm" onClick={() => open(r.id, "mark-paid")}>
+                  <Button size="sm" disabled={busy(r.id)} onClick={() => open(r.id, "mark-paid")}>
                     {t("admin.markPaid")}
                   </Button>
                 )}
                 {["REQUESTED", "APPROVED"].includes(r.status) && (
-                  <Button size="sm" variant="ghost" onClick={() => open(r.id, "reject")}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy(r.id)}
+                    onClick={() => open(r.id, "reject")}
+                  >
                     {t("admin.reject")}
                   </Button>
                 )}
@@ -465,7 +522,18 @@ function Payouts() {
           </Button>
         </div>
       </Dialog>
-    </>
+      <ConfirmDialog
+        open={!!approving}
+        onOpenChange={(o) => !o && setApproving(null)}
+        title={t("admin.approvePayoutTitle")}
+        description={t("admin.approvePayoutBody", { amount: approving?.amount, name: approving?.name })}
+        confirmLabel={t("admin.approve")}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        loading={act.isPending}
+        onConfirm={() => approving && act.mutate({ id: approving.id, action: "approve" })}
+      />
+    </div>
   );
 }
 
@@ -502,7 +570,9 @@ export function BookingsPage() {
       >
         <option value="">{t("admin.all")}</option>
         {["HELD", "PENDING_ACCEPT", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW", "REFUNDED"].map((s) => (
-          <option key={s}>{s}</option>
+          <option key={s} value={s}>
+            {t(`statuses.booking.${s}`)}
+          </option>
         ))}
       </Select>
       <DataTable
@@ -514,6 +584,7 @@ export function BookingsPage() {
         total={q.data?.total}
         pageSize={25}
         onPage={setPage}
+        emptyTitle={t("admin.emptyBookings")}
         columns={[
           { key: "when", header: t("admin.date"), render: (r) => fmtDate(r.startsAt) },
           { key: "pro", header: t("admin.professional"), render: (r) => r.professional },
@@ -522,7 +593,7 @@ export function BookingsPage() {
             key: "type",
             header: t("admin.type"),
             render: (r) =>
-              `${t(`sessionTypes.${r.sessionType}`)}${r.kind !== "STANDARD" ? ` · ${r.kind}` : ""}`,
+              `${t(`sessionTypes.${r.sessionType}`)}${r.kind !== "STANDARD" ? ` · ${t(`admin.kinds.${r.kind}`, { defaultValue: r.kind })}` : ""}`,
           },
           {
             key: "price",
@@ -587,6 +658,7 @@ export function ClientsPage() {
         total={q.data?.total}
         pageSize={25}
         onPage={setPage}
+        emptyTitle={t("admin.emptyClients")}
         columns={[
           {
             key: "nick",
@@ -609,7 +681,9 @@ export function ClientsPage() {
             key: "active",
             header: t("admin.status"),
             render: (r) => (
-              <Badge tone={r.active ? "success" : "neutral"}>{r.active ? "active" : "deleted"}</Badge>
+              <Badge tone={r.active ? "success" : "neutral"}>
+                {r.active ? t("admin.clientActive") : t("admin.clientDeleted")}
+              </Badge>
             ),
           },
         ]}
@@ -638,16 +712,26 @@ export function ReviewsPage() {
           client: string;
           isAnonymous: boolean;
           reports: number;
+          reportReasons: string[];
           reply: string | null;
         }[]
       >("/admin/reviews", { status }),
   });
+  const toast = useToast();
+  // Publishing or hiding a review asks first; hiding needs a reason for the audit log (SAF-11)
+  const [deciding, setDeciding] = React.useState<{
+    id: string;
+    action: "approve" | "reject";
+    name: string;
+  } | null>(null);
   const act = useMutation({
-    mutationFn: ({ id, action }: { id: string; action: "approve" | "reject" }) =>
-      api.post(`/admin/reviews/${id}/${action}`, {
-        reason: action === "reject" ? "Does not follow review guidelines" : undefined,
-      }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-reviews"] }),
+    mutationFn: ({ id, action, reason }: { id: string; action: "approve" | "reject"; reason?: string }) =>
+      api.post(`/admin/reviews/${id}/${action}`, { reason: action === "reject" ? reason : undefined }),
+    onSuccess: () => {
+      setDeciding(null);
+      toast({ title: t("common.saved"), tone: "success" });
+      void qc.invalidateQueries({ queryKey: ["admin-reviews"] });
+    },
   });
   return (
     <div className="space-y-4">
@@ -660,7 +744,7 @@ export function ReviewsPage() {
             variant={status === s ? "primary" : "secondary"}
             onClick={() => setStatus(s)}
           >
-            {s === "REPORTED" ? t("admin.reported") : s}
+            {s === "REPORTED" ? t("admin.reported") : t(`statuses.review.${s}`)}
           </Button>
         ))}
       </div>
@@ -684,12 +768,18 @@ export function ReviewsPage() {
           {
             key: "text",
             header: t("review.text"),
+            // The full text: a moderator decides on what was written, not on three lines of it (ADM-15)
             render: (r) => (
-              <span className="line-clamp-3 max-w-md">
+              <span className="block max-w-md whitespace-pre-wrap">
                 {r.text ?? "—"}
                 {r.tags.length ? (
                   <span className="block text-xs text-ink-muted">
                     {r.tags.map((x) => t(`review.tagNames.${x}`)).join(", ")}
+                  </span>
+                ) : null}
+                {r.reportReasons?.length ? (
+                  <span className="mt-1 block text-xs text-danger">
+                    {t("admin.reportReasons")}: {r.reportReasons.join(" · ")}
                   </span>
                 ) : null}
               </span>
@@ -698,7 +788,7 @@ export function ReviewsPage() {
           {
             key: "client",
             header: t("admin.client"),
-            render: (r) => (r.isAnonymous ? `${r.client} (anon)` : r.client),
+            render: (r) => (r.isAnonymous ? `${r.client} (${t("admin.anonymousShort")})` : r.client),
           },
           { key: "reports", header: t("admin.reports"), render: (r) => r.reports || "—" },
           {
@@ -707,7 +797,10 @@ export function ReviewsPage() {
             render: (r) => (
               <span className="flex gap-1">
                 {r.status !== "APPROVED" && (
-                  <Button size="sm" onClick={() => act.mutate({ id: r.id, action: "approve" })}>
+                  <Button
+                    size="sm"
+                    onClick={() => setDeciding({ id: r.id, action: "approve", name: r.professional })}
+                  >
                     {t("admin.approve")}
                   </Button>
                 )}
@@ -715,7 +808,7 @@ export function ReviewsPage() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => act.mutate({ id: r.id, action: "reject" })}
+                    onClick={() => setDeciding({ id: r.id, action: "reject", name: r.professional })}
                   >
                     {t("admin.reject")}
                   </Button>
@@ -724,6 +817,34 @@ export function ReviewsPage() {
             ),
           },
         ]}
+        emptyTitle={t("admin.emptyReviews")}
+      />
+      <ConfirmDialog
+        open={!!deciding}
+        onOpenChange={(o) => {
+          if (!o) {
+            setDeciding(null);
+            act.reset();
+          }
+        }}
+        title={deciding?.action === "approve" ? t("admin.reviewApproveTitle") : t("admin.reviewRejectTitle")}
+        description={
+          deciding?.action === "approve"
+            ? t("admin.reviewApproveBody", { name: deciding.name })
+            : t("admin.reviewRejectBody", { name: deciding?.name ?? "" })
+        }
+        confirmLabel={deciding?.action === "approve" ? t("admin.approve") : t("admin.reject")}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        tone={deciding?.action === "reject" ? "danger" : "default"}
+        reason={
+          deciding?.action === "reject"
+            ? { label: t("admin.auditReason"), required: true, minLength: 3, maxLength: 1000 }
+            : undefined
+        }
+        loading={act.isPending}
+        error={act.isError ? errMsg(act.error) : null}
+        onConfirm={(reason) => deciding && act.mutate({ ...deciding, reason })}
       />
     </div>
   );

@@ -17,6 +17,7 @@ import {
   Button,
   Card,
   Checkbox,
+  ConfirmDialog,
   Dialog,
   Drawer,
   EmptyState,
@@ -40,6 +41,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Phone, Search, ShieldCheck } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
+import { useSearchParams } from "react-router-dom";
 import { DataTable } from "../components/DataTable";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -83,6 +85,7 @@ interface CallerSummary {
 export default function SupportPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
   const [online, setOnline] = React.useState(false);
   const status = useMutation({
     mutationFn: (v: boolean) => api.post<{ online: boolean }>("/agent/status", { online: v }),
@@ -97,7 +100,12 @@ export default function SupportPage() {
         )}
       </div>
       <CrisisBanner />
-      <Tabs defaultValue="caller">
+      <Tabs
+        value={
+          ["caller", "tickets", "calls"].includes(params.get("tab") ?? "") ? params.get("tab")! : "caller"
+        }
+        onValueChange={(v) => setParams({ tab: v }, { replace: true })}
+      >
         <TabsList>
           <TabsTrigger value="caller">{t("cc.tabCaller")}</TabsTrigger>
           <TabsTrigger value="tickets">{t("cc.tabTickets")}</TabsTrigger>
@@ -712,6 +720,36 @@ function TicketDrawer({ id, onClose }: { id: string; onClose: () => void }) {
     onError: (e) => toast({ title: errMsg(e), tone: "error" }),
   });
   const tk = q.data?.ticket;
+  // Changes that hide a ticket or take it from a colleague ask first (SAF-11, ADM-08)
+  const [asking, setAsking] = React.useState<
+    { kind: "clearCrisis" } | { kind: "takeOver"; name: string } | { kind: "close"; status: string } | null
+  >(null);
+  const assignee = agents.data?.find((a) => a.id === tk?.assignedAgentId)?.displayName;
+  const askCopy = !asking
+    ? null
+    : asking.kind === "clearCrisis"
+      ? { title: t("cc.clearCrisisTitle"), body: t("cc.clearCrisisBody"), confirm: t("cc.clearCrisis") }
+      : asking.kind === "takeOver"
+        ? {
+            title: t("cc.takeOverTitle"),
+            body: t("cc.takeOverBody", { name: asking.name }),
+            confirm: t("cc.takeOver"),
+          }
+        : {
+            title: t("cc.closeTitle", { status: t(`cc.statuses.${asking.status}`) }),
+            body: t("cc.closeBody"),
+            confirm: t(`cc.statuses.${asking.status}`),
+          };
+  const confirmAsk = () => {
+    if (!asking) return;
+    const body =
+      asking.kind === "clearCrisis"
+        ? { isCrisis: false }
+        : asking.kind === "takeOver"
+          ? { assignToMe: true }
+          : { status: asking.status };
+    patch.mutate(body, { onSettled: () => setAsking(null) });
+  };
   return (
     <Drawer
       open
@@ -731,7 +769,15 @@ function TicketDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           )}
           <div className="grid grid-cols-2 gap-2">
             <Field label={t("admin.status")}>
-              <Select value={tk.status} onChange={(e) => patch.mutate({ status: e.target.value })}>
+              <Select
+                value={tk.status}
+                disabled={patch.isPending}
+                onChange={(e) =>
+                  ["RESOLVED", "CLOSED"].includes(e.target.value)
+                    ? setAsking({ kind: "close", status: e.target.value })
+                    : patch.mutate({ status: e.target.value })
+                }
+              >
                 {["OPEN", "IN_PROGRESS", "WAITING_CLIENT", "ESCALATED", "RESOLVED", "CLOSED"].map((s) => (
                   <option key={s} value={s}>
                     {t(`cc.statuses.${s}`)}
@@ -755,7 +801,16 @@ function TicketDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             </Field>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" variant="secondary" onClick={() => patch.mutate({ assignToMe: true })}>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={patch.isPending}
+              onClick={() =>
+                tk.assignedAgentId
+                  ? setAsking({ kind: "takeOver", name: assignee ?? t("cc.unassigned") })
+                  : patch.mutate({ assignToMe: true })
+              }
+            >
               {t("cc.takeIt")}
             </Button>
             {tk.status !== "ESCALATED" && (
@@ -766,7 +821,10 @@ function TicketDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             <Button
               size="sm"
               variant={tk.isCrisis ? "ghost" : "danger"}
-              onClick={() => patch.mutate({ isCrisis: !tk.isCrisis })}
+              disabled={patch.isPending}
+              onClick={() =>
+                tk.isCrisis ? setAsking({ kind: "clearCrisis" }) : patch.mutate({ isCrisis: true })
+              }
             >
               {tk.isCrisis ? t("cc.clearCrisis") : t("cc.markCrisis")}
             </Button>
@@ -806,6 +864,18 @@ function TicketDrawer({ id, onClose }: { id: string; onClose: () => void }) {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={!!asking}
+        onOpenChange={(o) => !o && !patch.isPending && setAsking(null)}
+        title={askCopy?.title ?? ""}
+        description={askCopy?.body}
+        confirmLabel={askCopy?.confirm ?? t("common.submit")}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        tone={asking?.kind === "clearCrisis" ? "danger" : "default"}
+        loading={patch.isPending}
+        onConfirm={confirmAsk}
+      />
     </Drawer>
   );
 }

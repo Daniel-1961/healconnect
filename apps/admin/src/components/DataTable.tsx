@@ -91,7 +91,7 @@ export function DataTable<T extends { id: string }>({
         </table>
       </div>
       {!loading && rows?.length === 0 && (
-        <EmptyState title={emptyTitle ?? t("notifications.empty")} className="py-10" />
+        <EmptyState title={emptyTitle ?? t("admin.emptyList")} className="py-10" />
       )}
       {onPage && pages > 1 && (
         <div className="flex items-center justify-between border-t border-line px-4 py-2 text-sm">

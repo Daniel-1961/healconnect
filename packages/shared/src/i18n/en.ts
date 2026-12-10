@@ -1402,6 +1402,15 @@ export const en = {
       "We follow Ethiopia’s Personal Data Protection Proclamation and Ministry of Health telemedicine rules.",
   },
   admin: {
+    emptyList: "Nothing here yet",
+    removeStaffTitle: "Remove {{name}} from this facility?",
+    removeStaffBody: "Their OPD hours here are removed. Their own profile and bookings are not changed.",
+    approveApplicationTitle: "Approve this sponsorship request?",
+    approveApplicationBody:
+      "The client can book covered sessions from {{program}}, paid from the sponsor's balance.",
+    rejectApplicationTitle: "Turn down this sponsorship request?",
+    rejectApplicationBody:
+      "The client is told the request was not approved. They can still book and pay themselves.",
     openTicketsCount: "Open tickets: {{count}}",
     crisisTicketsCount: "Crisis: {{count}}",
     crisisAlert_one: "A crisis ticket has no one on it",
