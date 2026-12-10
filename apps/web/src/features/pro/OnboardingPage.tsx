@@ -43,6 +43,7 @@ import { useSeo } from "../../lib/seo";
 import { useUnsavedChanges } from "../../lib/useUnsavedChanges";
 import { uploadWithProgress } from "../../lib/upload";
 import { type ProMe, saveSection, useProMe } from "./api";
+import { ProHeaderBar } from "./ProLayout";
 
 const STEP_KEYS = [
   "personal",
@@ -355,25 +356,25 @@ function Wizard({ me }: { me: ProMe }) {
   const furthest = Math.max(me.onboardingStep, step);
   const label = (k: StepKey) => t(`pro.steps.${k}`);
   return (
-    <div className={live ? "" : "hc-container max-w-3xl py-8"}>
-      <h1 className="text-2xl font-bold text-navy">{live ? t("pro.settings") : t("pro.onboarding")}</h1>
+    <div className={live ? "space-y-6" : "hc-container max-w-3xl py-8"}>
+      {live ? (
+        <ProHeaderBar title={t("pro.settings")} />
+      ) : (
+        <h1 className="text-2xl font-bold text-navy">{t("pro.onboarding")}</h1>
+      )}
       {me.status === "NEEDS_INFO" && me.rejectionReason && (
-        <Alert tone="warning" title={t("pro.needsInfoTitle")} className="mt-4">
+        <Alert tone="warning" title={t("pro.needsInfoTitle")} className={live ? "" : "mt-4"}>
           {me.rejectionReason}
         </Alert>
       )}
       {me.status === "REJECTED" && (
-        <Alert tone="danger" title={t("pro.rejectedTitle")} className="mt-4">
+        <Alert tone="danger" title={t("pro.rejectedTitle")} className={live ? "" : "mt-4"}>
           {me.rejectionReason}
         </Alert>
       )}
-      {live && (
-        <Alert tone="info" className="mt-4">
-          {t("pro.reviewNotice")}
-        </Alert>
-      )}
+      {live && <Alert tone="info">{t("pro.reviewNotice")}</Alert>}
 
-      <div className="mt-6">
+      <div className={live ? "" : "mt-6"}>
         {live ? (
           <nav aria-label={t("pro.settings")} className="flex gap-2 overflow-x-auto pb-1">
             {keys.map((k) => {
@@ -387,7 +388,7 @@ function Wizard({ me }: { me: ProMe }) {
                     setErrors({});
                     goTo(k);
                   }}
-                  className={`inline-flex min-h-touch shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium ${k === key ? "border-teal bg-teal text-on-teal" : "border-line-strong bg-surface"}`}
+                  className={`inline-flex min-h-touch shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium transition-colors ${k === key ? "border-teal bg-teal text-on-teal" : "border-line-strong bg-surface hover:border-teal/50"}`}
                 >
                   {label(k)}
                   {dirty && (
@@ -414,8 +415,8 @@ function Wizard({ me }: { me: ProMe }) {
         )}
       </div>
 
-      <div ref={cardRef} className="mt-6">
-        <Card className="space-y-5 sm:p-6">
+      <div ref={cardRef} className={live ? "" : "mt-6"}>
+        <Card className={live ? "space-y-5 rounded-none p-5 sm:p-6" : "space-y-5 sm:p-6"}>
           <h2 className="text-xl font-semibold text-navy">{label(key)}</h2>
           {error && <Alert tone="danger">{error}</Alert>}
           {Object.keys(errors).length > 0 && <Alert tone="danger">{t("pro.fixErrors")}</Alert>}
@@ -460,7 +461,13 @@ function Wizard({ me }: { me: ProMe }) {
           )}
         </div>
         {live ? (
-          <Button size="lg" loading={saving} disabled={!dirtyKeys.length} onClick={() => void saveAll()}>
+          <Button
+            size="lg"
+            className="rounded-full"
+            loading={saving}
+            disabled={!dirtyKeys.length}
+            onClick={() => void saveAll()}
+          >
             {t("pro.saveAll")}
           </Button>
         ) : isLast ? (

@@ -2,9 +2,9 @@
 // tools (private notes, the client's shared documents, prescriptions). Open before, during and after the
 // session, for every session type, so notes can be written for phone and in-person sessions too.
 import { type BookingDto, TIMEZONE_ADDIS } from "@healconnect/shared";
-import { Card, PageHeader, Skeleton } from "@healconnect/ui";
+import { Skeleton } from "@healconnect/ui";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, FileText, NotebookPen, Pill } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
 import { LoadError } from "../../components/Query";
@@ -14,6 +14,7 @@ import { useSeo } from "../../lib/seo";
 import { RescheduleDialog } from "../booking/RescheduleDialog";
 import { ClientDocs, NotesEditor, PrescriptionTool } from "../session/SessionTools";
 import { useProMe } from "./api";
+import { ProHeaderBar, ProPanel } from "./ProLayout";
 import { ProBookingWhen, ProRowActions } from "./ProBookingsEarnings";
 import { useProBookingActions } from "./useProBookingActions";
 import * as React from "react";
@@ -64,13 +65,13 @@ export default function ProBookingPage() {
     <div className="space-y-6">
       <div>
         {back}
-        <PageHeader
+        <ProHeaderBar
           title={t("pro.bookingTitle", { name: b.client.displayName })}
           description={t("common.addisTime")}
-          className="mb-0"
         />
       </div>
-      <Card className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+
+      <div className="flex flex-col gap-4 border border-line bg-surface p-5 shadow-soft sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
           <ProBookingWhen
             startsAt={b.startsAt}
@@ -78,12 +79,12 @@ export default function ProBookingPage() {
             sessionType={b.sessionType}
             durationMinutes={b.durationMinutes}
           />
-          <p className="text-sm text-ink-muted">
+          <p className="text-sm font-medium text-ink-muted">
             {b.price > 0 ? f.money(b.price, b.currency) : t("common.free")}
             {b.isFollowUp && ` · ${t("booking.followUp")}`}
           </p>
           {b.clientNote && (
-            <p className="mt-2 whitespace-pre-wrap rounded-lg bg-teal-soft px-3 py-2 text-sm text-ink">
+            <p className="mt-2 whitespace-pre-wrap border-l-2 border-l-teal bg-teal-soft/60 px-3 py-2 text-sm text-ink">
               <span className="font-medium">{t("booking.note")}:</span> {b.clientNote}
             </p>
           )}
@@ -93,34 +94,29 @@ export default function ProBookingPage() {
           actions={actions}
           onMove={() => setMoving(true)}
         />
-      </Card>
+      </div>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-navy">{t("session.notes")}</h2>
-        <Card>
+      <div className="grid items-start gap-6 xl:grid-cols-[1.3fr_1fr]">
+        <ProPanel title={t("session.notes")} icon={NotebookPen}>
           {b.sessionId ? (
             <NotesEditor sessionId={b.sessionId} rows={10} />
           ) : (
-            <p className="text-ink-muted">{t("pro.notesAfterAccept")}</p>
+            <p className="text-sm text-ink-muted">{t("pro.notesAfterAccept")}</p>
           )}
-        </Card>
-      </section>
+        </ProPanel>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold text-navy">{t("session.clientDocs")}</h2>
-        <Card>
-          <ClientDocs clientId={b.client.id} />
-        </Card>
-      </section>
+        <div className="space-y-6">
+          <ProPanel title={t("session.clientDocs")} icon={FileText}>
+            <ClientDocs clientId={b.client.id} />
+          </ProPanel>
 
-      {canPrescribe && b.sessionId && prescribable && (
-        <section className="space-y-3">
-          <h2 className="text-lg font-semibold text-navy">{t("docs.prescriptions")}</h2>
-          <Card>
-            <PrescriptionTool sessionId={b.sessionId} started={started} />
-          </Card>
-        </section>
-      )}
+          {canPrescribe && b.sessionId && prescribable && (
+            <ProPanel title={t("docs.prescriptions")} icon={Pill}>
+              <PrescriptionTool sessionId={b.sessionId} started={started} />
+            </ProPanel>
+          )}
+        </div>
+      </div>
 
       {actions.dialog}
       {moving && (

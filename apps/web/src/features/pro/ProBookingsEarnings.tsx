@@ -12,11 +12,9 @@ import {
 import {
   Alert,
   Button,
-  Card,
   Dialog,
   Field,
   Input,
-  PageHeader,
   PhoneInput,
   Select,
   Skeleton,
@@ -28,7 +26,7 @@ import {
   useToast,
 } from "@healconnect/ui";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck, Wallet } from "lucide-react";
+import { CalendarCheck, Receipt, Wallet } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
@@ -40,6 +38,7 @@ import { useSeo } from "../../lib/seo";
 import { useNow } from "../../lib/useNow";
 import { RescheduleDialog } from "../booking/RescheduleDialog";
 import { PhoneSessionPanel, inPhoneWindow } from "../session/PhoneSessionPanel";
+import { ProHeaderBar, ProPanel } from "./ProLayout";
 import { canMarkMissed, useProBookingActions } from "./useProBookingActions";
 
 /** "10:00 AM · Name" with the Ethiopian clock, the date in both calendars and the session details. */
@@ -77,16 +76,22 @@ export function ProBookingsPage() {
   const [params, setParams] = useSearchParams();
   const tab = (["pending", "upcoming", "past"] as const).find((x) => x === params.get("tab")) ?? "upcoming";
   return (
-    <div>
-      <PageHeader title={t("pro.bookings")} description={t("common.addisTime")} />
+    <div className="space-y-6">
+      <ProHeaderBar title={t("pro.bookings")} description={t("common.addisTime")} />
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })}>
-        <TabsList className="flex-wrap">
-          <TabsTrigger value="pending">{t("pro.requests")}</TabsTrigger>
-          <TabsTrigger value="upcoming">{t("bookings.upcoming")}</TabsTrigger>
-          <TabsTrigger value="past">{t("bookings.past")}</TabsTrigger>
+        <TabsList className="flex-wrap rounded-sm border border-line bg-surface p-1 shadow-soft">
+          <TabsTrigger value="pending" className="rounded-sm">
+            {t("pro.requests")}
+          </TabsTrigger>
+          <TabsTrigger value="upcoming" className="rounded-sm">
+            {t("bookings.upcoming")}
+          </TabsTrigger>
+          <TabsTrigger value="past" className="rounded-sm">
+            {t("bookings.past")}
+          </TabsTrigger>
         </TabsList>
         {(["pending", "upcoming", "past"] as const).map((s) => (
-          <TabsContent key={s} value={s}>
+          <TabsContent key={s} value={s} className="mt-4">
             <ProBookingList scope={s} />
           </TabsContent>
         ))}
@@ -120,12 +125,12 @@ function ProBookingList({ scope }: { scope: "pending" | "upcoming" | "past" }) {
       empty={{ icon: CalendarCheck, title: t(title), description: body ? t(body) : undefined }}
     >
       {(rows) => (
-        <Card className="p-0">
+        <div className="border border-line bg-surface shadow-soft">
           <ul className="divide-y divide-line">
             {rows.map((b) => (
               <li
                 key={b.id}
-                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                className="flex flex-col gap-3 p-5 transition-colors hover:bg-page/40 sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0">
                   <ProBookingWhen
@@ -134,19 +139,19 @@ function ProBookingList({ scope }: { scope: "pending" | "upcoming" | "past" }) {
                     sessionType={b.sessionType}
                     durationMinutes={b.durationMinutes}
                   />
-                  <p className="text-sm text-ink-muted">
+                  <p className="mt-0.5 text-sm font-medium text-ink-muted">
                     {b.price > 0 ? f.money(b.price, b.currency) : t("common.free")}
                     {b.isFollowUp && ` · ${t("booking.followUp")}`}
                   </p>
                   <Link
                     to={`/pro/bookings/${b.id}`}
-                    className="inline-flex min-h-touch items-center text-sm font-semibold text-teal"
+                    className="inline-flex min-h-touch items-center text-sm font-semibold text-teal hover:underline"
                   >
                     {t("pro.openBooking")}
                     <span className="sr-only"> · {b.client.displayName}</span>
                   </Link>
                   {b.clientNote && (
-                    <p className="mt-1 whitespace-pre-wrap rounded-lg bg-teal-soft px-3 py-2 text-sm text-ink">
+                    <p className="mt-1 whitespace-pre-wrap border-l-2 border-l-teal bg-teal-soft/60 px-3 py-2 text-sm text-ink">
                       <span className="font-medium">{t("booking.note")}:</span> {b.clientNote}
                     </p>
                   )}
@@ -172,7 +177,7 @@ function ProBookingList({ scope }: { scope: "pending" | "upcoming" | "past" }) {
               onMoved={actions.refresh}
             />
           )}
-        </Card>
+        </div>
       )}
     </Query>
   );
@@ -403,20 +408,24 @@ export function ProEarningsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("pro.earnings")} className="mb-0" />
-      <Card className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <ProHeaderBar title={t("pro.earnings")} description={t("common.addisTime")} />
+
+      <div className="flex flex-col justify-between gap-4 border border-white/10 bg-[#243E54] p-6 text-white shadow-soft dark:bg-[#162330] sm:flex-row sm:items-center">
         <div>
-          <p className="text-sm text-ink-muted">{t("pro.balance")}</p>
-          <p className="text-3xl font-bold text-navy">{fmt.money(balance, "ETB")}</p>
-          {first.balance.USD > 0 && <p className="text-ink-muted">+ {fmt.money(first.balance.USD, "USD")}</p>}
+          <p className="text-xs font-bold uppercase tracking-wider text-white/75">{t("pro.balance")}</p>
+          <p className="mt-1.5 text-3xl font-bold tabular-nums text-white">{fmt.money(balance, "ETB")}</p>
+          {first.balance.USD > 0 && (
+            <p className="mt-0.5 text-sm text-white/80">+ {fmt.money(first.balance.USD, "USD")}</p>
+          )}
           {!canRequest && (
-            <p className="mt-1 text-sm text-ink-muted">
+            <p className="mt-2 text-sm text-white/75">
               {t("pro.minPayout", { amount: fmt.money(min, "ETB") })}
             </p>
           )}
         </div>
         <Button
           size="lg"
+          className="rounded-full"
           disabled={!canRequest}
           onClick={() => {
             setErrors({});
@@ -427,72 +436,76 @@ export function ProEarningsPage() {
           <Wallet className="h-5 w-5" aria-hidden />
           {t("pro.requestPayout")}
         </Button>
-      </Card>
+      </div>
 
-      <Card>
-        <h2 className="text-lg font-semibold text-navy">{t("pro.payoutHistory")}</h2>
-        {first.payouts.length === 0 ? (
-          <p className="mt-2 text-ink-muted">{t("pro.payoutsEmpty")}</p>
-        ) : (
-          <ul className="mt-2 divide-y divide-line">
-            {first.payouts.map((p) => (
-              <li key={p.id} className="flex items-start justify-between gap-3 py-3">
-                <span className="min-w-0">
-                  <span className="font-medium text-ink">{fmt.money(p.amount, p.currency)}</span> ·{" "}
-                  {methodLabel(p.method)} {p.accountNumberMasked}
-                  <span className="block text-sm text-ink-muted">
-                    {p.status === "PAID" && p.paidAt
-                      ? t("pro.paidOn", { date: fmt.date(p.paidAt) })
-                      : fmt.date(p.createdAt)}
-                  </span>
-                  {p.status === "REJECTED" && p.rejectReason && (
-                    <span className="block text-sm text-danger">
-                      {t("pro.payoutRejected", { reason: p.rejectReason })}
-                    </span>
-                  )}
-                </span>
-                <StatusBadge family="payout" status={p.status} t={t} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      <Card>
-        <h2 className="text-lg font-semibold text-navy">{t("pro.ledgerTitle")}</h2>
-        {ledger.length === 0 ? (
-          <div className="mt-2">
-            <p className="font-medium text-navy">{t("pro.ledgerEmpty")}</p>
-            <p className="text-sm text-ink-muted">{t("pro.ledgerEmptyBody")}</p>
-          </div>
-        ) : (
-          <>
-            <ul className="mt-2 divide-y divide-line">
-              {ledger.map((e) => (
-                <li key={e.id} className="flex justify-between gap-3 py-2 text-sm">
+      <div className="grid items-start gap-6 xl:grid-cols-[1fr_1.35fr]">
+        <ProPanel title={t("pro.payoutHistory")} icon={Wallet}>
+          {first.payouts.length === 0 ? (
+            <p className="text-sm text-ink-muted">{t("pro.payoutsEmpty")}</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {first.payouts.map((p) => (
+                <li key={p.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
                   <span className="min-w-0">
-                    {lineLabel(e)}
-                    <span className="block text-ink-muted">{fmt.date(e.createdAt)}</span>
+                    <span className="font-semibold text-navy">{fmt.money(p.amount, p.currency)}</span> ·{" "}
+                    <span className="text-sm text-ink">
+                      {methodLabel(p.method)} {p.accountNumberMasked}
+                    </span>
+                    <span className="block text-xs text-ink-muted">
+                      {p.status === "PAID" && p.paidAt
+                        ? t("pro.paidOn", { date: fmt.date(p.paidAt) })
+                        : fmt.date(p.createdAt)}
+                    </span>
+                    {p.status === "REJECTED" && p.rejectReason && (
+                      <span className="mt-0.5 block text-xs text-danger">
+                        {t("pro.payoutRejected", { reason: p.rejectReason })}
+                      </span>
+                    )}
                   </span>
-                  <span className={`shrink-0 font-medium ${e.amount < 0 ? "text-danger" : "text-success"}`}>
-                    {fmt.money(e.amount, e.currency, { signed: true })}
-                  </span>
+                  <StatusBadge family="payout" status={p.status} t={t} />
                 </li>
               ))}
             </ul>
-            {q.hasNextPage && (
-              <Button
-                variant="secondary"
-                className="mt-3"
-                loading={q.isFetchingNextPage}
-                onClick={() => void q.fetchNextPage()}
-              >
-                {t("find.loadMore")}
-              </Button>
-            )}
-          </>
-        )}
-      </Card>
+          )}
+        </ProPanel>
+
+        <ProPanel title={t("pro.ledgerTitle")} icon={Receipt}>
+          {ledger.length === 0 ? (
+            <div>
+              <p className="font-medium text-navy">{t("pro.ledgerEmpty")}</p>
+              <p className="mt-1 text-sm text-ink-muted">{t("pro.ledgerEmptyBody")}</p>
+            </div>
+          ) : (
+            <>
+              <ul className="divide-y divide-line">
+                {ledger.map((e) => (
+                  <li key={e.id} className="flex justify-between gap-3 py-2.5 text-sm first:pt-0 last:pb-0">
+                    <span className="min-w-0">
+                      <span className="text-ink">{lineLabel(e)}</span>
+                      <span className="block text-xs text-ink-muted">{fmt.date(e.createdAt)}</span>
+                    </span>
+                    <span
+                      className={`shrink-0 font-semibold tabular-nums ${e.amount < 0 ? "text-danger" : "text-success"}`}
+                    >
+                      {fmt.money(e.amount, e.currency, { signed: true })}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              {q.hasNextPage && (
+                <Button
+                  variant="secondary"
+                  className="mt-4 rounded-full"
+                  loading={q.isFetchingNextPage}
+                  onClick={() => void q.fetchNextPage()}
+                >
+                  {t("find.loadMore")}
+                </Button>
+              )}
+            </>
+          )}
+        </ProPanel>
+      </div>
 
       <Dialog
         open={open}

@@ -10,13 +10,11 @@ import {
 import {
   Alert,
   Button,
-  Card,
   Checkbox,
   ConfirmDialog,
   ErrorState,
   Field,
   Input,
-  PageHeader,
   PhoneInput,
   Rating,
   Skeleton,
@@ -24,7 +22,19 @@ import {
   useToast,
 } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarX, Plus, Star, Trash2 } from "lucide-react";
+import {
+  CalendarCheck,
+  CalendarClock,
+  CalendarDays,
+  CalendarX,
+  CheckCircle2,
+  ClipboardList,
+  Plus,
+  SlidersHorizontal,
+  Star,
+  Trash2,
+  Wallet,
+} from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -37,6 +47,7 @@ import { LoadError } from "../../components/Query";
 import { useAuth } from "../auth/auth-context";
 import { AuthShell } from "../auth/AuthShell";
 import { useProMe } from "./api";
+import { ProHeaderBar, ProPanel } from "./ProLayout";
 import { ProBookingWhen, ProRowActions } from "./ProBookingsEarnings";
 import { useProBookingActions } from "./useProBookingActions";
 import { WeeklyHoursEditor, hoursProblems } from "./OnboardingPage";
@@ -163,6 +174,7 @@ interface Dashboard {
 
 export function ProDashboardPage() {
   const { t } = useTranslation();
+  const f = useFormat(TIMEZONE_ADDIS);
   useSeo(t("pro.dashboard"));
   const q = useQuery({
     queryKey: ["pro-dashboard"],
@@ -171,10 +183,17 @@ export function ProDashboardPage() {
   });
   if (q.isLoading)
     return (
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-28" />
-        ))}
+      <div className="space-y-6">
+        <Skeleton className="h-24 rounded-none" />
+        <div className="grid gap-4 sm:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-32 rounded-none" />
+          ))}
+        </div>
+        <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
+          <Skeleton className="h-64 rounded-none" />
+          <Skeleton className="h-64 rounded-none" />
+        </div>
       </div>
     );
   const d = q.data;
@@ -190,70 +209,191 @@ export function ProDashboardPage() {
     );
   return (
     <div className="space-y-6">
-      <PageHeader title={t("pro.dashboard")} className="mb-0" />
+      <ProHeaderBar
+        title={t("pro.dashboard")}
+        description={t("common.addisTime")}
+        actions={
+          <>
+            <Button asChild size="sm" variant="secondary" className="rounded-full">
+              <Link to="/pro/availability">
+                <CalendarDays className="h-4 w-4" aria-hidden />
+                {t("pro.calendar")}
+              </Link>
+            </Button>
+            <Button asChild size="sm" className="rounded-full">
+              <Link to="/pro/bookings">
+                <ClipboardList className="h-4 w-4" aria-hidden />
+                {t("pro.bookings")}
+              </Link>
+            </Button>
+          </>
+        }
+      />
+
+      {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Card>
-          <p className="text-sm text-ink-muted">{t("pro.earningsMonth")}</p>
-          <p className="mt-1 text-2xl font-bold text-navy">{fmtMoney(d.earningsThisMonth.ETB, "ETB")}</p>
-          {d.earningsThisMonth.USD > 0 && (
-            <p className="text-ink-muted">+ {fmtMoney(d.earningsThisMonth.USD, "USD")}</p>
-          )}
-        </Card>
-        <Card>
-          <p className="text-sm text-ink-muted">{t("profile.reviews")}</p>
-          <p className="mt-1 flex items-center gap-2 text-2xl font-bold text-navy">
-            <Star className="h-6 w-6 fill-rating text-rating" aria-hidden />
-            {d.rating.average ? d.rating.average.toFixed(1) : "–"}
-            <span className="text-base font-normal text-ink-muted">
-              {t("common.reviews", { count: d.rating.count })}
+        <div className="flex flex-col justify-between border border-line border-t-2 border-t-teal bg-surface p-5 shadow-soft">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                {t("pro.earningsMonth")}
+              </p>
+              <p className="mt-2 text-2xl font-bold tabular-nums text-navy">
+                {fmtMoney(d.earningsThisMonth.ETB, "ETB")}
+              </p>
+              {d.earningsThisMonth.USD > 0 && (
+                <p className="mt-0.5 text-sm text-ink-muted">+ {fmtMoney(d.earningsThisMonth.USD, "USD")}</p>
+              )}
+            </div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-teal-soft text-teal-dark">
+              <Wallet className="h-5 w-5" aria-hidden />
             </span>
-          </p>
-        </Card>
-        <Card>
-          <p className="text-sm text-ink-muted">{t("pro.completeness")}</p>
-          <p className="mt-1 text-2xl font-bold text-navy">{d.completeness.percent}%</p>
-          <div className="mt-2 h-2 rounded-full bg-line">
-            <div className="h-2 rounded-full bg-teal" style={{ width: `${d.completeness.percent}%` }} />
           </div>
-        </Card>
+          <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-xs">
+            <span className="text-ink-muted">
+              {t("pro.balance")}: <strong className="text-navy">{fmtMoney(d.balance.ETB, "ETB")}</strong>
+            </span>
+            <Link to="/pro/earnings" className="font-semibold text-teal hover:underline">
+              {t("common.seeAll")}
+            </Link>
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between border border-line border-t-2 border-t-rating bg-surface p-5 shadow-soft">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                {t("profile.reviews")}
+              </p>
+              <p className="mt-2 flex items-baseline gap-2 text-2xl font-bold tabular-nums text-navy">
+                <span>{d.rating.average ? d.rating.average.toFixed(1) : "–"}</span>
+                <span className="text-sm font-normal text-ink-muted">
+                  ({t("common.reviews", { count: d.rating.count })})
+                </span>
+              </p>
+            </div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-warning/10 text-rating">
+              <Star className="h-5 w-5 fill-rating text-rating" aria-hidden />
+            </span>
+          </div>
+          <div className="mt-4 border-t border-line pt-3">
+            {d.rating.average ? (
+              <Rating
+                value={d.rating.average}
+                label={t("common.ratingLabel", { value: d.rating.average.toFixed(1) })}
+              />
+            ) : (
+              <p className="text-xs text-ink-muted">{t("profile.noReviews")}</p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-between border border-line border-t-2 border-t-navy bg-surface p-5 shadow-soft">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                {t("pro.completeness")}
+              </p>
+              <p className="mt-2 text-2xl font-bold tabular-nums text-navy">{d.completeness.percent}%</p>
+            </div>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm bg-page text-navy">
+              <CheckCircle2 className="h-5 w-5" aria-hidden />
+            </span>
+          </div>
+          <div className="mt-4 space-y-2 border-t border-line pt-3">
+            <div className="h-2 w-full overflow-hidden rounded-full bg-page">
+              <div
+                className="h-full rounded-full bg-teal transition-all"
+                style={{ width: `${d.completeness.percent}%` }}
+              />
+            </div>
+            {d.completeness.percent < 100 && (
+              <Link
+                to="/pro/onboarding"
+                className="inline-block text-xs font-semibold text-teal hover:underline"
+              >
+                {t("pro.updateSettings")}
+              </Link>
+            )}
+          </div>
+        </div>
       </div>
 
-      <Card>
-        <h2 className="text-lg font-semibold text-navy">{t("pro.todaySessions")}</h2>
-        {d.today.length === 0 ? (
-          <p className="mt-2 text-ink-muted">{t("pro.noSessionsToday")}</p>
-        ) : (
-          <BookingRows rows={d.today} />
-        )}
-      </Card>
-      <Card>
-        <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-navy">{t("pro.upcoming")}</h2>
-          <Link to="/pro/bookings" className="text-sm font-semibold text-teal">
-            {t("common.seeAll")}
-          </Link>
+      {/* Balanced 2-Column Workspace */}
+      <div className="grid items-start gap-6 xl:grid-cols-[1.45fr_1fr]">
+        <div className="space-y-6">
+          <ProPanel
+            title={t("pro.todaySessions")}
+            icon={CalendarCheck}
+            action={
+              d.today.length > 0 && (
+                <span className="rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-semibold text-teal-dark">
+                  {d.today.length}
+                </span>
+              )
+            }
+            bodyClassName={d.today.length === 0 ? "p-6" : "px-5 py-2"}
+          >
+            {d.today.length === 0 ? (
+              <div className="flex items-center gap-3 text-sm text-ink-muted">
+                <CalendarClock className="h-5 w-5 shrink-0 text-ink-muted/70" aria-hidden />
+                <p>{t("pro.noSessionsToday")}</p>
+              </div>
+            ) : (
+              <BookingRows rows={d.today} />
+            )}
+          </ProPanel>
+
+          <ProPanel
+            title={t("pro.upcoming")}
+            icon={CalendarDays}
+            action={
+              <Link
+                to="/pro/bookings"
+                className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-teal transition-colors hover:border-teal"
+              >
+                {t("common.seeAll")}
+              </Link>
+            }
+            bodyClassName={d.upcoming.length === 0 ? "p-6" : "px-5 py-2"}
+          >
+            {d.upcoming.length === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3 text-sm text-ink-muted">
+                  <CalendarX className="h-5 w-5 shrink-0 text-ink-muted/70" aria-hidden />
+                  <p>{t("bookings.emptyUpcoming")}</p>
+                </div>
+                <Link to="/pro/availability" className="text-xs font-semibold text-teal hover:underline">
+                  {t("pro.calendar")}
+                </Link>
+              </div>
+            ) : (
+              <BookingRows rows={d.upcoming} />
+            )}
+          </ProPanel>
         </div>
-        {d.upcoming.length === 0 ? (
-          <p className="mt-2 text-ink-muted">{t("bookings.emptyUpcoming")}</p>
-        ) : (
-          <BookingRows rows={d.upcoming} />
-        )}
-      </Card>
-      <Card>
-        <h2 className="text-lg font-semibold text-navy">{t("pro.latestReviews")}</h2>
-        {d.latestReviews.length === 0 ? (
-          <p className="mt-2 text-ink-muted">{t("profile.noReviews")}</p>
-        ) : (
-          <ul className="mt-2 divide-y divide-line">
-            {d.latestReviews.map((r) => (
-              <li key={r.id} className="py-3">
-                <Rating value={r.rating} label={t("common.ratingLabel", { value: r.rating })} />
-                {r.text && <p className="mt-1 text-ink">{r.text}</p>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+
+        <ProPanel title={t("pro.latestReviews")} icon={Star} bodyClassName="p-5">
+          {d.latestReviews.length === 0 ? (
+            <div className="flex items-center gap-3 py-2 text-sm text-ink-muted">
+              <Star className="h-5 w-5 shrink-0 text-ink-muted/70" aria-hidden />
+              <p>{t("profile.noReviews")}</p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-line">
+              {d.latestReviews.map((r) => (
+                <li key={r.id} className="py-3.5 first:pt-0 last:pb-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <Rating value={r.rating} label={t("common.ratingLabel", { value: r.rating })} />
+                    <span className="text-xs text-ink-muted">{f.date(r.createdAt)}</span>
+                  </div>
+                  {r.text && <p className="mt-2 text-sm leading-relaxed text-ink">{r.text}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </ProPanel>
+      </div>
     </div>
   );
 }
@@ -263,9 +403,9 @@ export function BookingRows({ rows }: { rows: DashBooking[] }) {
   const actions = useProBookingActions();
   return (
     <>
-      <ul className="mt-3 divide-y divide-line">
+      <ul className="divide-y divide-line">
         {rows.map((b) => (
-          <li key={b.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <li key={b.id} className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <ProBookingWhen
                 startsAt={b.startsAt}
@@ -275,7 +415,7 @@ export function BookingRows({ rows }: { rows: DashBooking[] }) {
               />
               <Link
                 to={`/pro/bookings/${b.id}`}
-                className="inline-flex min-h-touch items-center text-sm font-semibold text-teal"
+                className="inline-flex min-h-touch items-center text-sm font-semibold text-teal hover:underline"
               >
                 {t("pro.openBooking")}
                 <span className="sr-only"> · {b.clientName}</span>
@@ -377,107 +517,113 @@ export function ProCalendarPage() {
   if (me.isError && !me.data) return <LoadError headingLevel={1} onRetry={me.refetch} />;
   return (
     <div className="space-y-6">
-      <PageHeader title={t("pro.calendar")} description={t("common.addisTime")} className="mb-0" />
-      <Card>
-        <h2 className="text-lg font-semibold text-navy">{t("pro.bookingMode")}</h2>
-        <Switch
-          checked={me.data?.instantBooking ?? true}
-          disabled={!me.data || mode.isPending}
-          onCheckedChange={(v) => mode.mutate(v)}
-          label={t("pro.instant")}
-          description={me.data?.instantBooking ? t("pro.instantHint") : t("pro.manualHint")}
-        />
-      </Card>
-      <Card>
-        <h2 className="text-lg font-semibold text-navy">{t("pro.weeklyHours")}</h2>
-        {hours ? <WeeklyHoursEditor value={hours} onChange={setHours} /> : <Skeleton className="h-60" />}
-        <Button
-          className="mt-3"
-          onClick={onSaveHours}
-          loading={saveHours.isPending}
-          disabled={!hoursDirty || Object.keys(problems).length > 0}
-        >
-          {t("common.save")}
-        </Button>
-      </Card>
-      <Card>
-        <h2 className="text-lg font-semibold text-navy">{t("pro.daysOff")}</h2>
-        <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-start">
-          <Field label={t("pro.from")} error={rangeError}>
-            <Input
-              type="date"
-              min={today}
-              value={range.startDate}
-              onChange={(e) => setRange({ ...range, startDate: e.target.value })}
+      <ProHeaderBar title={t("pro.calendar")} description={t("common.addisTime")} />
+
+      <div className="grid items-start gap-6 xl:grid-cols-[1.35fr_1fr]">
+        <ProPanel title={t("pro.weeklyHours")} icon={CalendarClock}>
+          {hours ? <WeeklyHoursEditor value={hours} onChange={setHours} /> : <Skeleton className="h-60" />}
+          <div className="mt-5 flex items-center justify-end border-t border-line pt-4">
+            <Button
+              className="rounded-full px-6"
+              onClick={onSaveHours}
+              loading={saveHours.isPending}
+              disabled={!hoursDirty || Object.keys(problems).length > 0}
+            >
+              {t("common.save")}
+            </Button>
+          </div>
+        </ProPanel>
+
+        <div className="space-y-6">
+          <ProPanel title={t("pro.bookingMode")} icon={SlidersHorizontal}>
+            <Switch
+              checked={me.data?.instantBooking ?? true}
+              disabled={!me.data || mode.isPending}
+              onCheckedChange={(v) => mode.mutate(v)}
+              label={t("pro.instant")}
+              description={me.data?.instantBooking ? t("pro.instantHint") : t("pro.manualHint")}
             />
-          </Field>
-          <Field label={t("pro.to")}>
-            <Input
-              type="date"
-              value={range.endDate}
-              min={range.startDate || today}
-              onChange={(e) => setRange({ ...range, endDate: e.target.value })}
-            />
-          </Field>
-          <Button
-            variant="secondary"
-            className="sm:mt-7"
-            disabled={
-              !range.startDate || !!rangeError || (!!range.endDate && range.endDate < range.startDate)
-            }
-            onClick={() => addOff.mutate()}
-            loading={addOff.isPending}
-          >
-            <Plus className="h-4 w-4" aria-hidden />
-            {t("pro.addDayOff")}
-          </Button>
+          </ProPanel>
+
+          <ProPanel title={t("pro.daysOff")} icon={CalendarX}>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+              <Field label={t("pro.from")} error={rangeError}>
+                <Input
+                  type="date"
+                  min={today}
+                  value={range.startDate}
+                  onChange={(e) => setRange({ ...range, startDate: e.target.value })}
+                />
+              </Field>
+              <Field label={t("pro.to")}>
+                <Input
+                  type="date"
+                  value={range.endDate}
+                  min={range.startDate || today}
+                  onChange={(e) => setRange({ ...range, endDate: e.target.value })}
+                />
+              </Field>
+              <Button
+                variant="secondary"
+                className="rounded-full sm:mt-7"
+                disabled={
+                  !range.startDate || !!rangeError || (!!range.endDate && range.endDate < range.startDate)
+                }
+                onClick={() => addOff.mutate()}
+                loading={addOff.isPending}
+              >
+                <Plus className="h-4 w-4" aria-hidden />
+                {t("pro.addDayOff")}
+              </Button>
+            </div>
+            {inRange.length > 0 && (
+              <Alert tone="warning" title={t("pro.dayOffBookingsTitle")} className="mt-4">
+                <p>{t("pro.dayOffBookingsBody")}</p>
+                <ul className="mt-2 space-y-1">
+                  {inRange.map((b) => (
+                    <li key={b.id}>
+                      <Link to={`/pro/bookings/${b.id}`} className="font-semibold underline">
+                        {f.day(b.startsAt)} {f.time(b.startsAt)} · {b.client.displayName}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Alert>
+            )}
+            {off.isError && !off.data ? (
+              <LoadError headingLevel={3} onRetry={off.refetch} />
+            ) : off.data?.length === 0 ? (
+              <p className="mt-4 flex items-center gap-2 border-t border-line pt-4 text-sm text-ink-muted">
+                <CalendarX className="h-4 w-4 shrink-0" aria-hidden />
+                {t("pro.dayOffsEmpty")}
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-line border-t border-line pt-2">
+                {off.data?.map((o) => {
+                  const label =
+                    o.startDate === o.endDate
+                      ? fmtDay(o.startDate)
+                      : `${fmtDay(o.startDate)} – ${fmtDay(o.endDate)}`;
+                  return (
+                    <li key={o.id} className="flex items-center justify-between py-2.5 text-sm">
+                      <span className="font-medium text-navy">{label}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        aria-label={`${t("common.remove")}: ${label}`}
+                        loading={delOff.isPending && delOff.variables === o.id}
+                        onClick={() => delOff.mutate(o.id)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </ProPanel>
         </div>
-        {inRange.length > 0 && (
-          <Alert tone="warning" title={t("pro.dayOffBookingsTitle")} className="mt-3">
-            <p>{t("pro.dayOffBookingsBody")}</p>
-            <ul className="mt-2 space-y-1">
-              {inRange.map((b) => (
-                <li key={b.id}>
-                  <Link to={`/pro/bookings/${b.id}`} className="font-semibold underline">
-                    {f.day(b.startsAt)} {f.time(b.startsAt)} · {b.client.displayName}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Alert>
-        )}
-        {off.isError && !off.data ? (
-          <LoadError headingLevel={3} onRetry={off.refetch} />
-        ) : off.data?.length === 0 ? (
-          <p className="mt-3 flex items-center gap-2 text-ink-muted">
-            <CalendarX className="h-4 w-4" aria-hidden />
-            {t("pro.dayOffsEmpty")}
-          </p>
-        ) : (
-          <ul className="mt-3 divide-y divide-line">
-            {off.data?.map((o) => {
-              const label =
-                o.startDate === o.endDate
-                  ? fmtDay(o.startDate)
-                  : `${fmtDay(o.startDate)} – ${fmtDay(o.endDate)}`;
-              return (
-                <li key={o.id} className="flex items-center justify-between py-2">
-                  <span>{label}</span>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={`${t("common.remove")}: ${label}`}
-                    loading={delOff.isPending && delOff.variables === o.id}
-                    onClick={() => delOff.mutate(o.id)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </Card>
+      </div>
       {guard}
       <ConfirmDialog
         open={confirmEmpty}
