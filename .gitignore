@@ -18,3 +18,4 @@ dist-android/
 !.env.staging.example
 .test-uploads/
 docker-compose.override.yml
+VERCEL_DEPLOYMENT_GUIDE.md
