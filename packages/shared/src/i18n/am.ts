@@ -1072,6 +1072,8 @@ export const am: typeof en = {
     type: "ዓይነት",
     actions: "ተግባራት",
     markPaid: "እንደተከፈለ ምልክት አድርግ",
+    transferReference: "የባንክ ዝውውር ማጣቀሻ ቁጥር",
+    payoutRejectReason: "ምክንያት (ለባለሙያው ይታያል)",
     commission: "የመድረክ ኮሚሽን (%)",
     callCenterNumber: "የጥሪ ማዕከል ቁጥር",
     policy: "የስረዛ ፖሊሲ",

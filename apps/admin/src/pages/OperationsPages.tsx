@@ -365,60 +365,108 @@ function Payouts() {
         }[]
       >("/admin/payouts"),
   });
+  // Marking as paid needs the bank transfer reference; rejecting needs a reason the professional sees (ADM-04)
+  const [pending, setPending] = React.useState<{ id: string; action: "mark-paid" | "reject" } | null>(null);
+  const [text, setText] = React.useState("");
   const act = useMutation({
-    mutationFn: ({ id, action, reason }: { id: string; action: string; reason?: string }) =>
-      api.post(`/admin/payouts/${id}/${action}`, { reason }),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-payouts"] }),
+    mutationFn: ({
+      id,
+      action,
+      reason,
+      transferReference,
+    }: {
+      id: string;
+      action: string;
+      reason?: string;
+      transferReference?: string;
+    }) => api.post(`/admin/payouts/${id}/${action}`, { reason, transferReference }),
+    onSuccess: () => {
+      setPending(null);
+      void qc.invalidateQueries({ queryKey: ["admin-payouts"] });
+    },
     onError: (e) => toast({ title: (e as Error).message, tone: "error" }),
   });
+  const open = (id: string, action: "mark-paid" | "reject") => (setPending({ id, action }), setText(""));
+  const submit = () =>
+    pending &&
+    act.mutate(
+      pending.action === "mark-paid"
+        ? { id: pending.id, action: "mark-paid", transferReference: text.trim() }
+        : { id: pending.id, action: "reject", reason: text.trim() },
+    );
   return (
-    <DataTable
-      rows={q.data}
-      loading={q.isLoading}
-      columns={[
-        { key: "pro", header: t("admin.professional"), render: (r) => r.professional },
-        { key: "date", header: t("admin.date"), render: (r) => fmtDate(r.createdAt) },
-        { key: "amount", header: t("admin.amount"), render: (r) => money(r.amount, r.currency) },
-        {
-          key: "to",
-          header: t("admin.method"),
-          render: (r) =>
-            `${r.method}${r.bankName ? ` · ${r.bankName}` : ""} · ${r.accountName} ${r.accountNumberMasked}`,
-        },
-        {
-          key: "status",
-          header: t("admin.status"),
-          render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge>,
-        },
-        {
-          key: "actions",
-          header: t("admin.actions"),
-          render: (r) => (
-            <span className="flex gap-1">
-              {r.status === "REQUESTED" && (
-                <Button size="sm" onClick={() => act.mutate({ id: r.id, action: "approve" })}>
-                  {t("admin.approve")}
-                </Button>
-              )}
-              {r.status === "APPROVED" && (
-                <Button size="sm" onClick={() => act.mutate({ id: r.id, action: "mark-paid" })}>
-                  {t("admin.markPaid")}
-                </Button>
-              )}
-              {["REQUESTED", "APPROVED"].includes(r.status) && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => act.mutate({ id: r.id, action: "reject", reason: "Rejected by admin" })}
-                >
-                  {t("admin.reject")}
-                </Button>
-              )}
-            </span>
-          ),
-        },
-      ]}
-    />
+    <>
+      <DataTable
+        rows={q.data}
+        loading={q.isLoading}
+        columns={[
+          { key: "pro", header: t("admin.professional"), render: (r) => r.professional },
+          { key: "date", header: t("admin.date"), render: (r) => fmtDate(r.createdAt) },
+          { key: "amount", header: t("admin.amount"), render: (r) => money(r.amount, r.currency) },
+          {
+            key: "to",
+            header: t("admin.method"),
+            render: (r) =>
+              `${r.method}${r.bankName ? ` · ${r.bankName}` : ""} · ${r.accountName} ${r.accountNumberMasked}`,
+          },
+          {
+            key: "status",
+            header: t("admin.status"),
+            render: (r) => <Badge tone={tone(r.status)}>{r.status}</Badge>,
+          },
+          {
+            key: "actions",
+            header: t("admin.actions"),
+            render: (r) => (
+              <span className="flex gap-1">
+                {r.status === "REQUESTED" && (
+                  <Button size="sm" onClick={() => act.mutate({ id: r.id, action: "approve" })}>
+                    {t("admin.approve")}
+                  </Button>
+                )}
+                {r.status === "APPROVED" && (
+                  <Button size="sm" onClick={() => open(r.id, "mark-paid")}>
+                    {t("admin.markPaid")}
+                  </Button>
+                )}
+                {["REQUESTED", "APPROVED"].includes(r.status) && (
+                  <Button size="sm" variant="ghost" onClick={() => open(r.id, "reject")}>
+                    {t("admin.reject")}
+                  </Button>
+                )}
+              </span>
+            ),
+          },
+        ]}
+      />
+      <Dialog
+        open={!!pending}
+        onOpenChange={(o) => !o && setPending(null)}
+        title={pending?.action === "mark-paid" ? t("admin.markPaid") : t("admin.reject")}
+        closeLabel={t("common.close")}
+      >
+        <div className="space-y-3">
+          {pending?.action === "mark-paid" ? (
+            <Field label={t("admin.transferReference")}>
+              <Input value={text} maxLength={100} onChange={(e) => setText(e.target.value)} />
+            </Field>
+          ) : (
+            <Field label={t("admin.payoutRejectReason")}>
+              <Textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
+            </Field>
+          )}
+          <Button
+            block
+            variant={pending?.action === "reject" ? "danger" : undefined}
+            disabled={text.trim().length < 3}
+            loading={act.isPending}
+            onClick={submit}
+          >
+            {pending?.action === "mark-paid" ? t("admin.markPaid") : t("admin.reject")}
+          </Button>
+        </div>
+      </Dialog>
+    </>
   );
 }
 
