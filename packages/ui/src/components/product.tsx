@@ -1,28 +1,27 @@
 // HealConnect-specific components: Stepper, SearchBar, FilterChips, LanguageSwitcher, ThemeSwitcher, CrisisButton,
 // TimeSlotPicker, ProfessionalCard. All text comes in through props (apps translate with i18next).
 import {
-  BadgeCheck,
-  CalendarCheck,
   Check,
   ChevronDown,
   Globe,
   LifeBuoy,
+  MapPin,
   Monitor,
   Moon,
   Search,
   Sun,
-  Star,
   Video,
   Phone,
   MessageCircle,
   Mic,
   Building2,
+  BadgeCheck,
 } from "lucide-react";
 import * as React from "react";
 import { cn } from "../lib/cn";
 import { useTheme, type ThemePreference } from "../lib/theme";
 import { Button } from "./button";
-import { Avatar, PriceTag } from "./display";
+import { Avatar, PriceTag, Rating } from "./display";
 
 function useMediaQuery(query: string) {
   const get = () => typeof window !== "undefined" && !!window.matchMedia?.(query).matches;
@@ -139,6 +138,7 @@ export function SearchBar({
   placeholderShort,
   buttonLabel,
   label,
+  variant = "default",
   className,
 }: {
   value: string;
@@ -149,14 +149,19 @@ export function SearchBar({
   placeholderShort?: string;
   buttonLabel?: string;
   label: string;
+  variant?: "default" | "pill";
   className?: string;
 }) {
   const narrow = useMediaQuery("(max-width: 479px)");
+  const isPill = variant === "pill";
   return (
     <form
       role="search"
       className={cn(
-        "flex w-full items-center gap-2 rounded-card border border-line-strong bg-surface p-1.5 shadow-soft focus-within:border-teal",
+        "flex w-full items-center bg-surface shadow-soft focus-within:border-teal",
+        isPill
+          ? "gap-2 rounded-full border border-line px-3.5 focus-within:ring-2 focus-within:ring-teal/20"
+          : "gap-2 rounded-card border border-line-strong p-1.5",
         className,
       )}
       onSubmit={(e) => {
@@ -164,14 +169,20 @@ export function SearchBar({
         onSubmit?.();
       }}
     >
-      <Search className="ml-2 h-5 w-5 shrink-0 text-ink-muted" aria-hidden />
+      <Search
+        className={cn("shrink-0", isPill ? "h-4 w-4 text-teal" : "ml-2 h-5 w-5 text-ink-muted")}
+        aria-hidden
+      />
       <input
         type="search"
         aria-label={label}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={narrow && placeholderShort ? placeholderShort : placeholder}
-        className="min-h-touch w-full min-w-0 bg-transparent px-1 text-base text-ink placeholder:text-ink-muted focus:outline-none"
+        className={cn(
+          "min-h-touch w-full min-w-0 bg-transparent text-ink placeholder:text-ink-muted focus:outline-none",
+          isPill ? "h-10 text-sm" : "px-1 text-base",
+        )}
       />
       {buttonLabel && (
         <Button type="submit" className="shrink-0">
@@ -480,8 +491,13 @@ export interface ProfessionalCardProps {
   canPrescribe: boolean;
   prescribeLabel: string;
   photoUrl?: string | null;
+  verified?: boolean;
   verifiedLabel: string;
   specializations: string[];
+  city?: string;
+  languages?: string[];
+  sessionTypes?: { type: keyof typeof sessionTypeIcons; label: string }[];
+  sessionTypesLabel?: string;
   rating: number;
   reviewCount: number;
   ratingLabel: string;
@@ -498,113 +514,188 @@ export interface ProfessionalCardProps {
 }
 
 /**
- * Search result card: only what helps choose (who, rating, main focus, price, next free time).
- * City, languages and session types are on the profile page.
+ * Search result card styled as a clean clinical credential card:
+ * curved header band with verified status, framed portrait, identity & rating,
+ * focus areas, city & languages, session types, starting price, and availability.
  */
 export function ProfessionalCard(p: ProfessionalCardProps) {
   const Link = p.linkComponent ?? "a";
   const linkProps = p.linkComponent ? { to: p.href } : { href: p.href };
   const fullName = [p.title, p.name].filter(Boolean).join(" ");
-  const shown = p.specializations.slice(0, 2);
+  const shown = p.specializations.slice(0, 4);
   const more = p.specializations.length - shown.length;
+  const showVerified = p.verified ?? true;
+
   return (
-    <article className="hc-card group relative flex h-full flex-col p-4 transition hover:border-teal/40 hover:shadow-lift sm:p-5">
-      <div className="flex items-start gap-3.5">
-        <Avatar name={p.name} src={p.photoUrl} size={56} />
-        <div className="min-w-0 flex-1">
-          <h3 className="flex items-center gap-1.5 text-base font-semibold leading-snug text-navy sm:text-lg">
-            <Link
-              {...linkProps}
-              className="truncate after:absolute after:inset-0 after:rounded-card focus:outline-none"
-            >
-              {fullName}
-            </Link>
-            <BadgeCheck
-              className="h-[18px] w-[18px] shrink-0 text-teal"
-              aria-label={p.verifiedLabel}
-              role="img"
-            >
-              <title>{p.verifiedLabel}</title>
-            </BadgeCheck>
-          </h3>
-          <p className="truncate text-sm text-ink-muted">
-            {p.typeLabel}
-            {p.canPrescribe && <span className="font-medium text-teal-dark"> · {p.prescribeLabel}</span>}
-          </p>
-          {p.reviewCount > 0 && (
-            <p className="mt-1 flex items-center gap-1 text-sm">
-              <Star className="h-4 w-4 fill-rating text-rating" aria-hidden />
-              <span className="font-semibold text-ink">{p.rating.toFixed(1)}</span>
-              <span className="text-ink-muted" aria-hidden>
-                ({p.reviewCount})
-              </span>
-              <span className="sr-only">
-                {p.ratingLabel} {p.reviewCountLabel}
-              </span>
-            </p>
-          )}
+    <article className="group relative flex h-full flex-col overflow-hidden rounded-none border border-line bg-surface shadow-soft transition focus-within:ring-2 focus-within:ring-teal focus-within:ring-offset-2 focus-within:ring-offset-page hover:border-teal/40 hover:shadow-lift">
+      {/* Curved top credential banner */}
+      <div className="relative bg-inverse px-4 pb-6 pt-2 text-center text-inverse-fg">
+        {showVerified ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium tracking-wide text-inverse-fg">
+            <BadgeCheck className="h-3 w-3" aria-hidden />
+            {p.verifiedLabel}
+          </span>
+        ) : (
+          <span className="block h-4" aria-hidden />
+        )}
+        <svg
+          viewBox="0 0 400 28"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-5 w-full"
+        >
+          <path d="M0,10 C110,26 250,0 400,14 L400,28 L0,28 Z" className="fill-teal/45" />
+          <path d="M0,16 C130,30 265,4 400,18 L400,28 L0,28 Z" className="fill-surface" />
+        </svg>
+      </div>
+
+      {/* Framed portrait overlapping the curved header */}
+      <div className="relative z-10 -mt-7 flex justify-center">
+        <div className="border-[3px] border-surface bg-surface shadow-soft">
+          <Avatar name={p.name} src={p.photoUrl} size={56} shape="square" />
         </div>
       </div>
-      {shown.length > 0 && (
-        // One row on every card: long names are shortened, "+N" always stays visible
-        <ul className="mt-3 flex gap-1.5" aria-label={p.specializationsLabel}>
-          {shown.map((s) => (
-            <li
-              key={s}
-              title={s}
-              className="min-w-0 truncate rounded-full bg-page px-2.5 py-1 text-xs font-medium text-ink-muted"
-            >
-              {s}
-            </li>
-          ))}
-          {more > 0 && (
-            <li className="shrink-0 rounded-full bg-page px-2.5 py-1 text-xs font-medium text-ink-muted">
-              +{more}
-            </li>
-          )}
-        </ul>
-      )}
-      {p.note && (
-        <p className="mt-3 inline-flex items-center gap-1.5 self-start rounded-full bg-teal-soft px-2.5 py-1 text-xs font-semibold text-teal-dark">
-          <BadgeCheck className="h-3.5 w-3.5" aria-hidden />
-          {p.note}
+
+      {/* Centered identity & rating */}
+      <div className="px-4 pt-1.5 text-center">
+        <h3 className="text-base font-bold leading-snug text-navy">
+          <Link
+            {...linkProps}
+            className="block truncate after:absolute after:inset-0 after:rounded-none focus:outline-none"
+          >
+            {fullName}
+          </Link>
+        </h3>
+        <p className="mt-0.5 truncate text-xs font-medium text-ink-muted">
+          {p.typeLabel}
+          {p.canPrescribe && <span className="text-teal-dark"> · {p.prescribeLabel}</span>}
         </p>
-      )}
-      {/* Pushed to the bottom so prices line up across a row of cards */}
-      <div className="mt-auto pt-4">
-        <div className="flex items-center justify-between gap-2 border-t border-line pt-3">
-          <PriceTag amount={p.price} currency={p.currency} prefix={p.fromLabel} />
+        {p.reviewCount > 0 && (
+          <div className="mt-0.5 flex justify-center">
+            <Rating
+              value={p.rating}
+              count={p.reviewCount}
+              size={14}
+              label={p.ratingLabel}
+              countLabel={p.reviewCountLabel}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Details body */}
+      <div className="flex flex-1 flex-col px-4 pb-2.5 pt-2">
+        {shown.length > 0 && (
+          <ul className="flex flex-wrap justify-center gap-1" aria-label={p.specializationsLabel}>
+            {shown.map((s) => (
+              <li
+                key={s}
+                className="rounded-full border border-line bg-page/60 px-2 py-0.5 text-[11px] font-medium text-ink-muted"
+              >
+                {s}
+              </li>
+            ))}
+            {more > 0 && (
+              <li className="rounded-full border border-line bg-page/60 px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+                +{more}
+              </li>
+            )}
+          </ul>
+        )}
+
+        {(p.city || (p.languages && p.languages.length > 0)) && (
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line/70 pt-2 text-xs text-ink-muted">
+            {p.city && (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-teal-dark" aria-hidden />
+                <span className="truncate font-medium text-ink">{p.city}</span>
+              </span>
+            )}
+            {p.languages && p.languages.length > 0 && (
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <Globe className="h-3.5 w-3.5 shrink-0 text-teal-dark" aria-hidden />
+                <span className="truncate text-ink-muted">{p.languages.join(", ")}</span>
+              </span>
+            )}
+          </div>
+        )}
+
+        {p.sessionTypes && p.sessionTypes.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-1" aria-label={p.sessionTypesLabel}>
+            {p.sessionTypes.map((st) => {
+              const Icon = sessionTypeIcons[st.type];
+              return (
+                <li
+                  key={st.type}
+                  className="inline-flex items-center gap-1 rounded-sm border border-line bg-page/70 px-1.5 py-0.5 text-[11px] font-medium text-ink"
+                >
+                  <Icon className="h-3 w-3 shrink-0 text-ink-muted" aria-hidden />
+                  <span>{st.label}</span>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+
+        {p.note && (
+          <p className="mt-2 inline-flex items-center gap-1.5 self-start rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-semibold text-teal-dark">
+            <BadgeCheck className="h-3 w-3" aria-hidden />
+            {p.note}
+          </p>
+        )}
+      </div>
+
+      {/* Price & availability footer + credential bottom strip */}
+      <div className="mt-auto border-t border-line bg-page/50 px-4 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <PriceTag amount={p.price} currency={p.currency} prefix={p.fromLabel} className="text-sm" />
           {p.nextAvailableLabel && (
-            <span className="inline-flex min-w-0 items-center gap-1 text-right text-sm font-medium text-success">
-              <CalendarCheck className="h-4 w-4 shrink-0" aria-hidden />
-              <span className="min-w-0">{p.nextAvailableLabel}</span>
-            </span>
+            <span className="text-xs font-medium text-success">{p.nextAvailableLabel}</span>
           )}
         </div>
       </div>
+      <div className="h-0.5 w-full bg-teal" aria-hidden />
+      <div className="h-1.5 w-full bg-inverse" aria-hidden />
     </article>
   );
 }
 
 export function ProfessionalCardSkeleton() {
   return (
-    <div className="hc-card flex h-full flex-col p-4 sm:p-5" aria-hidden>
-      <div className="flex gap-3.5">
-        <div className="hc-skeleton h-14 w-14 rounded-full" />
-        <div className="flex-1 space-y-2">
-          <div className="hc-skeleton h-5 w-2/3" />
-          <div className="hc-skeleton h-4 w-1/2" />
-          <div className="hc-skeleton h-4 w-1/4" />
+    <div
+      className="flex h-full flex-col overflow-hidden rounded-none border border-line bg-surface shadow-soft"
+      aria-hidden
+    >
+      <div className="h-12 bg-line/40" />
+      <div className="-mt-7 flex justify-center">
+        <div className="hc-skeleton h-14 w-14 rounded-none border-[3px] border-surface" />
+      </div>
+      <div className="flex flex-col items-center space-y-1.5 px-4 pt-1.5">
+        <div className="hc-skeleton h-4 w-1/2" />
+        <div className="hc-skeleton h-3.5 w-1/3" />
+        <div className="hc-skeleton h-3.5 w-2/5" />
+      </div>
+      <div className="flex flex-wrap justify-center gap-1 px-4 pt-2">
+        <div className="hc-skeleton h-5 w-16 rounded-full" />
+        <div className="hc-skeleton h-5 w-24 rounded-full" />
+        <div className="hc-skeleton h-5 w-20 rounded-full" />
+      </div>
+      <div className="space-y-1.5 px-4 pb-2.5 pt-2">
+        <div className="flex gap-3">
+          <div className="hc-skeleton h-3.5 w-24" />
+          <div className="hc-skeleton h-3.5 w-28" />
+        </div>
+        <div className="flex gap-1 pt-0.5">
+          <div className="hc-skeleton h-5 w-14 rounded-sm" />
+          <div className="hc-skeleton h-5 w-14 rounded-sm" />
+          <div className="hc-skeleton h-5 w-14 rounded-sm" />
         </div>
       </div>
-      <div className="mt-3 flex gap-1.5">
-        <div className="hc-skeleton h-6 w-20 rounded-full" />
-        <div className="hc-skeleton h-6 w-24 rounded-full" />
+      <div className="mt-auto flex justify-between border-t border-line bg-page/50 px-4 py-2">
+        <div className="hc-skeleton h-4 w-1/4" />
+        <div className="hc-skeleton h-4 w-1/3" />
       </div>
-      <div className="mt-4 flex justify-between border-t border-line pt-3">
-        <div className="hc-skeleton h-5 w-1/3" />
-        <div className="hc-skeleton h-5 w-1/3" />
-      </div>
+      <div className="h-1.5 w-full bg-line/50" />
     </div>
   );
 }

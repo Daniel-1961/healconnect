@@ -200,36 +200,41 @@ export default function FindPage() {
   );
 
   return (
-    <div className="hc-container py-6 sm:py-10">
-      <h1 className="text-2xl font-bold text-navy sm:text-3xl">{t("find.title")}</h1>
-      <div className="mt-4">
-        <SearchBar
-          value={q}
-          onChange={setQ}
-          onSubmit={() => update({ q: q.trim() || null })}
-          placeholder={t("home.searchPlaceholder")}
-          placeholderShort={t("home.searchPlaceholderShort")}
-          label={t("home.searchLabel")}
-          buttonLabel={t("common.search")}
-        />
-      </div>
-      {program && (
-        <Alert tone="info" icon={HeartHandshake} className="mt-4">
-          <p>{t("sponsor.filteredNote")}</p>
-          <Button size="sm" variant="secondary" className="mt-2" onClick={() => update({ program: null })}>
-            {t("sponsor.showEveryone")}
-          </Button>
-        </Alert>
-      )}
+    <div className="w-full lg:grid lg:grid-cols-[276px_1fr]">
+      <aside
+        className="hidden border-r border-white/15 bg-[#243E54] text-white dark:bg-[#162330] lg:block"
+        aria-label={t("find.filters")}
+      >
+        <div className="sticky top-16 max-h-[calc(100vh-4rem)] overflow-y-auto">{renderFilters(false)}</div>
+      </aside>
 
-      <div className="mt-6 grid gap-8 lg:grid-cols-[296px_1fr]">
-        <aside className="hidden lg:block" aria-label={t("find.filters")}>
-          <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto">{renderFilters(false)}</div>
-        </aside>
+      <div className="min-w-0 px-4 py-5 sm:px-6 lg:px-7 lg:py-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="text-xl font-bold text-navy sm:text-2xl">{t("find.title")}</h1>
+          <SearchBar
+            variant="pill"
+            value={q}
+            onChange={setQ}
+            onSubmit={() => update({ q: q.trim() || null })}
+            placeholder={t("home.searchPlaceholder")}
+            placeholderShort={t("home.searchPlaceholderShort")}
+            label={t("home.searchLabel")}
+            className="w-full sm:max-w-xs md:max-w-sm"
+          />
+        </div>
 
-        <section aria-live="polite" aria-busy={list.isLoading} className="min-w-0">
+        {program && (
+          <Alert tone="info" icon={HeartHandshake} className="mt-4">
+            <p>{t("sponsor.filteredNote")}</p>
+            <Button size="sm" variant="secondary" className="mt-2" onClick={() => update({ program: null })}>
+              {t("sponsor.showEveryone")}
+            </Button>
+          </Alert>
+        )}
+
+        <section aria-live="polite" aria-busy={list.isLoading} className="mt-5 min-w-0">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="font-medium text-ink">
+            <p className="text-sm font-medium text-ink">
               {list.isLoading ? t("common.loading") : t("find.results", { count: total })}
             </p>
             <div className="flex items-center gap-2">
@@ -283,8 +288,8 @@ export default function FindPage() {
           )}
 
           {list.isLoading && (
-            <div className="grid gap-4 md:grid-cols-2">
-              {Array.from({ length: 4 }, (_, i) => (
+            <div className="grid grid-cols-1 gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 xl:gap-x-10">
+              {Array.from({ length: 3 }, (_, i) => (
                 <ProfessionalCardSkeleton key={i} />
               ))}
             </div>
@@ -311,7 +316,7 @@ export default function FindPage() {
               }
             />
           )}
-          <ul className="grid gap-4 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-x-8 gap-y-7 sm:grid-cols-2 lg:grid-cols-3 xl:gap-x-10">
             {items.map((p) => (
               <li key={p.id}>
                 <ProfessionalCard
@@ -450,6 +455,8 @@ function Filters({
       clearAllLabel={t("find.clearFilters")}
       onClearAll={clearFilters}
       embedded={embedded}
+      docked={!embedded}
+      className={!embedded ? "bg-transparent" : undefined}
     >
       <FilterSection
         title={t("find.type")}
@@ -524,9 +531,9 @@ function Filters({
       >
         {specsLoading ? (
           <div className="space-y-2 py-1">
-            <Skeleton className="h-8 w-full" />
-            <Skeleton className="h-8 w-4/5" />
-            <Skeleton className="h-8 w-3/4" />
+            <Skeleton className="h-8 w-full bg-white/15" />
+            <Skeleton className="h-8 w-4/5 bg-white/15" />
+            <Skeleton className="h-8 w-3/4 bg-white/15" />
           </div>
         ) : (
           <FilterChecklist
@@ -571,7 +578,7 @@ function Filters({
           />
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label htmlFor="filter-min-fee" className="mb-1 block text-xs font-medium text-ink-muted">
+              <label htmlFor="filter-min-fee" className="mb-1 block text-xs font-medium text-white/85">
                 {t("find.minFee")}
               </label>
               <Input
@@ -590,11 +597,11 @@ function Filters({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") commitFeeNow("minFee", minDraft);
                 }}
-                className="text-sm"
+                className="border-white/25 bg-white/10 text-sm text-white placeholder:text-white/55 focus:border-white/60 focus:ring-white/25"
               />
             </div>
             <div>
-              <label htmlFor="filter-max-fee" className="mb-1 block text-xs font-medium text-ink-muted">
+              <label htmlFor="filter-max-fee" className="mb-1 block text-xs font-medium text-white/85">
                 {t("find.maxFee")}
               </label>
               <Input
@@ -613,7 +620,7 @@ function Filters({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") commitFeeNow("maxFee", maxDraft);
                 }}
-                className="text-sm"
+                className="border-white/25 bg-white/10 text-sm text-white placeholder:text-white/55 focus:border-white/60 focus:ring-white/25"
               />
             </div>
           </div>

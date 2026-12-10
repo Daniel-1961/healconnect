@@ -70,9 +70,9 @@ export function StatusBadge({
   );
 }
 
-export function VerifiedBadge({ label }: { label: string }) {
+export function VerifiedBadge({ label, className }: { label: string; className?: string }) {
   return (
-    <Badge tone="teal" icon={BadgeCheck}>
+    <Badge tone="teal" icon={BadgeCheck} className={className}>
       {label}
     </Badge>
   );
@@ -82,11 +82,13 @@ export function Avatar({
   name,
   src,
   size = 56,
+  shape = "circle",
   className,
 }: {
   name: string;
   src?: string | null;
   size?: number;
+  shape?: "circle" | "rounded" | "square";
   className?: string;
 }) {
   const initials = name
@@ -96,6 +98,7 @@ export function Avatar({
     .map((p) => p[0])
     .join("")
     .toUpperCase();
+  const radius = shape === "square" ? "rounded-none" : shape === "rounded" ? "rounded-xl" : "rounded-full";
   return src ? (
     <img
       src={src}
@@ -104,14 +107,15 @@ export function Avatar({
       height={size}
       loading="lazy"
       decoding="async"
-      className={cn("shrink-0 rounded-full object-cover", className)}
+      className={cn("shrink-0 object-cover", radius, className)}
       style={{ width: size, height: size }}
     />
   ) : (
     <span
       aria-hidden
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full bg-teal-soft font-semibold text-teal-dark",
+        "inline-flex shrink-0 items-center justify-center bg-teal-soft font-semibold text-teal-dark",
+        radius,
         className,
       )}
       style={{ width: size, height: size, fontSize: size * 0.36 }}

@@ -4,8 +4,8 @@ import * as React from "react";
 import { cn } from "../lib/cn";
 
 /**
- * Clean, structured filter sidebar container.
- * Pass `embedded` when rendering inside a mobile Drawer that already supplies the outer chrome.
+ * Clean, structured filter sidebar container with a soft dark slate surface and crisp white text.
+ * Pass `embedded` inside a mobile Drawer, or `docked` when anchored flush as a left rail.
  */
 export function FilterSidebar({
   title,
@@ -13,6 +13,7 @@ export function FilterSidebar({
   clearAllLabel,
   onClearAll,
   embedded = false,
+  docked = false,
   className,
   children,
 }: {
@@ -21,20 +22,36 @@ export function FilterSidebar({
   clearAllLabel?: string;
   onClearAll?: () => void;
   embedded?: boolean;
+  docked?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   if (embedded) {
-    return <div className={cn("-mx-5 -my-4 divide-y divide-line", className)}>{children}</div>;
+    return (
+      <div
+        className={cn(
+          "-mx-5 -my-4 divide-y divide-white/15 bg-[#243E54] text-white dark:bg-[#162330]",
+          className,
+        )}
+      >
+        {children}
+      </div>
+    );
   }
 
   return (
-    <div className={cn("overflow-hidden rounded-card border border-line bg-surface", className)}>
-      <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
+    <div
+      className={cn(
+        "overflow-hidden bg-[#243E54] text-white dark:bg-[#162330]",
+        docked ? "rounded-none border-0" : "rounded-card border border-white/15",
+        className,
+      )}
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-white/15 px-4 py-3">
         <div className="flex min-w-0 items-center gap-2">
-          <h2 className="truncate text-sm font-semibold text-navy">{title}</h2>
+          <h2 className="truncate text-sm font-semibold text-white">{title}</h2>
           {activeCount > 0 && (
-            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-teal-soft px-1.5 text-xs font-semibold text-teal-dark">
+            <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-white/15 px-1.5 text-xs font-semibold text-white">
               {activeCount}
             </span>
           )}
@@ -43,15 +60,15 @@ export function FilterSidebar({
           <button
             type="button"
             onClick={onClearAll}
-            className="relative inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-page px-2.5 py-1 text-xs font-medium text-ink-muted transition-colors hover:border-line-strong hover:text-ink before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
+            className="relative inline-flex shrink-0 items-center gap-1 rounded-full border border-white/25 bg-white/10 px-2.5 py-1 text-xs font-medium text-white transition-colors hover:border-white/40 hover:bg-white/20 before:absolute before:-inset-x-1 before:-inset-y-1.5 before:content-['']"
           >
             {clearAllLabel}
           </button>
         ) : (
-          <SlidersHorizontal className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
+          <SlidersHorizontal className="h-4 w-4 shrink-0 text-white/75" aria-hidden />
         )}
       </div>
-      <div className="divide-y divide-line">{children}</div>
+      <div className="divide-y divide-white/15">{children}</div>
     </div>
   );
 }
@@ -95,18 +112,18 @@ export function FilterSection({
           aria-expanded={isOpen}
           aria-controls={panelId}
           onClick={() => setOpen(!isOpen)}
-          className="flex min-h-touch min-w-0 flex-1 items-center justify-between gap-2 text-left text-sm font-medium text-navy transition-colors hover:text-teal"
+          className="flex min-h-touch min-w-0 flex-1 items-center justify-between gap-2 text-left text-sm font-medium text-white transition-colors hover:text-white/80"
         >
           <span className="flex min-w-0 items-center gap-2">
             <span className="truncate">{title}</span>
             {!isOpen && hasActive && (
-              <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-teal-soft px-1.5 text-xs font-semibold text-teal-dark">
+              <span className="inline-flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-white/15 px-1.5 text-xs font-semibold text-white">
                 {activeCount}
               </span>
             )}
           </span>
           {!(hasActive && onClear && clearLabel) && (
-            <Chevron className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
+            <Chevron className="h-4 w-4 shrink-0 text-white/75" aria-hidden />
           )}
         </button>
         {hasActive && onClear && clearLabel && (
@@ -115,7 +132,7 @@ export function FilterSection({
               type="button"
               onClick={onClear}
               aria-label={`${clearLabel} ${title}`}
-              className="relative inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-xs font-medium text-ink-muted transition-colors hover:border-line-strong hover:bg-page hover:text-ink before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']"
+              className="relative inline-flex shrink-0 items-center gap-1 rounded-full border border-white/25 bg-white/10 px-2.5 py-0.5 text-xs font-medium text-white/90 transition-colors hover:border-white/40 hover:bg-white/20 hover:text-white before:absolute before:-inset-x-1 before:-inset-y-2 before:content-['']"
             >
               <span>{clearLabel}</span>
               <X className="h-3 w-3" aria-hidden />
@@ -126,7 +143,7 @@ export function FilterSection({
               aria-expanded={isOpen}
               aria-controls={panelId}
               onClick={() => setOpen(!isOpen)}
-              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-page hover:text-ink before:absolute before:-inset-1.5 before:content-['']"
+              className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-white/75 transition-colors hover:bg-white/10 hover:text-white before:absolute before:-inset-1.5 before:content-['']"
             >
               <Chevron className="h-4 w-4" aria-hidden />
             </button>
@@ -177,7 +194,7 @@ export function FilterChecklist({
       {showSearch && (
         <div className="relative">
           <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted"
+            className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/70"
             aria-hidden
           />
           <input
@@ -186,14 +203,14 @@ export function FilterChecklist({
             onChange={(e) => setQuery(e.target.value)}
             placeholder={searchPlaceholder}
             aria-label={searchPlaceholder ?? label}
-            className="min-h-touch w-full rounded-control border border-line-strong bg-page/50 pl-8 pr-8 text-sm text-ink placeholder:text-ink-muted focus:border-teal focus:bg-surface focus:outline-none focus:ring-2 focus:ring-teal/30"
+            className="min-h-touch w-full rounded-control border border-white/25 bg-white/10 pl-8 pr-8 text-sm text-white placeholder:text-white/60 focus:border-white/60 focus:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white/25"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
               aria-label={searchPlaceholder ?? label}
-              className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-ink-muted hover:bg-page hover:text-ink"
+              className="absolute right-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-white/70 hover:bg-white/10 hover:text-white"
             >
               <X className="h-3.5 w-3.5" aria-hidden />
             </button>
@@ -206,7 +223,7 @@ export function FilterChecklist({
         className={cn("space-y-0.5", maxHeightClassName)}
       >
         {filtered.length === 0 ? (
-          <p className="py-3 text-center text-xs text-ink-muted">{emptyLabel}</p>
+          <p className="py-3 text-center text-xs text-white/70">{emptyLabel}</p>
         ) : (
           filtered.map((o) => {
             const active = selected.includes(o.value);
@@ -217,25 +234,28 @@ export function FilterChecklist({
                 role={multiple ? "checkbox" : "radio"}
                 aria-checked={active}
                 onClick={() => onToggle(o.value)}
-                className="flex min-h-touch w-full items-center gap-2.5 rounded-control px-2 text-left text-sm transition-colors hover:bg-page"
+                className="flex min-h-touch w-full items-center gap-2.5 rounded-control px-2 text-left text-sm transition-colors hover:bg-white/10"
               >
                 <span
                   aria-hidden
                   className={cn(
                     "flex h-[18px] w-[18px] shrink-0 items-center justify-center border-[1.5px] transition-colors",
                     multiple ? "rounded-[5px]" : "rounded-full",
-                    active ? "border-teal bg-teal text-on-teal" : "border-line-strong bg-surface",
+                    active ? "border-white bg-white text-[#243E54]" : "border-white/50 bg-white/10",
                   )}
                 >
                   {active &&
                     (multiple ? (
                       <Check className="h-3 w-3" strokeWidth={3} />
                     ) : (
-                      <span className="h-2 w-2 rounded-full bg-on-teal" />
+                      <span className="h-2 w-2 rounded-full bg-[#243E54]" />
                     ))}
                 </span>
                 <span
-                  className={cn("min-w-0 flex-1 leading-snug", active ? "font-medium text-navy" : "text-ink")}
+                  className={cn(
+                    "min-w-0 flex-1 leading-snug",
+                    active ? "font-semibold text-white" : "text-white/90",
+                  )}
                 >
                   {o.label}
                 </span>
@@ -266,7 +286,7 @@ export function FilterSegmentedControl<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={cn("grid gap-0.5 rounded-control border border-line bg-page p-0.5", className)}
+      className={cn("grid gap-0.5 rounded-control border border-white/20 bg-white/10 p-0.5", className)}
       style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
     >
       {options.map((o) => {
@@ -281,8 +301,8 @@ export function FilterSegmentedControl<T extends string>({
             className={cn(
               "relative min-h-[38px] rounded-[8px] px-2 text-xs transition-colors before:absolute before:-inset-y-1 before:inset-x-0 before:content-['']",
               active
-                ? "bg-surface font-semibold text-navy shadow-soft"
-                : "font-medium text-ink-muted hover:text-ink",
+                ? "bg-white font-semibold text-[#243E54] shadow-soft"
+                : "font-medium text-white/80 hover:text-white",
             )}
           >
             {o.label}

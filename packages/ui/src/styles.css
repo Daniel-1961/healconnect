@@ -10,10 +10,10 @@
     --hc-teal-dark: 20 99 94; /* hover/pressed, teal text on soft teal (6.4:1) */
     --hc-teal-soft: 234 244 243; /* #EAF4F3 backgrounds */
     --hc-surface: 255 255 255; /* cards */
-    --hc-page: 247 250 250; /* page background */
+    --hc-page: 232 238 242; /* #E8EEF2 page background */
     --hc-ink: 15 42 68;
-    --hc-ink-muted: 91 103 112; /* #5B6770 secondary text and placeholders (5.7:1 on white) */
-    --hc-line: 221 230 232; /* dividers and card edges (decorative) */
+    --hc-ink-muted: 91 103 112; /* #5B6770 secondary text and placeholders (5.7:1 on white, 4.9:1 on page) */
+    --hc-line: 210 220 226; /* #D2DCE2 dividers and card edges */
     --hc-line-strong: 134 146 154; /* edges of inputs, checkboxes, radios, switch off (3.2:1, WCAG 1.4.11) */
     --hc-danger: 190 38 38; /* errors and crisis only */
     --hc-danger-soft: 253 236 236;
@@ -35,7 +35,7 @@
     --hc-teal-dark: 128 208 200;
     --hc-teal-soft: 20 44 48;
     --hc-surface: 22 33 44;
-    --hc-page: 13 22 31;
+    --hc-page: 9 16 24;
     --hc-ink: 230 238 243;
     --hc-ink-muted: 160 175 186;
     --hc-line: 45 60 72;

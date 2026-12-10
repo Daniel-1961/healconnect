@@ -244,6 +244,14 @@ export default function DesignPage() {
             verifiedLabel="Verified"
             specializations={["Depression", "Anxiety", "Mood swings"]}
             specializationsLabel="Specialty"
+            city="Addis Ababa"
+            languages={["Amharic", "English"]}
+            sessionTypes={[
+              { type: "VIDEO", label: "Video" },
+              { type: "VOICE", label: "Voice" },
+              { type: "CHAT", label: "Chat" },
+            ]}
+            sessionTypesLabel="Session types"
             rating={4.8}
             reviewCount={31}
             ratingLabel="Rating 4.8 out of 5"
@@ -263,6 +271,12 @@ export default function DesignPage() {
             verifiedLabel="የተረጋገጠ"
             specializations={["ጭንቀት", "የስሜት ቁስለት"]}
             specializationsLabel="ሙያ"
+            city="አዲስ አበባ"
+            languages={["አማርኛ"]}
+            sessionTypes={[
+              { type: "VIDEO", label: "ቪዲዮ" },
+              { type: "PHONE", label: "ስልክ" },
+            ]}
             rating={0}
             reviewCount={0}
             ratingLabel="No rating"
