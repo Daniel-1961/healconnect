@@ -29,7 +29,7 @@ import { ArrowLeft, Building2, Clock, Info, ShieldCheck } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api } from "../../lib/api";
+import { api, assetUrl } from "../../lib/api";
 import { BookingTime } from "./BookingTime";
 import { apiErrorMessage } from "../../lib/forms";
 import { useAuth } from "../auth/auth-context";
@@ -263,7 +263,7 @@ export default function BookingPage() {
   return (
     <div className="hc-container max-w-2xl py-6 sm:py-10">
       <div className="flex items-center gap-3">
-        <Avatar name={p.fullName} src={p.photoUrl} size={48} />
+        <Avatar name={p.fullName} src={assetUrl(p.photoUrl)} size={48} />
         <div>
           <h1 className="text-xl font-bold text-navy">
             {followUp ? t("booking.followUp") : t("booking.title")}

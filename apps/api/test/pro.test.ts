@@ -196,3 +196,29 @@ describe("schedule and dashboard", () => {
     await request().get("/pro/dashboard").expect(401);
   });
 });
+
+describe("profile photo", () => {
+  it("is shown publicly once approved, and a missing file gives a clean 404", async () => {
+    const { pro, auth } = await createProfessional({ status: "PENDING_REVIEW" });
+    await request()
+      .post("/pro/documents")
+      .set("Authorization", auth)
+      .field("kind", "PHOTO")
+      .attach("file", PNG, "me.png")
+      .expect(201);
+    const [row] = await db.select().from(professionals).where(eq(professionals.id, pro.id));
+    expect(row!.photoUrl).toMatch(new RegExp(`^/photos/${pro.id}\\?v=`));
+
+    await request().get(`/photos/${pro.id}`).expect(404); // not approved yet
+    await db.update(professionals).set({ status: "APPROVED" }).where(eq(professionals.id, pro.id));
+    const img = await request().get(row!.photoUrl!).expect(200);
+    expect(img.headers["content-type"]).toBe("image/png");
+    expect(Buffer.compare(img.body as Buffer, PNG)).toBe(0);
+
+    const { getStorage } = await import("../src/providers/storage");
+    const { documents } = await import("../src/db/schema");
+    const [doc] = await db.select().from(documents).where(eq(documents.ownerProfessionalId, pro.id));
+    await getStorage().delete(doc!.storageKey);
+    expect((await request().get(`/photos/${pro.id}`).expect(404)).body.error.code).toBe("FILE_GONE");
+  });
+});

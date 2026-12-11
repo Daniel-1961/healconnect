@@ -19,6 +19,15 @@ export const tokenStore = {
 
 export const API_URL = import.meta.env.VITE_API_URL ?? "/api";
 
+/**
+ * Files the API serves at its own paths (e.g. a professional's photo, "/photos/<id>") must be
+ * fetched through the API address, not the web app's: "/photos/x" becomes "/api/photos/x".
+ */
+export function assetUrl(path: string | null | undefined): string | null {
+  if (!path) return null;
+  return path.startsWith("/") && !path.startsWith("//") ? `${API_URL.replace(/\/$/, "")}${path}` : path;
+}
+
 // Called when the server refuses the refresh token (the session ended, or the password was changed)
 const expiredListeners = new Set<() => void>();
 export const onSessionExpired = (l: () => void) => {

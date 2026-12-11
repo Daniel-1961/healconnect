@@ -128,6 +128,8 @@ discoveryRouter.get(
       )
       .limit(1);
     if (!row || row.status !== "APPROVED") throw notFound();
+    if (!(await getStorage().exists(row.key)))
+      throw notFound("This photo is no longer available", "FILE_GONE");
     res.setHeader("Content-Type", row.mime);
     res.setHeader("Cache-Control", "public, max-age=86400");
     res.send(await getStorage().get(row.key));

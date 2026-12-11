@@ -15,6 +15,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
 import { LoadError } from "../../components/Query";
+import { assetUrl } from "../../lib/api";
 import { type ProMe, useProMe } from "./api";
 
 /** Structured sharp panel used across all Professional Portal pages. */
@@ -116,7 +117,7 @@ export function ProLayout() {
               <div className="mt-3.5 flex items-center gap-3">
                 <Avatar
                   name={profile.personal.fullName}
-                  src={profile.photoUrl}
+                  src={assetUrl(profile.photoUrl)}
                   size={44}
                   className="shrink-0 ring-2 ring-white/20"
                 />

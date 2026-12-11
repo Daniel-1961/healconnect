@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, useParams } from "react-router-dom";
-import { api } from "../../lib/api";
+import { api, assetUrl } from "../../lib/api";
 import { useFormat } from "../../lib/format";
 import { useSeo } from "../../lib/seo";
 import { useBottomBar } from "../../lib/useBottomBar";
@@ -179,7 +179,7 @@ export default function ProfilePage() {
           {/* Left white stats column with overlapping circular portrait */}
           <div className="relative bg-surface px-4 pb-5 pt-2 text-center sm:px-5 sm:pb-6">
             <div className="relative z-10 mx-auto -mt-14 w-fit rounded-full border-4 border-surface bg-surface ring-2 ring-teal shadow-lift sm:-mt-20">
-              <Avatar name={p.fullName} src={p.photoUrl} size={100} />
+              <Avatar name={p.fullName} src={assetUrl(p.photoUrl)} size={100} />
             </div>
 
             <dl className="mt-4 grid grid-cols-3 divide-x divide-line text-center">

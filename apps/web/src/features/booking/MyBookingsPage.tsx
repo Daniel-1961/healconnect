@@ -23,7 +23,7 @@ import { CalendarPlus, Clock, type LucideIcon, Mail, MapPin, Phone } from "lucid
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { api } from "../../lib/api";
+import { api, assetUrl } from "../../lib/api";
 import { BookingTime } from "./BookingTime";
 import { apiErrorMessage } from "../../lib/forms";
 import { useFormat } from "../../lib/format";
@@ -150,7 +150,7 @@ function BookingCard({ b }: { b: BookingDto }) {
   return (
     <Card>
       <div className="flex gap-4">
-        <Avatar name={b.professional.fullName} src={b.professional.photoUrl} size={52} />
+        <Avatar name={b.professional.fullName} src={assetUrl(b.professional.photoUrl)} size={52} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
