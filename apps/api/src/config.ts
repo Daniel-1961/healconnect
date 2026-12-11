@@ -53,6 +53,8 @@ const schema = z.object({
   SENTRY_ENVIRONMENT: z.string().default("development"),
   ALLOW_MOCK_PROVIDERS: bool, // staging only: allow mock SMS/payments with NODE_ENV=production
   AUTH_RATE_LIMIT: z.coerce.number().int().min(5).max(1000).default(30), // auth requests per 15 minutes per IP
+  // How far ahead a client must book. 120 for real use; 0 on a demo so a session can be booked and joined today
+  BOOKING_MIN_NOTICE_MINUTES: z.coerce.number().int().min(0).max(1440).default(120),
 });
 
 // On AWS the password comes from the RDS-managed secret (rotated by AWS), so DATABASE_URL is built
