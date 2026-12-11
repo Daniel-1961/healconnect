@@ -1239,6 +1239,11 @@ export const am: typeof en = {
     title: "ማሳወቂያዎች",
     empty: "ማሳወቂያ የለም",
     markAllRead: "ሁሉንም እንደተነበበ ምልክት አድርግ",
+    unreadCount: "{{count}} ያልተነበበ",
+    selectPrompt: "ሙሉ ዝርዝሩን ለማንበብ ማሳወቂያ ይምረጡ።",
+    open: "ዝርዝሩን ክፈት",
+    unreadLabel: "ያልተነበበ",
+    readLabel: "ተነቧል",
   },
   review: {
     star_one: "{{count}} ኮከብ",

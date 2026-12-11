@@ -11,9 +11,11 @@ import {
 import {
   Bell,
   CalendarDays,
+  Check,
   ChevronDown,
   ClipboardList,
   FileText,
+  Globe,
   Heart,
   LayoutDashboard,
   LogOut,
@@ -29,6 +31,7 @@ import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AuthModalProvider, useAuthModal } from "../../features/auth/auth-modal";
 import { useAuth } from "../../features/auth/auth-context";
+import { NotificationsModal } from "../../features/notifications/NotificationsPage";
 import { useUnreadCount } from "../../features/notifications/hooks";
 import i18n, { markLanguageChosen } from "../../i18n";
 import { api } from "../../lib/api";
@@ -104,6 +107,60 @@ function useLogout() {
     navigate("/");
     toast({ title: t("common.loggedOut"), tone: "success" });
   }, [logout, navigate, toast, t]);
+}
+
+const HEADER_LANGUAGES = [
+  { code: "am", label: "አማርኛ" },
+  { code: "om", label: "Afaan Oromoo" },
+  { code: "en", label: "English" },
+] as const;
+
+function LanguageMenu({
+  value,
+  onChange,
+  label,
+}: {
+  value: string;
+  onChange: (code: string) => void;
+  label: string;
+}) {
+  return (
+    <Popover
+      align="end"
+      className="w-44 p-1.5"
+      triggerLabel={label}
+      triggerClassName="flex h-11 w-11 items-center justify-center rounded-full text-navy transition-colors hover:bg-page"
+      trigger={<Globe className="h-5 w-5" aria-hidden />}
+    >
+      {(close) => (
+        <ul role="menu" aria-label={label} className="space-y-0.5">
+          {HEADER_LANGUAGES.map((o) => {
+            const active = value === o.code;
+            return (
+              <li key={o.code}>
+                <button
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
+                  lang={o.code}
+                  onClick={() => {
+                    onChange(o.code);
+                    close();
+                  }}
+                  className={`flex min-h-touch w-full items-center justify-between gap-2 rounded-lg px-3 text-left text-sm ${
+                    active ? "bg-teal-soft font-semibold text-teal-dark" : "text-ink hover:bg-page"
+                  }`}
+                >
+                  <span>{o.label}</span>
+                  {active && <Check className="h-4 w-4 text-teal" aria-hidden />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Popover>
+  );
 }
 
 function ThemeToggleButton() {
@@ -200,6 +257,7 @@ function AppLayoutInner() {
   const openCrisis = useCrisis();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [notifOpen, setNotifOpen] = React.useState(false);
   const location = useLocation();
   const changeLanguage = useChangeLanguage();
   const unread = useUnreadCount();
@@ -207,7 +265,10 @@ function AppLayoutInner() {
   const themeLabels = useThemeLabels();
   const doLogout = useLogout();
 
-  React.useEffect(() => setMenuOpen(false), [location.pathname]);
+  React.useEffect(() => {
+    setMenuOpen(false);
+    setNotifOpen(false);
+  }, [location.pathname]);
 
   const isPro = user?.role === "PROFESSIONAL";
   // Professionals get their own header links instead of the client ones (PRO-24)
@@ -243,7 +304,7 @@ function AppLayoutInner() {
         {t("nav.skipToContent")}
       </a>
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
-        <div className="hc-container flex h-16 items-center justify-between gap-3">
+        <div className="flex h-16 w-full items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <Logo />
           <nav className="hidden items-center gap-1 lg:flex" aria-label={t("nav.mainMenu")}>
             {links.map((l) => (
@@ -259,23 +320,29 @@ function AppLayoutInner() {
               </NavLink>
             ))}
           </nav>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             <div className="hidden sm:block">
-              <LanguageSwitcher value={i.language} onChange={changeLanguage} label={t("nav.language")} />
+              <LanguageMenu value={i.language} onChange={changeLanguage} label={t("nav.language")} />
             </div>
             <ThemeToggleButton />
             {user ? (
               <>
-                <Link
-                  to="/notifications"
-                  className="relative flex h-11 w-11 items-center justify-center rounded-full hover:bg-page"
+                <button
+                  type="button"
+                  onClick={() => setNotifOpen(true)}
+                  className="relative flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-page"
                   aria-label={unread > 0 ? `${t("nav.notifications")} (${unread})` : t("nav.notifications")}
                 >
                   <Bell className="h-5 w-5 text-navy" aria-hidden />
                   {unread > 0 && (
-                    <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-teal" aria-hidden />
+                    <span
+                      className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-teal px-1 text-[10px] font-bold leading-none text-white"
+                      aria-hidden
+                    >
+                      {unread > 99 ? "99+" : unread}
+                    </span>
                   )}
-                </Link>
+                </button>
                 <div className="hidden sm:block">
                   <AccountMenu />
                 </div>
@@ -396,6 +463,7 @@ function AppLayoutInner() {
         <Outlet />
       </main>
 
+      {user && <NotificationsModal open={notifOpen} onOpenChange={setNotifOpen} />}
       <Footer />
       {/* FR-25: on every client page; only the professional portal itself has no floating button */}
       {!isPortalPath(location.pathname) && <CrisisButton label={t("crisis.button")} onClick={openCrisis} />}

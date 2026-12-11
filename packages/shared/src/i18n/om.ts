@@ -1296,6 +1296,11 @@ export const om: typeof en = {
     title: "Beeksisa",
     empty: "Beeksisni hin jiru",
     markAllRead: "Hunda akka dubbifametti mallatteessi",
+    unreadCount: "{{count}} hin dubbifamin",
+    selectPrompt: "Bal'ina guutuu dubbisuuf beeksisa filadhu.",
+    open: "Bal'ina bani",
+    unreadLabel: "Hin dubbifamne",
+    readLabel: "Dubbifameera",
   },
   review: {
     star_one: "Urjii {{count}}",

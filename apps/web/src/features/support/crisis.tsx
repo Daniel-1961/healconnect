@@ -56,13 +56,15 @@ export function useCrisisLines() {
 }
 
 /** One large row per number (64 px), the whole row calls. */
-export function CrisisLineRow({ line }: { line: CrisisLineDto }) {
+export function CrisisLineRow({ line, sharp = false }: { line: CrisisLineDto; sharp?: boolean }) {
   const { t } = useTranslation();
   return (
     <a
       href={`tel:${digits(line.phone) || line.phone}`}
       aria-label={t("crisis.callNamed", { name: line.name, phone: fmtPhone(line.phone) })}
-      className="flex min-h-[64px] items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3 hover:border-teal"
+      className={`flex min-h-[64px] items-center justify-between gap-3 border border-line bg-surface px-4 py-3 transition-colors hover:border-teal ${
+        sharp ? "rounded-none" : "rounded-card"
+      }`}
     >
       <span className="min-w-0">
         <span className="block font-semibold text-navy">{line.name}</span>

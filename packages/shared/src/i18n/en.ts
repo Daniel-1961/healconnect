@@ -1269,6 +1269,11 @@ export const en = {
     title: "Notifications",
     empty: "No notifications",
     markAllRead: "Mark all as read",
+    unreadCount: "{{count}} unread",
+    selectPrompt: "Select a notification to read its full details.",
+    open: "Open details",
+    unreadLabel: "Unread",
+    readLabel: "Read",
   },
   review: {
     star_one: "{{count}} star",
