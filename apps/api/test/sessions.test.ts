@@ -261,3 +261,52 @@ describe("private notes and start/end", () => {
     expect(b!.status).toBe("CONFIRMED");
   });
 });
+
+describe("voice notes", () => {
+  it("plays back the recorded bytes, serves byte ranges, and says clearly when the file is gone", async () => {
+    const { client, pro, session } = await setup(5);
+    // A WebM file starts with the EBML magic bytes; the rest stands in for the audio
+    const audio = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(2000, 7)]);
+    const sent = await request()
+      .post(`/sessions/${session.id}/voice`)
+      .set("Authorization", client.auth)
+      .field("seconds", "3")
+      .attach("file", audio, { filename: "voice.webm", contentType: "audio/webm" })
+      .expect(201);
+
+    const link = await request()
+      .get(`/sessions/${session.id}/voice/${sent.body.id}`)
+      .set("Authorization", pro.auth)
+      .expect(200);
+    const path = new URL(link.body.url).pathname;
+    const full = await request()
+      .get(path)
+      .buffer(true)
+      .parse((res, cb) => {
+        const parts: Buffer[] = [];
+        res.on("data", (c: Buffer) => parts.push(c));
+        res.on("end", () => cb(null, Buffer.concat(parts)));
+      });
+    expect(full.status).toBe(200);
+    expect(full.headers["content-type"]).toBe("audio/webm");
+    expect(Buffer.compare(full.body as Buffer, audio)).toBe(0);
+
+    const part = await request().get(path).set("Range", "bytes=0-3").expect(206);
+    expect(part.headers["content-range"]).toBe(`bytes 0-3/${audio.length}`);
+    await request()
+      .get(path)
+      .set("Range", `bytes=${audio.length + 10}-`)
+      .expect(416);
+
+    // The file disappears (e.g. a host without a persistent disk was redeployed)
+    const { getStorage } = await import("../src/providers/storage");
+    const [m] = await db.select().from(sessionMessages).where(eq(sessionMessages.id, sent.body.id));
+    await getStorage().delete(m!.voiceKey!.split("|")[0]!);
+    const gone = await request()
+      .get(`/sessions/${session.id}/voice/${sent.body.id}`)
+      .set("Authorization", pro.auth)
+      .expect(404);
+    expect(gone.body.error.code).toBe("VOICE_GONE");
+    expect((await request().get(path).expect(404)).body.error.code).toBe("FILE_GONE");
+  });
+});
