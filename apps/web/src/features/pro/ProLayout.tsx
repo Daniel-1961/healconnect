@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Hourglass,
   LayoutDashboard,
+  type LucideIcon,
   Settings,
   Wallet,
 } from "lucide-react";
@@ -26,7 +27,7 @@ export function ProPanel({
   bodyClassName = "p-5",
 }: {
   title?: React.ReactNode;
-  icon?: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  icon?: LucideIcon;
   action?: React.ReactNode;
   children: React.ReactNode;
   className?: string;
