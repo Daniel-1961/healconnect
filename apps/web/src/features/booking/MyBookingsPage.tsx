@@ -5,7 +5,6 @@ import {
   Alert,
   Avatar,
   Button,
-  Card,
   Dialog,
   EmptyState,
   ErrorState,
@@ -19,7 +18,16 @@ import {
   useToast,
 } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Clock, type LucideIcon, Mail, MapPin, Phone } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarDays,
+  CalendarPlus,
+  Clock,
+  type LucideIcon,
+  Mail,
+  MapPin,
+  Phone,
+} from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -27,33 +35,60 @@ import { api } from "../../lib/api";
 import { BookingTime } from "./BookingTime";
 import { apiErrorMessage } from "../../lib/forms";
 import { useFormat } from "../../lib/format";
+import { useSeo } from "../../lib/seo";
 import { useNow } from "../../lib/useNow";
 import { PhoneSessionPanel, inPhoneWindow } from "../session/PhoneSessionPanel";
 import { ReviewDialog } from "../reviews/ReviewDialog";
+import { useBookingModal } from "./booking-modal";
 import { RescheduleDialog } from "./RescheduleDialog";
+
+const FULL_WIDTH = "w-full px-4 sm:px-6 lg:px-10 xl:px-14";
 
 export default function MyBookingsPage() {
   const { t } = useTranslation();
+  useSeo(t("bookings.title"));
   return (
-    <div className="hc-container max-w-3xl py-8">
-      <div className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-navy">{t("bookings.title")}</h1>
-        <Button asChild variant="secondary" size="sm">
-          <Link to="/account">{t("nav.account")}</Link>
-        </Button>
+    <div>
+      {/* Full-width dark clinical header */}
+      <section className="relative overflow-hidden bg-inverse text-inverse-fg">
+        <svg
+          viewBox="0 0 1440 200"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        >
+          <polygon points="0,200 420,70 940,175 1440,45 1440,200" className="fill-teal/15" />
+          <polygon points="0,200 280,140 760,200 1220,95 1440,150 1440,200" className="fill-white/5" />
+        </svg>
+        <div className={`relative py-8 sm:py-10 ${FULL_WIDTH}`}>
+          <span className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-white/90">
+            <CalendarDays className="h-3.5 w-3.5 text-[#38B2AC]" aria-hidden />
+            {t("nav.myBookings")}
+          </span>
+          <h1 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
+            {t("bookings.title")}
+          </h1>
+        </div>
+      </section>
+
+      <div className={`py-8 ${FULL_WIDTH}`}>
+        <Tabs defaultValue="upcoming">
+          <TabsList className="rounded-sm border border-line bg-surface p-1 shadow-soft">
+            <TabsTrigger value="upcoming" className="rounded-sm px-5">
+              {t("bookings.upcoming")}
+            </TabsTrigger>
+            <TabsTrigger value="past" className="rounded-sm px-5">
+              {t("bookings.past")}
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="upcoming" className="mt-5">
+            <BookingList scope="upcoming" />
+          </TabsContent>
+          <TabsContent value="past" className="mt-5">
+            <BookingList scope="past" />
+          </TabsContent>
+        </Tabs>
       </div>
-      <Tabs defaultValue="upcoming" className="mt-6">
-        <TabsList>
-          <TabsTrigger value="upcoming">{t("bookings.upcoming")}</TabsTrigger>
-          <TabsTrigger value="past">{t("bookings.past")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="upcoming">
-          <BookingList scope="upcoming" />
-        </TabsContent>
-        <TabsContent value="past">
-          <BookingList scope="past" />
-        </TabsContent>
-      </Tabs>
     </div>
   );
 }
@@ -67,9 +102,9 @@ function BookingList({ scope }: { scope: "upcoming" | "past" }) {
   });
   if (q.isLoading)
     return (
-      <div className="space-y-3">
+      <div className="grid gap-5 lg:grid-cols-2">
         {[0, 1].map((i) => (
-          <Skeleton key={i} className="h-40" />
+          <Skeleton key={i} className="h-52 rounded-none" />
         ))}
       </div>
     );
@@ -79,21 +114,23 @@ function BookingList({ scope }: { scope: "upcoming" | "past" }) {
     );
   if (!q.data?.length)
     return (
-      <EmptyState
-        icon={CalendarPlus}
-        title={scope === "upcoming" ? t("bookings.emptyUpcoming") : t("bookings.emptyPast")}
-        description={scope === "upcoming" ? t("bookings.emptyUpcomingBody") : undefined}
-        action={
-          <Button asChild>
-            <Link to="/find">{t("nav.find")}</Link>
-          </Button>
-        }
-      />
+      <div className="border border-line bg-surface py-12 shadow-soft">
+        <EmptyState
+          icon={CalendarPlus}
+          title={scope === "upcoming" ? t("bookings.emptyUpcoming") : t("bookings.emptyPast")}
+          description={scope === "upcoming" ? t("bookings.emptyUpcomingBody") : undefined}
+          action={
+            <Button asChild className="rounded-full px-6">
+              <Link to="/find">{t("nav.find")}</Link>
+            </Button>
+          }
+        />
+      </div>
     );
   return (
-    <ul className="space-y-3">
+    <ul className="grid items-stretch gap-5 lg:grid-cols-2">
       {q.data.map((b) => (
-        <li key={b.id}>
+        <li key={b.id} className="flex">
           <BookingCard b={b} />
         </li>
       ))}
@@ -101,10 +138,22 @@ function BookingList({ scope }: { scope: "upcoming" | "past" }) {
   );
 }
 
+const TOP_ACCENT: Record<string, string> = {
+  CONFIRMED: "border-t-teal",
+  COMPLETED: "border-t-teal",
+  HELD: "border-t-warning",
+  PENDING_ACCEPT: "border-t-warning",
+  CANCELLED: "border-t-line-strong",
+  DECLINED: "border-t-danger",
+  NO_SHOW: "border-t-danger",
+  REFUNDED: "border-t-line-strong",
+};
+
 function BookingCard({ b }: { b: BookingDto }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
+  const { openBooking } = useBookingModal();
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [moveOpen, setMoveOpen] = React.useState(false);
   const [reviewOpen, setReviewOpen] = React.useState(false);
@@ -147,155 +196,219 @@ function BookingCard({ b }: { b: BookingDto }) {
     onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
   });
 
+  const fullName = [b.professional.title, b.professional.fullName].filter(Boolean).join(" ");
+  const topBorder = TOP_ACCENT[b.status] ?? "border-t-teal";
+
   return (
-    <Card>
-      <div className="flex gap-4">
-        <Avatar name={b.professional.fullName} src={b.professional.photoUrl} size={52} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-start justify-between gap-2">
-            <div>
-              <p className="font-semibold text-navy">
-                {[b.professional.title, b.professional.fullName].filter(Boolean).join(" ")}
+    <article
+      className={`flex w-full flex-col justify-between border border-line border-t-4 bg-surface shadow-soft ${topBorder}`}
+    >
+      <div>
+        {/* Card header */}
+        <div className="flex items-start justify-between gap-3 border-b border-line bg-page/55 px-5 py-4">
+          <Link
+            to={`/professionals/${b.professional.slug}`}
+            className="group flex min-w-0 items-center gap-3.5"
+          >
+            <Avatar name={b.professional.fullName} src={b.professional.photoUrl} size={48} />
+            <div className="min-w-0">
+              <p className="truncate font-bold text-navy group-hover:text-teal">{fullName}</p>
+              <p className="truncate text-xs font-medium text-ink-muted">
+                {t(`types.${b.professional.type}`)}
               </p>
-              <p className="text-sm text-ink-muted">{t(`types.${b.professional.type}`)}</p>
             </div>
-            <StatusBadge family="booking" status={b.status} t={t} />
+          </Link>
+          <StatusBadge family="booking" status={b.status} t={t} className="shrink-0" />
+        </div>
+
+        {/* Card body */}
+        <div className="space-y-4 p-5">
+          <div className="grid gap-3 border border-line bg-page/35 p-3.5 sm:grid-cols-[1.2fr_1fr] sm:items-center">
+            <BookingTime startsAt={b.startsAt} className="block" />
+            <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+              <span className="inline-flex items-center gap-1.5 border border-line bg-surface px-2.5 py-1 text-xs font-medium text-ink">
+                <Icon className="h-3.5 w-3.5 text-teal" aria-hidden />
+                {t(`sessionTypes.${b.sessionType}`)}
+              </span>
+              <span className="border border-line bg-surface px-2.5 py-1 text-xs text-ink-muted">
+                {t("common.minutes", { count: b.durationMinutes })}
+              </span>
+              <span className="px-1 text-sm font-bold tabular-nums text-navy">
+                {b.price === 0 ? t("common.free") : fmtMoney(b.price, b.currency)}
+              </span>
+            </div>
           </div>
-          <BookingTime startsAt={b.startsAt} className="mt-2 block" />
-          <p className="text-sm text-ink-muted">
-            <span className="inline-flex items-center gap-1">
-              <Icon className="h-3.5 w-3.5" aria-hidden />
-              {t(`sessionTypes.${b.sessionType}`)}
-            </span>{" "}
-            · {t("common.minutes", { count: b.durationMinutes })} ·{" "}
-            {b.price === 0 ? t("common.free") : fmtMoney(b.price, b.currency)}
-          </p>
+
           {b.client.displayName && b.client.displayName.includes("(") && (
-            <p className="text-sm text-ink-muted">{b.client.displayName}</p>
+            <p className="text-xs font-medium text-ink-muted">{b.client.displayName}</p>
           )}
+
+          {b.status === "PENDING_ACCEPT" && (
+            <Alert className="rounded-none border-l-4 border-l-warning" tone="warning">
+              {t("booking.pendingAccept")}
+            </Alert>
+          )}
+          {holdValid && (
+            <Alert className="rounded-none border-l-4 border-l-warning" tone="warning" icon={Clock}>
+              {/* role=timer is not read out every second; the time is read when the reader reaches it */}
+              <span role="timer" className="font-semibold tabular-nums">
+                {t("booking.holdExpires", { time: countdown(holdLeft) })}
+              </span>
+              <span className="block">{t("bookings.holdPayHint")}</span>
+            </Alert>
+          )}
+          {holdEnded && (
+            <Alert className="rounded-none border-l-4 border-l-danger" tone="danger">
+              {t("booking.holdExpired")}
+            </Alert>
+          )}
+          {b.contact && (
+            // Every detail with its own label; the clinic and the direct phone can both be there (WEB-12)
+            <div className="border border-line bg-page/40 p-4 text-sm">
+              <p className="text-xs font-bold uppercase tracking-wider text-navy">
+                {t("bookings.contactTitle")}
+              </p>
+              <dl className="mt-2.5 space-y-2">
+                {b.contact.clinicAddress && (
+                  <ContactRow icon={MapPin} label={t("bookings.clinicAddress")}>
+                    {b.contact.clinicAddress}
+                  </ContactRow>
+                )}
+                {b.contact.clinicPhone && (
+                  <ContactRow icon={Phone} label={t("bookings.clinicPhone")}>
+                    <a href={`tel:${b.contact.clinicPhone}`} className="font-medium text-teal-dark underline">
+                      {fmtPhone(b.contact.clinicPhone)}
+                    </a>
+                  </ContactRow>
+                )}
+                {b.contact.personalPhone && b.contact.personalPhone !== b.contact.clinicPhone && (
+                  <ContactRow icon={Phone} label={t("bookings.personalPhone")}>
+                    <a
+                      href={`tel:${b.contact.personalPhone}`}
+                      className="font-medium text-teal-dark underline"
+                    >
+                      {fmtPhone(b.contact.personalPhone)}
+                    </a>
+                  </ContactRow>
+                )}
+                {b.contact.personalEmail && (
+                  <ContactRow icon={Mail} label={t("bookings.personalEmail")}>
+                    <a
+                      href={`mailto:${b.contact.personalEmail}`}
+                      className="break-all font-medium text-teal-dark underline"
+                    >
+                      {b.contact.personalEmail}
+                    </a>
+                  </ContactRow>
+                )}
+              </dl>
+            </div>
+          )}
+          {b.sessionType === "PHONE" &&
+            b.status === "CONFIRMED" &&
+            (inPhoneWindow(b) ? (
+              <PhoneSessionPanel bookingId={b.id} />
+            ) : (
+              <p className="text-sm text-ink-muted">{t("session.phoneSession")}</p>
+            ))}
         </div>
       </div>
 
-      {b.status === "PENDING_ACCEPT" && (
-        <Alert className="mt-4" tone="warning">
-          {t("booking.pendingAccept")}
-        </Alert>
-      )}
-      {holdValid && (
-        <Alert className="mt-4" tone="warning" icon={Clock}>
-          {/* role=timer is not read out every second; the time is read when the reader reaches it */}
-          <span role="timer" className="font-semibold tabular-nums">
-            {t("booking.holdExpires", { time: countdown(holdLeft) })}
-          </span>
-          <span className="block">{t("bookings.holdPayHint")}</span>
-        </Alert>
-      )}
-      {holdEnded && (
-        <Alert className="mt-4" tone="danger">
-          {t("booking.holdExpired")}
-        </Alert>
-      )}
-      {b.contact && (
-        // Every detail with its own label; the clinic and the direct phone can both be there (WEB-12)
-        <div className="mt-4 rounded-card bg-page p-4 text-sm">
-          <p className="font-semibold text-navy">{t("bookings.contactTitle")}</p>
-          <dl className="mt-2 space-y-2">
-            {b.contact.clinicAddress && (
-              <ContactRow icon={MapPin} label={t("bookings.clinicAddress")}>
-                {b.contact.clinicAddress}
-              </ContactRow>
-            )}
-            {b.contact.clinicPhone && (
-              <ContactRow icon={Phone} label={t("bookings.clinicPhone")}>
-                <a href={`tel:${b.contact.clinicPhone}`} className="text-teal-dark underline">
-                  {fmtPhone(b.contact.clinicPhone)}
-                </a>
-              </ContactRow>
-            )}
-            {b.contact.personalPhone && b.contact.personalPhone !== b.contact.clinicPhone && (
-              <ContactRow icon={Phone} label={t("bookings.personalPhone")}>
-                <a href={`tel:${b.contact.personalPhone}`} className="text-teal-dark underline">
-                  {fmtPhone(b.contact.personalPhone)}
-                </a>
-              </ContactRow>
-            )}
-            {b.contact.personalEmail && (
-              <ContactRow icon={Mail} label={t("bookings.personalEmail")}>
-                <a href={`mailto:${b.contact.personalEmail}`} className="break-all text-teal-dark underline">
-                  {b.contact.personalEmail}
-                </a>
-              </ContactRow>
-            )}
-          </dl>
-        </div>
-      )}
-      {b.sessionType === "PHONE" &&
-        b.status === "CONFIRMED" &&
-        (inPhoneWindow(b) ? (
-          <PhoneSessionPanel bookingId={b.id} />
-        ) : (
-          <p className="mt-3 text-sm text-ink-muted">{t("session.phoneSession")}</p>
-        ))}
-
-      <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-4">
+      {/* Footer actions */}
+      <div className="flex flex-wrap items-center gap-2 border-t border-line bg-page/30 px-5 py-3.5">
         {canJoin && (
-          <Button asChild>
-            <Link to={`/session/${b.id}`}>{t("bookings.join")}</Link>
+          <Button asChild size="sm" className="rounded-full px-5">
+            <Link to={`/session/${b.id}`}>
+              {t("bookings.join")}
+              <ArrowRight className="h-4 w-4" aria-hidden />
+            </Link>
           </Button>
         )}
         {confirmedOnline && now < opensAt && (
-          <span className="self-center text-sm text-ink-muted">
+          <span className="self-center text-xs font-medium text-ink-muted">
             {minutesToOpen <= 60
               ? t("bookings.joinOpensIn", { minutes: minutesToOpen })
               : t("bookings.joinSoon")}
           </span>
         )}
         {holdValid && (
-          <Button onClick={() => payNow.mutate()} loading={payNow.isPending}>
+          <Button
+            size="sm"
+            className="rounded-full px-5"
+            onClick={() => payNow.mutate()}
+            loading={payNow.isPending}
+          >
             {t("bookings.payNow")}
           </Button>
         )}
         {holdEnded && (
-          <Button asChild>
-            <Link to={`/book/${b.professional.slug}`}>{t("booking.confirmFindAnother")}</Link>
+          <Button
+            type="button"
+            size="sm"
+            className="rounded-full px-5"
+            onClick={() => openBooking({ slug: b.professional.slug })}
+          >
+            {t("booking.confirmFindAnother")}
           </Button>
         )}
         {b.canReschedule && (
-          <Button variant="secondary" onClick={() => setMoveOpen(true)}>
+          <Button variant="secondary" size="sm" className="rounded-full" onClick={() => setMoveOpen(true)}>
             {t("bookings.reschedule")}
           </Button>
         )}
         {b.canCancel && (
-          <Button variant="ghost" onClick={() => setCancelOpen(true)}>
+          <Button variant="ghost" size="sm" className="rounded-full" onClick={() => setCancelOpen(true)}>
             {t("bookings.cancel")}
           </Button>
         )}
         {b.status === "COMPLETED" && (
           <>
             {!b.reviewed && (
-              <Button variant="secondary" onClick={() => setReviewOpen(true)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="rounded-full"
+                onClick={() => setReviewOpen(true)}
+              >
                 {t("bookings.review")}
               </Button>
             )}
             {b.followUpUntil && (
-              <Button asChild variant="secondary">
-                <Link to={`/book/${b.professional.slug}?followUp=1`}>{t("bookings.followUp")}</Link>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="rounded-full"
+                onClick={() => openBooking({ slug: b.professional.slug, followUp: true })}
+              >
+                {t("bookings.followUp")}
               </Button>
             )}
             {b.followUpUntil && (
-              <span className="self-center text-sm text-ink-muted">
+              <span className="self-center text-xs text-ink-muted">
                 {t("bookings.followUpUntil", { date: fmt.date(b.followUpUntil) })}
               </span>
             )}
           </>
         )}
         {["COMPLETED", "CANCELLED", "NO_SHOW", "REFUNDED"].includes(b.status) && (
-          <Button asChild variant="ghost">
-            <Link to={`/book/${b.professional.slug}`}>{t("bookings.rebook")}</Link>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="rounded-full"
+            onClick={() => openBooking({ slug: b.professional.slug })}
+          >
+            {t("bookings.rebook")}
           </Button>
         )}
         {b.canUnlockContact && !b.contact?.personalPhone && (
-          <Button variant="ghost" size="sm" onClick={() => unlock.mutate()} className="text-ink-muted">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => unlock.mutate()}
+            className="rounded-full text-ink-muted"
+          >
             {t("bookings.contactTitle")}
           </Button>
         )}
@@ -336,7 +449,7 @@ function BookingCard({ b }: { b: BookingDto }) {
       {reviewOpen && b.sessionId && (
         <ReviewDialog sessionId={b.sessionId} onClose={() => setReviewOpen(false)} />
       )}
-    </Card>
+    </article>
   );
 }
 

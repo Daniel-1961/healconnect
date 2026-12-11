@@ -30,6 +30,7 @@ import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AuthModalProvider, useAuthModal } from "../../features/auth/auth-modal";
+import { BookingModalProvider } from "../../features/booking/booking-modal";
 import { useAuth } from "../../features/auth/auth-context";
 import { NotificationsModal } from "../../features/notifications/NotificationsPage";
 import { useUnreadCount } from "../../features/notifications/hooks";
@@ -245,7 +246,9 @@ function AccountMenu() {
 export function AppLayout() {
   return (
     <AuthModalProvider>
-      <AppLayoutInner />
+      <BookingModalProvider>
+        <AppLayoutInner />
+      </BookingModalProvider>
     </AuthModalProvider>
   );
 }

@@ -33,6 +33,7 @@ import { useSeo } from "../../lib/seo";
 import { useBottomBar } from "../../lib/useBottomBar";
 import { NotFoundPage } from "../../pages/NotFoundPage";
 import { useAuth } from "../auth/auth-context";
+import { useBookingModal } from "../booking/booking-modal";
 import { useFavorites, useToggleFavorite } from "./favorites";
 import { useCurrency } from "./useProCard";
 
@@ -42,6 +43,7 @@ export default function ProfilePage() {
   const currency = useCurrency();
   const f = useFormat();
   const { user } = useAuth();
+  const { openBooking } = useBookingModal();
   const q = useQuery({
     queryKey: ["professional", slug, i18n.language],
     queryFn: () => api.get<ProfessionalProfileDto>(`/professionals/${slug}`),
@@ -88,7 +90,6 @@ export default function ProfilePage() {
     .flatMap((d) => d.slots.map((s) => ({ ...s, ethiopian: d.ethiopianDate })))
     .slice(0, 6);
   const fullName = [p.title, p.fullName].filter(Boolean).join(" ");
-  const bookHref = `/book/${p.slug}`;
   const languageNames = p.languages.map((l) => t(`languages.${l}`)).join(", ");
 
   const groupedFees = (() => {
@@ -153,8 +154,13 @@ export default function ProfilePage() {
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5 sm:mt-0 sm:shrink-0 sm:flex-col sm:items-stretch">
-              <Button asChild size="sm" className="rounded-full px-5 sm:min-w-[164px]">
-                <Link to={bookHref}>{t("profile.book")}</Link>
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => openBooking({ slug: p.slug })}
+                className="rounded-full px-5 sm:min-w-[164px]"
+              >
+                {t("profile.book")}
               </Button>
               {user?.role === "CLIENT" && (
                 <Button
@@ -334,9 +340,17 @@ export default function ProfilePage() {
                       </div>
                       <div className="grid grid-cols-2 gap-2">
                         {fees.map((fee) => (
-                          <Link
+                          <button
                             key={fee.id}
-                            to={`${bookHref}?type=${fee.sessionType}&len=${fee.durationMinutes}&cur=${currency}`}
+                            type="button"
+                            onClick={() =>
+                              openBooking({
+                                slug: p.slug,
+                                initialType: fee.sessionType,
+                                initialDuration: fee.durationMinutes,
+                                initialCurrency: currency,
+                              })
+                            }
                             className="flex min-h-touch flex-col justify-center border border-line bg-surface px-3 py-2 text-left transition-colors hover:border-teal hover:bg-teal-soft/50"
                           >
                             <span className="text-xs font-medium text-ink-muted">
@@ -347,7 +361,7 @@ export default function ProfilePage() {
                               currency={currency}
                               className="text-sm font-bold text-navy"
                             />
-                          </Link>
+                          </button>
                         ))}
                       </div>
                     </div>
@@ -451,9 +465,10 @@ export default function ProfilePage() {
                 <ul className="grid grid-cols-2 gap-2">
                   {nextSlots.map((s) => (
                     <li key={s.startsAt}>
-                      <Link
-                        to={`${bookHref}?start=${encodeURIComponent(s.startsAt)}`}
-                        className="block border border-line bg-page/50 px-2 py-2 text-center text-sm transition-colors hover:border-teal hover:bg-teal-soft/50"
+                      <button
+                        type="button"
+                        onClick={() => openBooking({ slug: p.slug, start: s.startsAt })}
+                        className="block w-full border border-line bg-page/50 px-2 py-2 text-center text-sm transition-colors hover:border-teal hover:bg-teal-soft/50"
                       >
                         <span className="block whitespace-nowrap font-semibold text-navy">
                           {f.time(s.startsAt)}
@@ -462,7 +477,7 @@ export default function ProfilePage() {
                           <span className="block text-xs text-ink-muted">{f.ethClock(s.startsAt)}</span>
                         )}
                         <span className="block text-xs text-ink-muted">{f.day(s.startsAt)}</span>
-                      </Link>
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -486,8 +501,14 @@ export default function ProfilePage() {
                 <span>{t("profile.locationCityOnly")}</span>
               </p>
 
-              <Button asChild size="lg" block className="mt-4 hidden rounded-full lg:inline-flex">
-                <Link to={bookHref}>{t("profile.book")}</Link>
+              <Button
+                type="button"
+                size="lg"
+                block
+                className="mt-4 hidden rounded-full lg:inline-flex"
+                onClick={() => openBooking({ slug: p.slug })}
+              >
+                {t("profile.book")}
               </Button>
             </div>
             <div className="h-1.5 w-full bg-inverse" aria-hidden />
@@ -497,8 +518,14 @@ export default function ProfilePage() {
 
       {/* Sticky book button on phones; the crisis button floats above it (WEB-23) */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 p-3 backdrop-blur lg:hidden">
-        <Button asChild size="lg" block className="rounded-full">
-          <Link to={bookHref}>{t("profile.book")}</Link>
+        <Button
+          type="button"
+          size="lg"
+          block
+          className="rounded-full"
+          onClick={() => openBooking({ slug: p.slug })}
+        >
+          {t("profile.book")}
         </Button>
       </div>
     </div>

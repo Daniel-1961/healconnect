@@ -16,6 +16,7 @@ import {
   Clock,
   FileText,
   Info,
+  type LucideIcon,
   MessageCircle,
   Star,
   Video,
@@ -42,7 +43,7 @@ const TONE_BOX: Record<EventTone, string> = {
 };
 
 function eventMeta(event: string): {
-  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  icon: LucideIcon;
   tone: EventTone;
 } {
   if (event === "session_starting") return { icon: Video, tone: "teal" };
