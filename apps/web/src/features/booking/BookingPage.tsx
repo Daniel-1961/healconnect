@@ -173,9 +173,11 @@ export default function BookingPage() {
           />
         </div>
 
-        {/* 2-column step workspace + live summary sidebar */}
-        <div className="grid items-start gap-6 lg:grid-cols-[1.5fr_360px]">
-          <div className="border border-line border-t-4 border-t-teal bg-surface shadow-soft">
+        {/* 2-column step workspace + live summary sidebar. minmax(0, …) and min-w-0 keep wide content
+            (the scrolling day strip) inside the card; without them the column grows and the page gets
+            wider than a phone screen. */}
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_360px]">
+          <div className="min-w-0 border border-line border-t-4 border-t-teal bg-surface shadow-soft">
             <div className="flex items-center gap-3 border-b border-line bg-page/60 px-6 py-4">
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal text-xs font-bold text-white">
                 {step + 1}
