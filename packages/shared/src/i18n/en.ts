@@ -999,6 +999,7 @@ export const en = {
     // Facility admin and platform admin
     myFacility: "My facility",
     details: "Details",
+    staffTab: "Staff",
     staffList: "Staff list",
     addStaff: "Add professional",
     addStaffHint: "Their email or profile link. Only approved professionals can be added.",
@@ -1272,6 +1273,11 @@ export const en = {
     title: "Notifications",
     empty: "No notifications",
     markAllRead: "Mark all as read",
+    unreadCount: "{{count}} unread",
+    selectPrompt: "Select a notification to read its full details.",
+    open: "Open details",
+    unreadLabel: "Unread",
+    readLabel: "Read",
   },
   review: {
     star_one: "{{count}} star",

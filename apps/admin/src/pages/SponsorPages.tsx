@@ -6,7 +6,6 @@ import {
   Alert,
   Badge,
   Button,
-  Card,
   Checkbox,
   ConfirmDialog,
   Dialog,
@@ -24,7 +23,21 @@ import {
   useToast,
 } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
+import {
+  BarChart3,
+  CalendarClock,
+  CalendarCheck,
+  HeartHandshake,
+  Info,
+  KeyRound,
+  Layers,
+  type LucideIcon,
+  Plus,
+  ShieldCheck,
+  TicketPercent,
+  Users,
+  Wallet,
+} from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { DataTable } from "../components/DataTable";
@@ -101,68 +114,96 @@ function Applications() {
     },
   });
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <Field label={t("admin.status")}>
-          <Select value={status} onChange={(e) => setStatus(e.target.value as Application["status"])}>
-            {(["PENDING", "APPROVED", "REJECTED"] as const).map((s) => (
-              <option key={s} value={s}>
-                {t(`sponsor.status.${s}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <p className="text-sm text-ink-muted">{t("sponsorAdmin.noClientData")}</p>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border border-line bg-surface p-4 shadow-soft">
+        <div className="w-48">
+          <Field label={t("admin.status")}>
+            <Select value={status} onChange={(e) => setStatus(e.target.value as Application["status"])}>
+              {(["PENDING", "APPROVED", "REJECTED"] as const).map((s) => (
+                <option key={s} value={s}>
+                  {t(`sponsor.status.${s}`)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <p className="flex items-center gap-2 text-xs font-medium text-ink-muted">
+          <ShieldCheck className="h-4 w-4 shrink-0 text-teal" aria-hidden />
+          <span>{t("sponsorAdmin.noClientData")}</span>
+        </p>
       </div>
       {q.isLoading ? (
         <Spinner label={t("common.loading")} />
       ) : q.isError && !q.data ? (
         <LoadError onRetry={q.refetch} />
       ) : !q.data?.length ? (
-        <EmptyState title={t("sponsorAdmin.noRequests")} />
+        <div className="border border-line bg-surface py-10 shadow-soft">
+          <EmptyState title={t("sponsorAdmin.noRequests")} />
+        </div>
       ) : (
-        <ul className="space-y-2">
-          {q.data.map((a) => (
-            <li key={a.id}>
-              <Card className="space-y-2 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium text-navy">
-                    {a.programName} <span className="text-sm font-normal text-ink-muted">· {a.sponsor}</span>
-                  </p>
-                  <span className="text-sm text-ink-muted">{formatDate(a.createdAt)}</span>
-                </div>
-                <p className="whitespace-pre-wrap text-ink">{a.reason}</p>
-                {a.status === "PENDING" ? (
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        decide.reset();
-                        setDeciding({ id: a.id, approve: true, program: a.programName });
-                      }}
-                    >
-                      {t("admin.approve")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        decide.reset();
-                        setDeciding({ id: a.id, approve: false, program: a.programName });
-                      }}
-                    >
-                      {t("admin.reject")}
-                    </Button>
+        <ul className="grid items-stretch gap-4 lg:grid-cols-2">
+          {q.data.map((a) => {
+            const topAccent =
+              a.status === "APPROVED"
+                ? "border-t-teal"
+                : a.status === "PENDING"
+                  ? "border-t-warning"
+                  : "border-t-line-strong";
+            return (
+              <li key={a.id} className="flex">
+                <article
+                  className={`flex w-full flex-col justify-between border border-line border-t-4 bg-surface shadow-soft ${topAccent}`}
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-page/55 px-4 py-3">
+                      <p className="font-bold text-navy">
+                        {a.programName}{" "}
+                        <span className="text-xs font-medium text-ink-muted">· {a.sponsor}</span>
+                      </p>
+                      <span className="text-xs text-ink-muted">{formatDate(a.createdAt)}</span>
+                    </div>
+                    <div className="p-4">
+                      <p className="whitespace-pre-wrap border-l-2 border-l-teal/40 bg-page/40 px-3 py-2 text-sm text-ink">
+                        {a.reason}
+                      </p>
+                    </div>
                   </div>
-                ) : (
-                  <Badge tone={a.status === "APPROVED" ? "success" : "neutral"}>
-                    {t(`sponsor.status.${a.status}`)}{" "}
-                    {a.status === "APPROVED" && `· ${t("sponsorAdmin.used", { count: a.sessionsUsed })}`}
-                  </Badge>
-                )}
-              </Card>
-            </li>
-          ))}
+                  <div className="flex items-center justify-between gap-2 border-t border-line bg-page/30 px-4 py-3">
+                    {a.status === "PENDING" ? (
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          className="rounded-full px-4"
+                          onClick={() => {
+                            decide.reset();
+                            setDeciding({ id: a.id, approve: true, program: a.programName });
+                          }}
+                        >
+                          {t("admin.approve")}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          className="rounded-full px-4"
+                          onClick={() => {
+                            decide.reset();
+                            setDeciding({ id: a.id, approve: false, program: a.programName });
+                          }}
+                        >
+                          {t("admin.reject")}
+                        </Button>
+                      </div>
+                    ) : (
+                      <Badge tone={a.status === "APPROVED" ? "success" : "neutral"}>
+                        {t(`sponsor.status.${a.status}`)}{" "}
+                        {a.status === "APPROVED" && `· ${t("sponsorAdmin.used", { count: a.sessionsUsed })}`}
+                      </Badge>
+                    )}
+                  </div>
+                </article>
+              </li>
+            );
+          })}
         </ul>
       )}
       <ConfirmDialog
@@ -188,36 +229,48 @@ function Applications() {
 
 function ReportView({ report }: { report: Report }) {
   const { t } = useTranslation();
-  const tiles = [
-    { label: t("sponsorAdmin.sessionsFunded"), value: report.totals.sessionsFunded },
-    { label: t("sponsorAdmin.amountUsed"), value: etb(report.totals.amountUsedEtb) },
-    { label: t("sponsorAdmin.upcoming"), value: report.totals.upcomingSessions },
-    { label: t("sponsorAdmin.reserved"), value: etb(report.totals.reservedEtb) },
-    { label: t("sponsorAdmin.approvedClients"), value: report.approvedClients },
+  const tiles: { label: string; value: string | number; icon: LucideIcon }[] = [
+    { label: t("sponsorAdmin.sessionsFunded"), value: report.totals.sessionsFunded, icon: CalendarCheck },
+    { label: t("sponsorAdmin.amountUsed"), value: etb(report.totals.amountUsedEtb), icon: BarChart3 },
+    { label: t("sponsorAdmin.upcoming"), value: report.totals.upcomingSessions, icon: CalendarClock },
+    { label: t("sponsorAdmin.reserved"), value: etb(report.totals.reservedEtb), icon: Wallet },
+    { label: t("sponsorAdmin.approvedClients"), value: report.approvedClients, icon: Users },
   ];
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+    <div className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {tiles.map((x) => (
-          <Card key={x.label} className="p-4">
-            <p className="text-sm text-ink-muted">{x.label}</p>
-            <p className="mt-1 text-2xl font-semibold text-navy">{x.value}</p>
-          </Card>
+          <div
+            key={x.label}
+            className="flex items-start justify-between gap-2 border border-line border-t-2 border-t-teal bg-surface p-4 shadow-soft"
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">{x.label}</p>
+              <p className="mt-2 text-2xl font-bold tabular-nums text-navy">{x.value}</p>
+            </div>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-teal-soft text-teal-dark">
+              <x.icon className="h-4 w-4" aria-hidden />
+            </span>
+          </div>
         ))}
       </div>
-      <DataTable
-        rows={report.lines.map((l) => ({ ...l, id: `${l.programId}-${l.month}` }))}
-        emptyTitle={t("sponsorAdmin.noSessions")}
-        columns={[
-          { key: "month", header: t("sponsorAdmin.month"), render: (r) => r.month },
-          { key: "program", header: t("sponsorAdmin.program"), render: (r) => r.programName },
-          { key: "funded", header: t("sponsorAdmin.sessionsFunded"), render: (r) => r.sessionsFunded },
-          { key: "used", header: t("sponsorAdmin.amountUsed"), render: (r) => etb(r.amountUsedEtb) },
-          { key: "upcoming", header: t("sponsorAdmin.upcoming"), render: (r) => r.upcomingSessions },
-          { key: "reserved", header: t("sponsorAdmin.reserved"), render: (r) => etb(r.reservedEtb) },
-        ]}
-      />
-      <p className="text-sm text-ink-muted">{t("sponsorAdmin.reportPrivacy")}</p>
+      <div className="border border-line bg-surface shadow-soft">
+        <DataTable
+          rows={report.lines.map((l) => ({ ...l, id: `${l.programId}-${l.month}` }))}
+          emptyTitle={t("sponsorAdmin.noSessions")}
+          columns={[
+            { key: "month", header: t("sponsorAdmin.month"), render: (r) => r.month },
+            { key: "program", header: t("sponsorAdmin.program"), render: (r) => r.programName },
+            { key: "funded", header: t("sponsorAdmin.sessionsFunded"), render: (r) => r.sessionsFunded },
+            { key: "used", header: t("sponsorAdmin.amountUsed"), render: (r) => etb(r.amountUsedEtb) },
+            { key: "upcoming", header: t("sponsorAdmin.upcoming"), render: (r) => r.upcomingSessions },
+            { key: "reserved", header: t("sponsorAdmin.reserved"), render: (r) => etb(r.reservedEtb) },
+          ]}
+        />
+      </div>
+      <Alert tone="info" icon={Info} className="rounded-none border-l-4 border-l-teal">
+        {t("sponsorAdmin.reportPrivacy")}
+      </Alert>
     </div>
   );
 }
@@ -240,21 +293,37 @@ export function SponsorPortalPage() {
       <Spinner label={t("common.loading")} className="py-24" />
     );
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <h1 className="text-2xl font-bold text-navy">{me.data.name}</h1>
-        <Card className="px-4 py-2">
-          <p className="text-sm text-ink-muted">{t("sponsorAdmin.balance")}</p>
-          <p className="text-xl font-semibold text-navy">{etb(me.data.balanceEtb)}</p>
-        </Card>
-      </div>
+    <div className="space-y-6">
+      {/* Executive dark balance & portal banner */}
+      <header className="flex flex-col justify-between gap-4 border border-white/10 bg-[#243E54] p-6 text-white shadow-soft dark:bg-[#162330] sm:flex-row sm:items-center">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#7AD3C8]">
+            <HeartHandshake className="h-4 w-4" aria-hidden />
+            {t("sponsorAdmin.portal")}
+          </span>
+          <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">{me.data.name}</h1>
+        </div>
+        <div className="border border-white/15 bg-white/10 px-5 py-3.5 backdrop-blur-sm sm:text-right">
+          <p className="text-xs font-bold uppercase tracking-wider text-[#7AD3C8]">
+            {t("sponsorAdmin.balance")}
+          </p>
+          <p className="mt-1 text-2xl font-bold tabular-nums text-white">{etb(me.data.balanceEtb)}</p>
+        </div>
+      </header>
+
       <Tabs defaultValue="report">
-        <TabsList>
-          <TabsTrigger value="report">{t("sponsorAdmin.report")}</TabsTrigger>
-          <TabsTrigger value="requests">{t("sponsorAdmin.requests")}</TabsTrigger>
-          <TabsTrigger value="programs">{t("sponsorAdmin.programs")}</TabsTrigger>
+        <TabsList className="rounded-sm border border-line bg-surface p-1 shadow-soft">
+          <TabsTrigger value="report" className="rounded-sm">
+            {t("sponsorAdmin.report")}
+          </TabsTrigger>
+          <TabsTrigger value="requests" className="rounded-sm">
+            {t("sponsorAdmin.requests")}
+          </TabsTrigger>
+          <TabsTrigger value="programs" className="rounded-sm">
+            {t("sponsorAdmin.programs")}
+          </TabsTrigger>
         </TabsList>
-        <TabsContent value="report">
+        <TabsContent value="report" className="mt-5">
           {report.data ? (
             <ReportView report={report.data} />
           ) : report.isError ? (
@@ -263,28 +332,39 @@ export function SponsorPortalPage() {
             <Spinner label={t("common.loading")} />
           )}
         </TabsContent>
-        <TabsContent value="requests">
+        <TabsContent value="requests" className="mt-5">
           <Applications />
         </TabsContent>
-        <TabsContent value="programs">
-          <ul className="space-y-2">
+        <TabsContent value="programs" className="mt-5 space-y-4">
+          <ul className="grid gap-4 md:grid-cols-2">
             {me.data.programs.map((p) => (
-              <li key={p.id}>
-                <Card className="p-4">
-                  <p className="font-medium text-navy">
-                    {p.name} {!p.isActive && <Badge>{t("sponsorAdmin.paused")}</Badge>}
-                  </p>
-                  <p className="text-sm text-ink-muted">
-                    {t("sponsorAdmin.programLine", {
-                      percent: p.subsidyPercent,
-                      count: p.maxSessionsPerClient,
-                    })}
-                  </p>
-                </Card>
+              <li
+                key={p.id}
+                className={`border border-line border-t-4 bg-surface p-5 shadow-soft ${
+                  p.isActive ? "border-t-teal" : "border-t-line-strong"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-teal-soft text-teal-dark">
+                      <Layers className="h-4 w-4" aria-hidden />
+                    </span>
+                    <p className="font-bold text-navy">{p.name}</p>
+                  </div>
+                  {!p.isActive && <Badge tone="neutral">{t("sponsorAdmin.paused")}</Badge>}
+                </div>
+                <p className="mt-3 text-sm text-ink-muted">
+                  {t("sponsorAdmin.programLine", {
+                    percent: p.subsidyPercent,
+                    count: p.maxSessionsPerClient,
+                  })}
+                </p>
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-ink-muted">{t("sponsorAdmin.changesByHealConnect")}</p>
+          <Alert tone="info" icon={Info} className="rounded-none border-l-4 border-l-teal">
+            {t("sponsorAdmin.changesByHealConnect")}
+          </Alert>
         </TabsContent>
       </Tabs>
     </div>
@@ -295,21 +375,34 @@ export function SponsorPortalPage() {
 export function SponsorsAdminPage() {
   const { t } = useTranslation();
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-bold text-navy">{t("sponsor.title")}</h1>
+    <div className="space-y-6">
+      <header className="border border-line border-l-4 border-l-teal bg-surface p-5 shadow-soft">
+        <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-teal-dark">
+          <HeartHandshake className="h-4 w-4" aria-hidden />
+          {t("admin.title")}
+        </span>
+        <h1 className="mt-1 text-2xl font-bold tracking-tight text-navy">{t("sponsor.title")}</h1>
+      </header>
+
       <Tabs defaultValue="sponsors">
-        <TabsList>
-          <TabsTrigger value="sponsors">{t("sponsorAdmin.sponsors")}</TabsTrigger>
-          <TabsTrigger value="requests">{t("sponsorAdmin.requests")}</TabsTrigger>
-          <TabsTrigger value="codes">{t("sponsorAdmin.codes")}</TabsTrigger>
+        <TabsList className="rounded-sm border border-line bg-surface p-1 shadow-soft">
+          <TabsTrigger value="sponsors" className="rounded-sm">
+            {t("sponsorAdmin.sponsors")}
+          </TabsTrigger>
+          <TabsTrigger value="requests" className="rounded-sm">
+            {t("sponsorAdmin.requests")}
+          </TabsTrigger>
+          <TabsTrigger value="codes" className="rounded-sm">
+            {t("sponsorAdmin.codes")}
+          </TabsTrigger>
         </TabsList>
-        <TabsContent value="sponsors">
+        <TabsContent value="sponsors" className="mt-5">
           <SponsorsList />
         </TabsContent>
-        <TabsContent value="requests">
+        <TabsContent value="requests" className="mt-5">
           <Applications />
         </TabsContent>
-        <TabsContent value="codes">
+        <TabsContent value="codes" className="mt-5">
           <DiscountCodes />
         </TabsContent>
       </Tabs>
@@ -334,9 +427,9 @@ function SponsorsList() {
     onError: (e) => toast({ title: errMsg(e), tone: "error" }),
   });
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       <div className="flex justify-end">
-        <Button onClick={() => setCreating(true)}>
+        <Button className="rounded-full px-5" onClick={() => setCreating(true)}>
           <Plus className="h-4 w-4" aria-hidden />
           {t("sponsorAdmin.newSponsor")}
         </Button>
@@ -346,72 +439,106 @@ function SponsorsList() {
       ) : q.isError && !q.data ? (
         <LoadError onRetry={q.refetch} />
       ) : !q.data?.length ? (
-        <EmptyState title={t("sponsorAdmin.noSponsors")} />
+        <div className="border border-line bg-surface py-10 shadow-soft">
+          <EmptyState title={t("sponsorAdmin.noSponsors")} />
+        </div>
       ) : (
-        q.data.map((s) => (
-          <Card key={s.id} className="space-y-3 p-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="text-lg font-semibold text-navy">
-                  {s.name} <Badge>{s.kind}</Badge>
-                </p>
-                <p className="text-sm text-ink-muted">{s.contactEmail}</p>
+        <div className="space-y-4">
+          {q.data.map((s) => (
+            <section
+              key={s.id}
+              className="border border-line border-t-4 border-t-teal bg-surface shadow-soft"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-line bg-page/55 p-5">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-lg font-bold text-navy">{s.name}</h2>
+                    <Badge tone="teal">{s.kind}</Badge>
+                  </div>
+                  <p className="mt-0.5 text-sm text-ink-muted">{s.contactEmail}</p>
+                </div>
+                <div className="text-end">
+                  <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                    {t("sponsorAdmin.balance")}
+                  </p>
+                  <p className="mt-0.5 text-2xl font-bold tabular-nums text-navy">{etb(s.balanceEtb)}</p>
+                </div>
               </div>
-              <div className="text-end">
-                <p className="text-sm text-ink-muted">{t("sponsorAdmin.balance")}</p>
-                <p className="text-xl font-semibold text-navy">{etb(s.balanceEtb)}</p>
+
+              <div className="space-y-4 p-5">
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" className="rounded-full px-4" onClick={() => setTopUp(s)}>
+                    <Wallet className="h-3.5 w-3.5" aria-hidden />
+                    {t("sponsorAdmin.topUp")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="rounded-full px-4"
+                    onClick={() => setProgram({ sponsor: s })}
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden />
+                    {t("sponsorAdmin.newProgram")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="rounded-full px-4"
+                    onClick={() => setReport(s)}
+                  >
+                    <BarChart3 className="h-3.5 w-3.5" aria-hidden />
+                    {t("sponsorAdmin.report")}
+                  </Button>
+                  {!s.userId && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="rounded-full px-4"
+                      onClick={() => setLogin(s)}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" aria-hidden />
+                      {t("sponsorAdmin.addLogin")}
+                    </Button>
+                  )}
+                </div>
+
+                {s.programs.length > 0 && (
+                  <ul className="divide-y divide-line border border-line bg-page/30">
+                    {s.programs.map((p) => (
+                      <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3.5">
+                        <div>
+                          <p className="font-semibold text-navy">{p.name}</p>
+                          <p className="text-xs text-ink-muted">
+                            {t("sponsorAdmin.programLine", {
+                              percent: p.subsidyPercent,
+                              count: p.maxSessionsPerClient,
+                            })}{" "}
+                            · {t("sponsorAdmin.prosCount", { count: p.professionalIds?.length ?? 0 })}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="rounded-full"
+                            onClick={() => setProgram({ sponsor: s, program: p })}
+                          >
+                            {t("sponsorAdmin.edit")}
+                          </Button>
+                          <Switch
+                            checked={p.isActive}
+                            onCheckedChange={() => toggleProgram.mutate(p)}
+                            aria-label={`${t("facility.active")}: ${p.name}`}
+                          />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" onClick={() => setTopUp(s)}>
-                {t("sponsorAdmin.topUp")}
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => setProgram({ sponsor: s })}>
-                {t("sponsorAdmin.newProgram")}
-              </Button>
-              <Button size="sm" variant="secondary" onClick={() => setReport(s)}>
-                {t("sponsorAdmin.report")}
-              </Button>
-              {!s.userId && (
-                <Button size="sm" variant="ghost" onClick={() => setLogin(s)}>
-                  {t("sponsorAdmin.addLogin")}
-                </Button>
-              )}
-            </div>
-            {s.programs.length > 0 && (
-              <ul className="divide-y divide-line rounded-card border border-line">
-                {s.programs.map((p) => (
-                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
-                    <div>
-                      <p className="font-medium">{p.name}</p>
-                      <p className="text-sm text-ink-muted">
-                        {t("sponsorAdmin.programLine", {
-                          percent: p.subsidyPercent,
-                          count: p.maxSessionsPerClient,
-                        })}{" "}
-                        · {t("sponsorAdmin.prosCount", { count: p.professionalIds?.length ?? 0 })}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => setProgram({ sponsor: s, program: p })}
-                      >
-                        {t("sponsorAdmin.edit")}
-                      </Button>
-                      <Switch
-                        checked={p.isActive}
-                        onCheckedChange={() => toggleProgram.mutate(p)}
-                        aria-label={`${t("facility.active")}: ${p.name}`}
-                      />
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Card>
-        ))
+            </section>
+          ))}
+        </div>
       )}
       {creating && <SponsorDialog onClose={() => setCreating(false)} onDone={refresh} />}
       {topUp && <TopUpDialog sponsor={topUp} onClose={() => setTopUp(null)} onDone={refresh} />}
@@ -750,54 +877,58 @@ function DiscountCodes() {
     onError: (e) => toast({ title: errMsg(e), tone: "error" }),
   });
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Alert className="flex-1">{t("sponsorAdmin.codesFunding")}</Alert>
-        <Button onClick={() => setCreating(true)}>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Alert tone="info" icon={TicketPercent} className="flex-1 rounded-none border-l-4 border-l-teal">
+          {t("sponsorAdmin.codesFunding")}
+        </Alert>
+        <Button className="rounded-full px-5" onClick={() => setCreating(true)}>
           <Plus className="h-4 w-4" aria-hidden />
           {t("sponsorAdmin.newCode")}
         </Button>
       </div>
-      <DataTable
-        rows={q.data}
-        loading={q.isLoading}
-        error={q.isError}
-        onRetry={() => void q.refetch()}
-        emptyTitle={t("sponsorAdmin.noCodes")}
-        columns={[
-          {
-            key: "code",
-            header: t("sponsor.code"),
-            render: (c) => <code className="font-semibold">{c.code}</code>,
-          },
-          {
-            key: "off",
-            header: t("sponsor.discount"),
-            render: (c) => (c.percentOff != null ? `${c.percentOff}%` : etb(c.amountOffEtb ?? 0)),
-          },
-          {
-            key: "uses",
-            header: t("sponsorAdmin.uses"),
-            render: (c) => `${c.usedCount}${c.maxUses ? ` / ${c.maxUses}` : ""}`,
-          },
-          {
-            key: "expires",
-            header: t("sponsorAdmin.expires"),
-            render: (c) => (c.expiresAt ? formatDate(c.expiresAt) : "—"),
-          },
-          {
-            key: "active",
-            header: t("facility.active"),
-            render: (c) => (
-              <Switch
-                checked={c.isActive}
-                onCheckedChange={() => toggle.mutate(c)}
-                aria-label={`${t("facility.active")}: ${c.code}`}
-              />
-            ),
-          },
-        ]}
-      />
+      <div className="border border-line bg-surface shadow-soft">
+        <DataTable
+          rows={q.data}
+          loading={q.isLoading}
+          error={q.isError}
+          onRetry={() => void q.refetch()}
+          emptyTitle={t("sponsorAdmin.noCodes")}
+          columns={[
+            {
+              key: "code",
+              header: t("sponsor.code"),
+              render: (c) => <code className="font-semibold">{c.code}</code>,
+            },
+            {
+              key: "off",
+              header: t("sponsor.discount"),
+              render: (c) => (c.percentOff != null ? `${c.percentOff}%` : etb(c.amountOffEtb ?? 0)),
+            },
+            {
+              key: "uses",
+              header: t("sponsorAdmin.uses"),
+              render: (c) => `${c.usedCount}${c.maxUses ? ` / ${c.maxUses}` : ""}`,
+            },
+            {
+              key: "expires",
+              header: t("sponsorAdmin.expires"),
+              render: (c) => (c.expiresAt ? formatDate(c.expiresAt) : "—"),
+            },
+            {
+              key: "active",
+              header: t("facility.active"),
+              render: (c) => (
+                <Switch
+                  checked={c.isActive}
+                  onCheckedChange={() => toggle.mutate(c)}
+                  aria-label={`${t("facility.active")}: ${c.code}`}
+                />
+              ),
+            },
+          ]}
+        />
+      </div>
       {creating && <CodeDialog onClose={() => setCreating(false)} />}
     </div>
   );

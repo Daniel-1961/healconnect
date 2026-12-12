@@ -29,10 +29,6 @@ import {
   Spinner,
   StatusBadge,
   Switch,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
   Textarea,
   TimeSlotPicker,
   useToast,
@@ -85,42 +81,32 @@ interface CallerSummary {
 export default function SupportPage() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const [online, setOnline] = React.useState(false);
   const status = useMutation({
     mutationFn: (v: boolean) => api.post<{ online: boolean }>("/agent/status", { online: v }),
     onSuccess: (r) => setOnline(r.online),
   });
+  const rawTab = params.get("tab");
+  const activeTab = rawTab === "tickets" || rawTab === "calls" ? rawTab : "caller";
+  const heading =
+    activeTab === "tickets"
+      ? t("cc.tabTickets")
+      : activeTab === "calls"
+        ? t("cc.tabCalls")
+        : t("cc.tabCaller");
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-navy">{t("admin.callCenter")}</h1>
+        <h1 className="text-2xl font-bold text-navy">{heading}</h1>
         {user?.role === "SUPPORT_AGENT" && (
           <Switch checked={online} onCheckedChange={(v) => status.mutate(v)} label={t("cc.available")} />
         )}
       </div>
       <CrisisBanner />
-      <Tabs
-        value={
-          ["caller", "tickets", "calls"].includes(params.get("tab") ?? "") ? params.get("tab")! : "caller"
-        }
-        onValueChange={(v) => setParams({ tab: v }, { replace: true })}
-      >
-        <TabsList>
-          <TabsTrigger value="caller">{t("cc.tabCaller")}</TabsTrigger>
-          <TabsTrigger value="tickets">{t("cc.tabTickets")}</TabsTrigger>
-          <TabsTrigger value="calls">{t("cc.tabCalls")}</TabsTrigger>
-        </TabsList>
-        <TabsContent value="caller">
-          <CallerTab />
-        </TabsContent>
-        <TabsContent value="tickets">
-          <TicketsTab />
-        </TabsContent>
-        <TabsContent value="calls">
-          <CallsTab />
-        </TabsContent>
-      </Tabs>
+      {activeTab === "caller" && <CallerTab />}
+      {activeTab === "tickets" && <TicketsTab />}
+      {activeTab === "calls" && <CallsTab />}
     </div>
   );
 }

@@ -1,49 +1,26 @@
-// Prompt 7: booking flow in 3 screens: session -> time -> review and pay.
-// The step and the choices live in the address (WEB-07), so Back, refresh and sharing the link all work.
-// The slot is held for 15 minutes when the client presses Pay (the booking is created at that moment).
-import {
-  type BookingDto,
-  type PaymentStartDto,
-  type ProfessionalProfileDto,
-  SESSION_TYPES,
-  type SessionType,
-  fmtMoney,
-} from "@healconnect/shared";
-import {
-  Alert,
-  Avatar,
-  Button,
-  Card,
-  Checkbox,
-  ErrorState,
-  Field,
-  Input,
-  RadioGroup,
-  Select,
-  Spinner,
-  Stepper,
-  Textarea,
-} from "@healconnect/ui";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Building2, Clock, Info, ShieldCheck } from "lucide-react";
+// Prompt 7: booking flow in 3 screens: session -> time -> review and pay (/book/:slug route).
+// Uses shared state and pricing from useBookingFlow.
+import { type SessionType, fmtMoney } from "@healconnect/shared";
+import { Alert, Avatar, Button, ErrorState, RadioGroup, Spinner, Stepper } from "@healconnect/ui";
+import { ArrowLeft, Building2, CalendarDays, Clock, ShieldCheck } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api, assetUrl } from "../../lib/api";
-import { BookingTime } from "./BookingTime";
-import { apiErrorMessage } from "../../lib/forms";
-import { useAuth } from "../auth/auth-context";
+import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { assetUrl } from "../../lib/api";
+import { useSeo } from "../../lib/seo";
 import { useCurrency } from "../discovery/useProCard";
+import { BookingTime } from "./BookingTime";
 import { SlotPicker } from "./SlotPicker";
-import { useSlotDays } from "./useSlots";
+import { BookingDetailsFields, useBookingFlow } from "./useBookingFlow";
+
+const FULL_WIDTH = "w-full px-4 sm:px-6 lg:px-10 xl:px-14";
 
 export default function BookingPage() {
   const { slug } = useParams();
-  const { t, i18n } = useTranslation();
-  const { user, ready } = useAuth();
+  const { t } = useTranslation();
   const location = useLocation();
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+
   // One call per change: React Router 6 keeps only the last of two quick search-param updates
   const setParam = React.useCallback(
     (patch: Record<string, string | null>, push = false) =>
@@ -60,487 +37,393 @@ export default function BookingPage() {
       ),
     [setParams],
   );
+
   const defaultCurrency = useCurrency();
   const followUp = params.get("followUp") === "1";
-
-  const pro = useQuery({
-    queryKey: ["professional", slug, i18n.language],
-    queryFn: () => api.get<ProfessionalProfileDto>(`/professionals/${slug}`),
-  });
-  const family = useQuery({
-    queryKey: ["family"],
-    queryFn: () => api.get<{ id: string; name: string }[]>("/me/family"),
-    enabled: user?.role === "CLIENT",
-  });
+  useSeo(followUp ? t("booking.followUp") : t("booking.title"));
 
   const sessionType = (params.get("type") as SessionType | null) ?? null;
   const duration = params.get("len") ? Number(params.get("len")) : null;
   const slot = params.get("start");
   const cur = params.get("cur");
   const currency: "ETB" | "USD" = cur === "USD" || cur === "ETB" ? cur : defaultCurrency;
-  const setCurrency = (c: "ETB" | "USD") => setParam({ cur: c });
-  const setSlot = (v: string | null) => setParam({ start: v });
+
   // A step needs the choices before it; an address with a later step but missing choices starts earlier
   const wanted = Math.min(2, Math.max(0, Number(params.get("step") ?? 0) || 0));
   const step = wanted >= 1 && (!sessionType || !duration) ? 0 : wanted >= 2 && !slot ? 1 : wanted;
   const setStep = (n: number) => setParam({ step: n ? String(n) : null }, true);
-  const [date, setDate] = React.useState<string | null>(null);
-  const [forWhom, setForWhom] = React.useState("me");
-  const [shareName, setShareName] = React.useState(!!user?.client?.shareRealNameByDefault);
-  const [note, setNote] = React.useState("");
-  const [secondOpinion, setSecondOpinion] = React.useState(false);
-  // Prompt 20: sponsored sessions and discount codes
-  const [sponsorshipId, setSponsorshipId] = React.useState("");
-  const [codeInput, setCodeInput] = React.useState("");
-  const [applied, setApplied] = React.useState<{ code: string; discount: number } | null>(null);
-  const [codeError, setCodeError] = React.useState<string>();
-  const sponsorships = useQuery({
-    queryKey: ["my-sponsorships"],
-    queryFn: () =>
-      api.get<
-        {
-          id: string;
-          status: string;
-          active: boolean;
-          programName: string;
-          subsidyPercent: number;
-          sessionsUsed: number;
-          maxSessions: number;
-          professionalIds: string[];
-        }[]
-      >("/me/sponsorships"),
-    enabled: user?.role === "CLIENT",
+
+  const setSelection = React.useCallback(
+    (patch: {
+      type?: SessionType | null;
+      len?: number | null;
+      start?: string | null;
+      cur?: "ETB" | "USD";
+      step?: number;
+    }) => {
+      const next: Record<string, string | null> = {};
+      if (patch.type !== undefined) next.type = patch.type;
+      if (patch.len !== undefined) next.len = patch.len === null ? null : String(patch.len);
+      if (patch.start !== undefined) next.start = patch.start;
+      if (patch.cur !== undefined) next.cur = patch.cur;
+      if (patch.step !== undefined) next.step = patch.step ? String(patch.step) : null;
+      setParam(next);
+    },
+    [setParam],
+  );
+
+  const flow = useBookingFlow({
+    slug,
+    facilityId: params.get("facility"),
+    followUp,
+    sessionType,
+    duration,
+    slot,
+    currency,
+    setSelection,
   });
-  const [error, setError] = React.useState<string>();
-  const [paying, setPaying] = React.useState(false);
+
   const errorRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => {
-    if (error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [error]);
-  // A code was checked for one session type, length and currency: any change needs a new check (WEB-09)
-  React.useEffect(() => {
-    setApplied(null);
-    setCodeError(undefined);
-  }, [sessionType, duration, currency]);
+    if (flow.error) errorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [flow.error]);
 
-  const p = pro.data;
-  // Booking at a partner facility (FR-23): ?facility=<id>
-  const facility = p?.facilities.find((f) => f.id === params.get("facility"));
-  const allowedTypes = React.useMemo<SessionType[] | null>(
-    () =>
-      facility
-        ? facility.isInternational
-          ? ["VIDEO", "VOICE", "CHAT"]
-          : ["IN_PERSON", ...(facility.offersVideoFollowUp ? (["VIDEO", "VOICE"] as const) : [])]
-        : null,
-    [facility],
-  );
-  const fees = React.useMemo(
-    () => (p ? p.fees.filter((f) => !allowedTypes || allowedTypes.includes(f.sessionType)) : []),
-    [p, allowedTypes],
-  );
-  React.useEffect(() => {
-    if (!p || sessionType) return;
-    // Pick sensible defaults: video 50 min if offered, else the first fee
-    const f =
-      fees.find(
-        (x) =>
-          x.sessionType === (facility && !facility.isInternational ? "IN_PERSON" : "VIDEO") &&
-          x.durationMinutes === 50,
-      ) ?? fees[0];
-    if (f) setParam({ type: f.sessionType, len: String(f.durationMinutes) });
-  }, [p, sessionType, fees, facility, setParam]);
-  React.useEffect(() => {
-    // International partners are paid in USD
-    if (facility?.isInternational) {
-      if (currency !== "USD") setParam({ cur: "USD" });
-      // CON-06: paying in USD means living abroad, which this professional does not accept. Clients abroad
-      // can still pay in ETB (for example through family in Ethiopia).
-    } else if (p && !p.acceptsAbroad && currency === "USD") setParam({ cur: "ETB" });
-  }, [p, currency, facility, setParam]);
-
-  const slots = useSlotDays(p?.id, duration ?? 50, facility?.id);
-  React.useEffect(() => {
-    if (!date && slots.days.length)
-      setDate(
-        (slot && slots.days.find((d) => d.slots.some((s) => s.startsAt === slot))?.date) ||
-          slots.days.find((d) => d.slots.length)?.date ||
-          slots.days[0]!.date,
-      );
-  }, [slots.days, date, slot]);
-
-  if (ready && !user)
+  if (flow.ready && !flow.user)
     return <Navigate to={`/login?from=${encodeURIComponent(location.pathname + location.search)}`} replace />;
-  if (user && user.role !== "CLIENT") return <Navigate to="/" replace />;
-  if (pro.isError)
+  if (flow.user && flow.user.role !== "CLIENT") return <Navigate to="/" replace />;
+  if (flow.pro.isError)
     return (
       <ErrorState
         headingLevel={1}
         title={t("common.errorTitle")}
         description={t("common.errorBody")}
         retryLabel={t("common.retry")}
-        onRetry={() => pro.refetch()}
+        onRetry={() => void flow.pro.refetch()}
       />
     );
-  if (!p || !user) return <Spinner label={t("common.loading")} className="py-24" />;
+  if (!flow.p || !flow.user) return <Spinner label={t("common.loading")} className="py-24" />;
 
-  const offered = SESSION_TYPES.filter((s) => fees.some((f) => f.sessionType === s));
-  const durations = fees.filter((f) => f.sessionType === sessionType).map((f) => f.durationMinutes);
-  const fee = p.fees.find((f) => f.sessionType === sessionType && f.durationMinutes === duration);
-  const basePrice = followUp ? 0 : fee ? (currency === "USD" ? fee.priceUsd : fee.priceEtb) : 0;
-  const canUseSpecial = !followUp && !facility && !secondOpinion && basePrice > 0;
-  const eligible = (sponsorships.data ?? []).filter(
-    (x) =>
-      x.status === "APPROVED" &&
-      x.active &&
-      x.sessionsUsed < x.maxSessions &&
-      x.professionalIds.includes(p.id),
-  );
-  const sponsorship =
-    canUseSpecial && currency === "ETB" ? eligible.find((x) => x.id === sponsorshipId) : undefined;
-  const sponsorCover = sponsorship ? Math.round((basePrice * sponsorship.subsidyPercent) / 100) : 0;
-  const discount = canUseSpecial && !sponsorship && applied ? applied.discount : 0;
-  // Never below zero, whatever the code and the sponsorship add up to
-  const price = Math.max(0, basePrice - sponsorCover - discount);
-  const applyCode = async () => {
-    setCodeError(undefined);
-    try {
-      const r = await api.post<{ code: string; discount: number }>("/discount-codes/check", {
-        code: codeInput,
-        professionalId: p.id,
-        sessionType,
-        durationMinutes: duration,
-        currency,
-      });
-      setApplied({ code: r.code, discount: r.discount });
-    } catch (e) {
-      setApplied(null);
-      setCodeError(apiErrorMessage(t, e));
-    }
-  };
+  const p = flow.p;
   const steps = [t("booking.stepType"), t("booking.stepTime"), t("booking.stepReview")];
-
-  const pay = async () => {
-    if (!slot || !sessionType || !duration) return;
-    setPaying(true);
-    setError(undefined);
-    try {
-      const b = await api.post<BookingDto>("/bookings", {
-        professionalId: p.id,
-        sessionType,
-        durationMinutes: duration,
-        startsAt: slot,
-        currency,
-        familyMemberId: forWhom === "me" ? undefined : forWhom,
-        shareRealName: shareName,
-        isFollowUp: followUp,
-        clientNote: note || undefined,
-        secondOpinion: !followUp && !facility && secondOpinion,
-        facilityId: facility?.id,
-        sponsorshipId: sponsorship?.id,
-        discountCode: discount > 0 ? applied?.code : undefined,
-      });
-      if (b.status !== "HELD") {
-        navigate(`/bookings/${b.id}/confirmed`, { replace: true });
-        return;
-      }
-      const start = await api.post<PaymentStartDto>("/payments/start", { bookingId: b.id });
-      if (start.checkoutUrl) window.location.assign(start.checkoutUrl);
-      // No checkout URL: the earlier checkout for this hold was already paid
-      else if (start.status === "SUCCESSFUL") navigate(`/bookings/${b.id}/confirmed`, { replace: true });
-    } catch (e) {
-      const code = (e as { code?: string }).code;
-      if (code === "SLOT_TAKEN" || code === "SLOT_UNAVAILABLE") {
-        setError(t("booking.slotTaken"));
-        setParam({ start: null, step: "1" });
-        void slots.refetch();
-      } else setError(apiErrorMessage(t, e));
-    } finally {
-      setPaying(false);
-    }
-  };
+  const fullName = [p.title, p.fullName].filter(Boolean).join(" ");
 
   return (
-    <div className="hc-container max-w-2xl py-6 sm:py-10">
-      <div className="flex items-center gap-3">
-        <Avatar name={p.fullName} src={assetUrl(p.photoUrl)} size={48} />
-        <div>
-          <h1 className="text-xl font-bold text-navy">
-            {followUp ? t("booking.followUp") : t("booking.title")}
-          </h1>
-          <p className="text-sm text-ink-muted">
-            {[p.title, p.fullName].filter(Boolean).join(" ")} · {t(`types.${p.type}`)}
-          </p>
-          {facility && (
-            <p className="mt-1 flex items-center gap-1.5 text-sm font-medium text-teal">
-              <Building2 className="h-4 w-4" aria-hidden />
-              {t("booking.atFacility", { name: facility.name })}
-            </p>
-          )}
-        </div>
-      </div>
-      <div className="mt-6">
-        <Stepper label={t("booking.title")} steps={steps} current={step} />
-      </div>
-      <Card className="mt-6 space-y-5 sm:p-6">
-        {step === 0 && (
-          <>
-            <h2 className="text-lg font-semibold text-navy">{t("booking.chooseType")}</h2>
-            <RadioGroup
-              layout="cards"
-              aria-label={t("booking.chooseType")}
-              value={sessionType ?? undefined}
-              onValueChange={(v) => {
-                const ds = p.fees.filter((f) => f.sessionType === v).map((f) => f.durationMinutes);
-                const len = ds.includes(duration ?? -1) ? duration : (ds[0] ?? null);
-                setParam({ type: v, len: len ? String(len) : null, start: null });
-              }}
-              options={offered.map((s) => {
-                const min = Math.min(
-                  ...p.fees
-                    .filter((f) => f.sessionType === s)
-                    .map((f) => (currency === "USD" ? f.priceUsd : f.priceEtb)),
-                );
-                return {
-                  value: s,
-                  label: `${t(`sessionTypes.${s}`)} · ${followUp ? t("common.free") : `${t("common.from")} ${fmtMoney(min, currency)}`}`,
-                  description: t(`sessionTypeHints.${s}`),
-                };
-              })}
-            />
-            {durations.length > 1 && (
-              <Field label={t("booking.chooseDuration")}>
-                <Select
-                  value={duration ?? ""}
-                  onChange={(e) => setParam({ len: e.target.value, start: null })}
-                >
-                  {durations.map((d) => (
-                    <option key={d} value={d}>
-                      {t("common.minutes", { count: d })}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            )}
-            {p.acceptsAbroad && !followUp && !facility?.isInternational && (
-              <Field label={t("booking.payCurrency")}>
-                <Select value={currency} onChange={(e) => setCurrency(e.target.value as "ETB" | "USD")}>
-                  <option value="ETB">ETB</option>
-                  <option value="USD">USD</option>
-                </Select>
-              </Field>
-            )}
-          </>
-        )}
-
-        {step === 1 && (
-          <>
-            <h2 className="text-lg font-semibold text-navy">{t("booking.chooseTime")}</h2>
-            <SlotPicker slots={slots} date={date} onDate={setDate} slot={slot} onSlot={setSlot} />
-          </>
-        )}
-
-        {step === 2 && slot && sessionType && duration && (
-          <>
-            <h2 className="text-lg font-semibold text-navy">{t("booking.review")}</h2>
-            <dl className="divide-y divide-line rounded-card border border-line">
-              <Row
-                label={t("booking.professional")}
-                value={[p.title, p.fullName].filter(Boolean).join(" ")}
+    <div>
+      {/* Full-width dark clinical header */}
+      <section className="relative overflow-hidden bg-inverse text-inverse-fg">
+        <svg
+          viewBox="0 0 1440 200"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        >
+          <polygon points="0,200 420,70 940,175 1440,45 1440,200" className="fill-teal/15" />
+          <polygon points="0,200 280,140 760,200 1220,95 1440,150 1440,200" className="fill-white/5" />
+        </svg>
+        <div className={`relative py-7 sm:py-9 ${FULL_WIDTH}`}>
+          <Link
+            to={`/professionals/${p.slug}`}
+            className="inline-flex min-h-touch items-center gap-1.5 text-xs font-semibold text-white/80 transition-colors hover:text-white"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
+            {t("booking.backToProfile")}
+          </Link>
+          <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-4">
+              <Avatar
+                name={p.fullName}
+                src={assetUrl(p.photoUrl)}
+                size={56}
+                className="shrink-0 ring-2 ring-white/25"
               />
-              <Row label={t("booking.when")} value={<BookingTime startsAt={slot} />} />
+              <div className="min-w-0">
+                <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                  {followUp ? t("booking.followUp") : t("booking.title")}
+                </h1>
+                <p className="mt-0.5 text-sm text-white/80">
+                  {fullName} · {t(`types.${p.type}`)}
+                </p>
+                {flow.facility && (
+                  <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium text-[#7AD3C8]">
+                    <Building2 className="h-3.5 w-3.5" aria-hidden />
+                    {t("booking.atFacility", { name: flow.facility.name })}
+                  </p>
+                )}
+              </div>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-white/20 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white sm:self-center">
+              <CalendarDays className="h-3.5 w-3.5 text-[#7AD3C8]" aria-hidden />
+              <span>
+                {step + 1} / {steps.length} · {steps[step]}
+              </span>
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <div className={`py-7 sm:py-8 ${FULL_WIDTH}`}>
+        {/* Top stepper bar */}
+        <div className="mb-6 border border-line bg-surface p-4 shadow-soft sm:px-6">
+          <Stepper
+            label={t("booking.title")}
+            steps={steps}
+            current={step}
+            canSelect={(i) => i < step}
+            onSelect={(i) => setStep(i)}
+          />
+        </div>
+
+        {/* 2-column step workspace + live summary sidebar. minmax(0, …) and min-w-0 keep wide content
+            (the scrolling day strip) inside the card; without them the column grows and the page gets
+            wider than a phone screen. */}
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1.5fr)_360px]">
+          <div className="min-w-0 border border-line border-t-4 border-t-teal bg-surface shadow-soft">
+            <div className="flex items-center gap-3 border-b border-line bg-page/60 px-6 py-4">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-teal text-xs font-bold text-white">
+                {step + 1}
+              </span>
+              <h2 className="text-lg font-bold text-navy">
+                {step === 0
+                  ? t("booking.chooseType")
+                  : step === 1
+                    ? t("booking.chooseTime")
+                    : t("booking.review")}
+              </h2>
+            </div>
+
+            <div className="space-y-6 p-5 sm:p-6">
+              {step === 0 && (
+                <>
+                  <RadioGroup
+                    layout="cards"
+                    aria-label={t("booking.chooseType")}
+                    className="grid gap-3 sm:grid-cols-2 [&>button]:rounded-none"
+                    value={sessionType ?? undefined}
+                    onValueChange={(v) => {
+                      const ds = p.fees.filter((f) => f.sessionType === v).map((f) => f.durationMinutes);
+                      const len = ds.includes(duration ?? -1) ? duration : (ds[0] ?? null);
+                      setParam({ type: v, len: len ? String(len) : null, start: null });
+                    }}
+                    options={flow.offered.map((s) => {
+                      const min = Math.min(
+                        ...p.fees
+                          .filter((f) => f.sessionType === s)
+                          .map((f) => (currency === "USD" ? f.priceUsd : f.priceEtb)),
+                      );
+                      return {
+                        value: s,
+                        label: `${t(`sessionTypes.${s}`)} · ${followUp ? t("common.free") : `${t("common.from")} ${fmtMoney(min, currency)}`}`,
+                        description: t(`sessionTypeHints.${s}`),
+                      };
+                    })}
+                  />
+
+                  {(flow.durations.length > 1 ||
+                    (p.acceptsAbroad && !followUp && !flow.facility?.isInternational)) && (
+                    <div className="grid gap-5 border-t border-line pt-5 sm:grid-cols-2">
+                      {flow.durations.length > 1 && (
+                        <div>
+                          <p className="hc-label">{t("booking.chooseDuration")}</p>
+                          <div className="mt-1.5 flex flex-wrap gap-2">
+                            {flow.durations.map((d) => {
+                              const active = duration === d;
+                              return (
+                                <button
+                                  key={d}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => setParam({ len: String(d), start: null })}
+                                  className={`min-h-touch rounded-full border px-4 text-sm font-medium transition-colors ${
+                                    active
+                                      ? "border-teal bg-teal text-on-teal"
+                                      : "border-line-strong bg-surface text-ink hover:border-teal"
+                                  }`}
+                                >
+                                  {t("common.minutes", { count: d })}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {p.acceptsAbroad && !followUp && !flow.facility?.isInternational && (
+                        <div>
+                          <p className="hc-label">{t("booking.payCurrency")}</p>
+                          <div className="mt-1.5 inline-flex rounded-full border border-line-strong bg-page p-1">
+                            {(["ETB", "USD"] as const).map((c) => {
+                              const active = currency === c;
+                              return (
+                                <button
+                                  key={c}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => setSelection({ cur: c })}
+                                  className={`min-h-[36px] rounded-full px-4 text-sm font-semibold transition-colors ${
+                                    active ? "bg-teal text-on-teal" : "text-ink-muted hover:text-navy"
+                                  }`}
+                                >
+                                  {c}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+
+              {step === 1 && (
+                <SlotPicker
+                  slots={flow.slots}
+                  date={flow.date}
+                  onDate={flow.setDate}
+                  slot={slot}
+                  onSlot={(s) => setSelection({ start: s })}
+                />
+              )}
+
+              {step === 2 && slot && sessionType && duration && (
+                <BookingDetailsFields
+                  flow={flow}
+                  currency={currency}
+                  followUp={followUp}
+                  setCurrency={(c) => setSelection({ cur: c })}
+                />
+              )}
+
+              {/* Errors sit next to the button that caused them (WEB-07) */}
+              <div ref={errorRef} aria-live="assertive">
+                {flow.error && (
+                  <Alert tone="danger" className="rounded-none">
+                    {flow.error}
+                  </Alert>
+                )}
+              </div>
+            </div>
+
+            {/* Footer step navigation */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-page/40 px-5 py-4 sm:px-6">
+              <div>
+                {step > 0 && (
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    className="rounded-full"
+                    onClick={() => setStep(step - 1)}
+                  >
+                    {t("common.back")}
+                  </Button>
+                )}
+              </div>
+              <div className="flex flex-1 justify-end sm:flex-initial">
+                {step === 0 && (
+                  <Button
+                    size="lg"
+                    className="w-full rounded-full px-8 sm:w-auto"
+                    disabled={!sessionType || !duration}
+                    onClick={() => setStep(1)}
+                  >
+                    {t("common.continue")}
+                  </Button>
+                )}
+                {step === 1 && (
+                  <Button
+                    size="lg"
+                    className="w-full rounded-full px-8 sm:w-auto"
+                    disabled={!slot}
+                    onClick={() => setStep(2)}
+                  >
+                    {t("common.continue")}
+                  </Button>
+                )}
+                {step === 2 && (
+                  <Button
+                    size="lg"
+                    className="w-full rounded-full px-8 sm:w-auto"
+                    loading={flow.paying}
+                    onClick={() => void flow.pay()}
+                  >
+                    {flow.payButtonLabel}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Sticky Live Booking Summary Rail */}
+          <aside className="border border-line bg-surface shadow-soft lg:sticky lg:top-24">
+            <div className="bg-[#243E54] px-5 py-4 text-white dark:bg-[#162330]">
+              <p className="text-[11px] font-bold uppercase tracking-widest text-[#7AD3C8]">
+                {t("booking.review")}
+              </p>
+              <p className="mt-1 truncate text-base font-bold text-white">{fullName}</p>
+            </div>
+            <dl className="divide-y divide-line text-sm">
               <Row
                 label={t("booking.sessionType")}
-                value={`${t(`sessionTypes.${sessionType}`)} · ${t("common.minutes", { count: duration })}`}
-              />
-              <Row
-                label={t("booking.price")}
                 value={
-                  <span className="text-lg font-bold">
-                    {price === 0 ? t("common.free") : fmtMoney(price, currency)}
-                  </span>
+                  sessionType && duration
+                    ? `${t(`sessionTypes.${sessionType}`)} · ${t("common.minutes", { count: duration })}`
+                    : "—"
                 }
               />
-              {(sponsorCover > 0 || discount > 0) && (
+              <Row
+                label={t("booking.when")}
+                value={slot ? <BookingTime startsAt={slot} /> : <span className="text-ink-muted">—</span>}
+              />
+              {(flow.sponsorCover > 0 || flow.discount > 0) && (
                 <Row
-                  label={sponsorCover > 0 ? t("sponsor.covers") : t("sponsor.discount")}
+                  label={flow.sponsorCover > 0 ? t("sponsor.covers") : t("sponsor.discount")}
                   value={
                     <span className="text-success">
-                      −{fmtMoney(sponsorCover || discount, currency)}{" "}
-                      <s className="ms-1 whitespace-nowrap text-ink-muted">{fmtMoney(basePrice, currency)}</s>
+                      −{fmtMoney(flow.sponsorCover || flow.discount, currency)}{" "}
+                      <s className="ms-1 whitespace-nowrap text-ink-muted">
+                        {fmtMoney(flow.basePrice, currency)}
+                      </s>
                     </span>
                   }
                 />
               )}
-            </dl>
-            {canUseSpecial && eligible.length > 0 && (
-              <Field
-                label={t("sponsor.useSponsorship")}
-                hint={currency !== "ETB" ? t("sponsor.etbOnly") : undefined}
-              >
-                <Select
-                  value={sponsorshipId}
-                  onChange={(e) => {
-                    setSponsorshipId(e.target.value);
-                    if (e.target.value) setCurrency("ETB");
-                  }}
-                >
-                  <option value="">{t("sponsor.noSponsorship")}</option>
-                  {eligible.map((x) => (
-                    <option key={x.id} value={x.id}>
-                      {x.programName} · {t("sponsor.left", { count: x.maxSessions - x.sessionsUsed })}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            )}
-            {canUseSpecial && !sponsorship && (
-              <Field label={t("sponsor.code")} error={codeError}>
-                <div className="flex gap-2">
-                  <Input
-                    value={codeInput}
-                    onChange={(e) => {
-                      setCodeInput(e.target.value);
-                      setApplied(null);
-                    }}
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                  />
-                  <Button
-                    variant="secondary"
-                    disabled={codeInput.trim().length < 3}
-                    onClick={() => void applyCode()}
-                  >
-                    {applied ? t("sponsor.applied") : t("sponsor.applyCode")}
-                  </Button>
-                </div>
-              </Field>
-            )}
-            {family.data && family.data.length > 0 && (
-              <Field label={t("booking.forWhom")}>
-                <Select value={forWhom} onChange={(e) => setForWhom(e.target.value)}>
-                  <option value="me">{t("booking.forMe")}</option>
-                  {family.data.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-            )}
-            {user.client?.fullName && (
-              <Checkbox
-                checked={shareName}
-                onCheckedChange={(v) => setShareName(v === true)}
-                label={t("booking.shareRealName")}
+              <Row
+                label={t("booking.price")}
+                value={
+                  <span className="text-lg font-bold tabular-nums text-navy">
+                    {sessionType && duration
+                      ? flow.price === 0
+                        ? t("common.free")
+                        : fmtMoney(flow.price, currency)
+                      : "—"}
+                  </span>
+                }
               />
-            )}
-            {facility?.isInternational && (
-              <Alert tone="info">
-                {t("booking.intlSecondOpinion")}{" "}
-                <Link className="font-medium text-teal underline" to={`/documents?share=${p.id}`}>
-                  {t("booking.shareDocsNow")}
-                </Link>
-              </Alert>
-            )}
-            {!followUp && !facility && !sponsorship && discount === 0 && (
-              <div>
-                <Checkbox
-                  checked={secondOpinion}
-                  onCheckedChange={(v) => setSecondOpinion(v === true)}
-                  label={t("docs.secondOpinion")}
-                />
-                <p className="ms-8 text-sm text-ink-muted">{t("docs.secondOpinionHint")}</p>
+            </dl>
+            {flow.price > 0 && (
+              <div className="space-y-2 border-t border-line bg-page/60 px-5 py-4 text-xs text-ink-muted">
+                <p className="flex items-start gap-2">
+                  <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal" aria-hidden />
+                  <span>{t("booking.holdNotice")}</span>
+                </p>
+                <p className="flex items-start gap-2">
+                  <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal" aria-hidden />
+                  <span>
+                    {t("payment.methods")} · {t("payment.discreet")}
+                  </span>
+                </p>
               </div>
             )}
-            <Field label={t("booking.note")} optionalLabel={t("common.optional")}>
-              <Textarea
-                rows={3}
-                maxLength={500}
-                placeholder={t("booking.notePlaceholder")}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-              />
-            </Field>
-            <Alert tone="info" icon={Info} title={t("booking.policyTitle")}>
-              {t("booking.policyBody")}
-            </Alert>
-            {!p.instantBooking && !followUp && (
-              <p className="text-sm text-ink-muted">{t("booking.pendingAccept")}</p>
-            )}
-          </>
-        )}
-      </Card>
-
-      {/* Errors sit next to the button that caused them (WEB-07) */}
-      <div ref={errorRef} aria-live="assertive">
-        {error && (
-          <Alert tone="danger" className="mt-4">
-            {error}
-          </Alert>
-        )}
-      </div>
-      <div className="mt-5 flex gap-3">
-        {step > 0 && (
-          <Button variant="secondary" size="lg" onClick={() => setStep(step - 1)}>
-            {t("common.back")}
-          </Button>
-        )}
-        {step === 0 && (
-          <Button
-            size="lg"
-            className="flex-1"
-            disabled={!sessionType || !duration}
-            onClick={() => setStep(1)}
-          >
-            {t("common.continue")}
-          </Button>
-        )}
-        {step === 1 && (
-          <Button size="lg" className="flex-1" disabled={!slot} onClick={() => setStep(2)}>
-            {t("common.continue")}
-          </Button>
-        )}
-        {step === 2 && (
-          <Button size="lg" className="flex-1" loading={paying} onClick={pay}>
-            {price === 0
-              ? sponsorCover > 0
-                ? t("sponsor.confirmSponsored")
-                : followUp
-                  ? t("booking.confirmFree")
-                  : t("booking.confirmBooking")
-              : t("booking.pay", { amount: fmtMoney(price, currency) })}
-          </Button>
-        )}
-      </div>
-      {step === 2 && price > 0 && (
-        <div className="mt-4 space-y-1 text-center text-sm text-ink-muted">
-          <p className="flex items-center justify-center gap-1.5">
-            <Clock className="h-4 w-4" aria-hidden />
-            {t("booking.holdNotice")}
-          </p>
-          <p className="flex items-center justify-center gap-1.5">
-            <ShieldCheck className="h-4 w-4" aria-hidden />
-            {t("payment.methods")} · {t("payment.discreet")}
-          </p>
+          </aside>
         </div>
-      )}
-      <p className="mt-6 text-center">
-        <Link
-          to={`/professionals/${p.slug}`}
-          className="inline-flex min-h-touch items-center gap-1.5 px-2 text-sm font-medium text-teal-dark hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" aria-hidden />
-          {t("booking.backToProfile")}
-        </Link>
-      </p>
+      </div>
     </div>
   );
 }
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex justify-between gap-4 px-4 py-3">
+    <div className="flex items-start justify-between gap-4 px-5 py-3.5">
       <dt className="text-ink-muted">{label}</dt>
       <dd className="text-right font-medium text-navy">{value}</dd>
     </div>
