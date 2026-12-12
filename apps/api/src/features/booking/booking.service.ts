@@ -9,6 +9,7 @@ import {
   type Role,
 } from "@healconnect/shared";
 import { and, desc, eq, gt, gte, inArray, lt, sql } from "drizzle-orm";
+import { config } from "../../config";
 import { db, type Tx } from "../../db";
 import {
   bookings,
@@ -62,7 +63,12 @@ async function assertValidSlot(
   const busy = ignoreBookingId
     ? data.busy.filter((b) => (b as { bookingId?: string }).bookingId !== ignoreBookingId)
     : data.busy;
-  if (!isValidSlot({ ...data, busy, durationMinutes }, startsAt)) {
+  if (
+    !isValidSlot(
+      { ...data, busy, durationMinutes, minNoticeMinutes: config.BOOKING_MIN_NOTICE_MINUTES },
+      startsAt,
+    )
+  ) {
     throw new AppError(409, "SLOT_UNAVAILABLE", "This time is no longer free. Please choose another time.");
   }
 }

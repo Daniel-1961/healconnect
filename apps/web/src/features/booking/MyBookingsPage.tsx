@@ -31,7 +31,7 @@ import {
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
-import { api } from "../../lib/api";
+import { api, assetUrl } from "../../lib/api";
 import { BookingTime } from "./BookingTime";
 import { apiErrorMessage } from "../../lib/forms";
 import { useFormat } from "../../lib/format";
@@ -210,7 +210,7 @@ function BookingCard({ b }: { b: BookingDto }) {
             to={`/professionals/${b.professional.slug}`}
             className="group flex min-w-0 items-center gap-3.5"
           >
-            <Avatar name={b.professional.fullName} src={b.professional.photoUrl} size={48} />
+            <Avatar name={b.professional.fullName} src={assetUrl(b.professional.photoUrl)} size={48} />
             <div className="min-w-0">
               <p className="truncate font-bold text-navy group-hover:text-teal">{fullName}</p>
               <p className="truncate text-xs font-medium text-ink-muted">

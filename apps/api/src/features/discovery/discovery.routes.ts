@@ -7,6 +7,7 @@ import {
 } from "@healconnect/shared";
 import { and, isNull, asc, eq } from "drizzle-orm";
 import { Router } from "express";
+import { config } from "../../config";
 import { db } from "../../db";
 import { appSettings, crisisLines, documents, professionals } from "../../db/schema";
 import { getStorage } from "../../providers/storage";
@@ -54,6 +55,7 @@ discoveryRouter.get(
     const days: SlotDayDto[] = generateSlots({
       ...data,
       durationMinutes: q.durationMinutes,
+      minNoticeMinutes: config.BOOKING_MIN_NOTICE_MINUTES,
       fromDate: q.from,
       days: q.days,
     }).map((d) => ({
@@ -126,6 +128,8 @@ discoveryRouter.get(
       )
       .limit(1);
     if (!row || row.status !== "APPROVED") throw notFound();
+    if (!(await getStorage().exists(row.key)))
+      throw notFound("This photo is no longer available", "FILE_GONE");
     res.setHeader("Content-Type", row.mime);
     res.setHeader("Cache-Control", "public, max-age=86400");
     res.send(await getStorage().get(row.key));

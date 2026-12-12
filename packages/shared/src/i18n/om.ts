@@ -699,6 +699,10 @@ export const om: typeof en = {
     micMissing: "Meeshaa kana irratti maaykiroofoonii hin arganne.",
     voiceFailed: "Ergaan sagalee hin ergamne. Maaloo irra deebi'ii waraabi.",
     voiceLoadFailed: "Taphachiisuu hin dandeenye. Irra deebi'uuf tuqi.",
+    voiceTooShort: "Wanti waraabame hin jiru. Xiqqoo turii, achiin dhaabi tuqi.",
+    voiceSilent:
+      "Homaa hin dhageenye. Maaykiroofoonni kee cufamuu dhiisuu isaa mirkaneessiitii irra deebi'ii waraabi.",
+    voiceGone: "Ergaan sagalee kun amma hin argamu.",
     waitingTitle: "Ogeessi kee dhiyootti ni makama",
     waitingBody: "Bakka callisaa fi dhuunfaa argadhu.",
     joining: "Walqunnamsiisaa jira…",

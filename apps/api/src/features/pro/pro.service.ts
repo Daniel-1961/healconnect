@@ -1,5 +1,5 @@
 // Professional portal logic (FR-10, FR-11, FR-21).
-import type { OnboardingInput } from "@healconnect/shared";
+import { hoursOverlap, type OnboardingInput } from "@healconnect/shared";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "../../db";
 import {
@@ -190,6 +190,9 @@ export async function saveOnboarding(
         await tx.insert(consultationFees).values(input.fees.map((f) => ({ ...f, professionalId })));
     }
     if (input.weeklyHours) {
+      // Same rule as PUT /pro/availability: the profile's schedule step must not save overlapping blocks
+      if (hoursOverlap(input.weeklyHours))
+        throw badRequest("Working hours overlap on the same day", "HOURS_OVERLAP");
       await tx.delete(availability).where(eq(availability.professionalId, professionalId));
       if (input.weeklyHours.length)
         await tx.insert(availability).values(input.weeklyHours.map((w) => ({ ...w, professionalId })));

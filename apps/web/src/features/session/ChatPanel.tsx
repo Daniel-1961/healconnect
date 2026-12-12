@@ -1,5 +1,6 @@
 // Secure chat: text and voice messages, typing indicator, read status (FR-14). Built on the shared chat
 // (components/chat), so a message shows at once and a failed one can be sent again (SES-02).
+import { ApiError } from "@healconnect/shared";
 import { Alert, Button } from "@healconnect/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Mic, Square } from "lucide-react";
@@ -161,40 +162,59 @@ export function ChatPanel({
   );
 }
 
+/**
+ * Plays a voice note. Each tap asks for a fresh 5-minute link, so a link that expired while the
+ * chat sat open, or a player that failed, just needs another tap. A note whose file is gone says so.
+ */
 function VoiceMessage({ sessionId, id, seconds }: { sessionId: string; id: string; seconds: number }) {
   const { t } = useTranslation();
   const [src, setSrc] = React.useState<string | null>(null);
-  const [failed, setFailed] = React.useState(false);
-  const [busy, setBusy] = React.useState(false);
-  return src ? (
-    <audio src={src} controls autoPlay className="h-10 max-w-[220px]" />
-  ) : (
+  const [status, setStatus] = React.useState<"idle" | "busy" | "failed" | "gone">("idle");
+  if (src) {
+    return (
+      <audio
+        src={src}
+        controls
+        autoPlay
+        preload="auto"
+        className="h-10 max-w-[220px]"
+        onError={() => (setSrc(null), setStatus("failed"))}
+      />
+    );
+  }
+  return (
     <button
       type="button"
       className="flex min-h-touch items-center gap-2 text-left font-medium"
-      disabled={busy}
+      disabled={status === "busy" || status === "gone"}
       onClick={async () => {
-        setBusy(true);
-        setFailed(false);
+        setStatus("busy");
         try {
           setSrc((await api.get<{ url: string }>(`/sessions/${sessionId}/voice/${id}`)).url);
-        } catch {
-          setFailed(true);
-        } finally {
-          setBusy(false);
+          setStatus("idle");
+        } catch (e) {
+          setStatus(e instanceof ApiError && e.code === "VOICE_GONE" ? "gone" : "failed");
         }
       }}
     >
       <Mic className="h-4 w-4 shrink-0" aria-hidden />
       <span>
         {t("session.voiceMessage")} · {seconds}s
-        {failed && <span className="block text-xs">{t("session.voiceLoadFailed")}</span>}
+        {status === "failed" && <span className="block text-xs">{t("session.voiceLoadFailed")}</span>}
+        {status === "gone" && <span className="block text-xs">{t("session.voiceGone")}</span>}
       </span>
     </button>
   );
 }
 
-/** Voice notes: a blocked microphone and a failed upload are both explained (SES-02). */
+// Formats the browser can record, best first; the server accepts all three
+const RECORD_TYPES = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
+const extFor = (mime: string) => (mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : "webm");
+
+/**
+ * Voice notes: a blocked microphone and a failed upload are both explained (SES-02). A recording
+ * that is too short, or where the microphone gave only silence (muted, wrong device), is not sent.
+ */
 function VoiceRecorder({
   sessionId,
   onSent,
@@ -206,8 +226,12 @@ function VoiceRecorder({
 }) {
   const { t } = useTranslation();
   const [rec, setRec] = React.useState<MediaRecorder | null>(null);
-  const started = React.useRef(0);
+  const [elapsed, setElapsed] = React.useState(0);
+  const cleanup = React.useRef<() => void>(() => {});
+  // Leaving the call mid-recording releases the microphone and sends nothing
+  React.useEffect(() => () => cleanup.current(), []);
   if (typeof MediaRecorder === "undefined") return null;
+
   const start = async () => {
     setError(undefined);
     let stream: MediaStream;
@@ -222,15 +246,62 @@ function VoiceRecorder({
       );
       return;
     }
-    const mr = new MediaRecorder(stream, { audioBitsPerSecond: 24_000 }); // small files for slow networks
+    const mimeType = RECORD_TYPES.find((m) => MediaRecorder.isTypeSupported(m));
+    // small files for slow networks
+    const mr = new MediaRecorder(stream, { audioBitsPerSecond: 24_000, ...(mimeType ? { mimeType } : {}) });
     const chunks: Blob[] = [];
-    mr.ondataavailable = (e) => chunks.push(e.data);
-    mr.onstop = async () => {
+    const startedAt = Date.now();
+
+    // Listen to the microphone while recording, to tell a real recording from silence
+    let peak = 0;
+    let audio: AudioContext | null = null;
+    let meter: ReturnType<typeof setInterval> | undefined;
+    try {
+      audio = new AudioContext();
+      const analyser = audio.createAnalyser();
+      audio.createMediaStreamSource(stream).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      meter = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples);
+        for (const s of samples) peak = Math.max(peak, Math.abs(s));
+        setElapsed(Math.floor((Date.now() - startedAt) / 1000));
+      }, 200);
+    } catch {
+      peak = 1; // no Web Audio: skip the silence check rather than block sending
+      meter = setInterval(() => setElapsed(Math.floor((Date.now() - startedAt) / 1000)), 500);
+    }
+
+    let discard = false;
+    const limit = setTimeout(() => mr.state === "recording" && mr.stop(), 120_000);
+    const release = () => {
+      clearInterval(meter);
+      clearTimeout(limit);
+      void audio?.close().catch(() => {});
       stream.getTracks().forEach((tr) => tr.stop());
-      const blob = new Blob(chunks, { type: mr.mimeType || "audio/webm" });
+    };
+    cleanup.current = () => {
+      discard = true;
+      if (mr.state !== "inactive") mr.stop();
+      else release();
+    };
+
+    mr.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+    mr.onstop = async () => {
+      release();
+      cleanup.current = () => {};
+      setRec(null);
+      setElapsed(0);
+      if (discard) return;
+      const ms = Date.now() - startedAt;
+      const type = mr.mimeType || mimeType || "audio/webm";
+      const blob = new Blob(chunks, { type });
+      if (ms < 1000 || blob.size < 1000) return setError(t("session.voiceTooShort"));
+      if (peak < 0.001) return setError(t("session.voiceSilent"));
       const form = new FormData();
-      form.append("seconds", String(Math.round((Date.now() - started.current) / 1000)));
-      form.append("file", blob, "voice.webm");
+      form.append("seconds", String(Math.max(1, Math.round(ms / 1000))));
+      form.append("file", blob, `voice.${extFor(type)}`);
       try {
         await api.upload(`/sessions/${sessionId}/voice`, form);
         onSent();
@@ -238,34 +309,35 @@ function VoiceRecorder({
         setError(t("session.voiceFailed"));
       }
     };
-    started.current = Date.now();
-    mr.start();
+    // Deliver data every second, so a long note is not lost if the browser drops the final chunk
+    mr.start(1000);
     setRec(mr);
-    setTimeout(() => mr.state === "recording" && mr.stop(), 120_000);
   };
-  return (
-    <>
-      {rec ? (
-        <Button
-          type="button"
-          variant="danger"
-          size="icon"
-          aria-label={t("session.stopRecording")}
-          onClick={() => (rec.stop(), setRec(null))}
-        >
-          <Square className="h-4 w-4" aria-hidden />
-        </Button>
-      ) : (
-        <Button
-          type="button"
-          variant="secondary"
-          size="icon"
-          aria-label={t("session.recordVoice")}
-          onClick={() => void start()}
-        >
-          <Mic className="h-5 w-5" aria-hidden />
-        </Button>
-      )}
-    </>
+
+  return rec ? (
+    <div className="flex items-center gap-2">
+      <span className="text-sm tabular-nums text-danger" aria-live="off">
+        {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
+      </span>
+      <Button
+        type="button"
+        variant="danger"
+        size="icon"
+        aria-label={t("session.stopRecording")}
+        onClick={() => rec.state === "recording" && rec.stop()}
+      >
+        <Square className="h-4 w-4" aria-hidden />
+      </Button>
+    </div>
+  ) : (
+    <Button
+      type="button"
+      variant="secondary"
+      size="icon"
+      aria-label={t("session.recordVoice")}
+      onClick={() => void start()}
+    >
+      <Mic className="h-5 w-5" aria-hidden />
+    </Button>
   );
 }

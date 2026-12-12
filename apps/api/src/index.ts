@@ -19,6 +19,13 @@ server.listen(config.PORT, () => {
 
 // Run the job worker in the same process unless RUN_WORKER=false (then run `pnpm worker` separately).
 if (process.env.RUN_WORKER !== "false") void startWorker(handlers);
+// Without Redis (DISABLE_QUEUES, e.g. a free-tier demo) no job runs, so unpaid holds would block their slots
+// forever. Run the 30-second sweep here instead: it expires holds, confirms missed payments and completes sessions.
+if (config.DISABLE_QUEUES && process.env.RUN_WORKER !== "false") {
+  setInterval(() => {
+    handlers.sweep({}).catch((err) => logger.error({ err: (err as Error).message }, "sweep failed"));
+  }, 30_000).unref();
+}
 
 const shutdown = () => {
   logger.info("Shutting down");

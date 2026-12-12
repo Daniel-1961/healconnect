@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, Building2, Check, CheckCircle2, Clock, ShieldChe
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
+import { assetUrl } from "../../lib/api";
 import { useAuth } from "../auth/auth-context";
 import { useAuthModal } from "../auth/auth-modal";
 import { useCurrency } from "../discovery/useProCard";
@@ -155,7 +156,12 @@ function BookingModalContent({ opts, onClose }: { opts: OpenBookingOptions; onCl
       <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-[#243E54] px-5 py-4 text-white dark:bg-[#162330]">
         {p ? (
           <div className="flex min-w-0 items-center gap-3">
-            <Avatar name={p.fullName} src={p.photoUrl} size={44} className="shrink-0 ring-2 ring-white/20" />
+            <Avatar
+              name={p.fullName}
+              src={assetUrl(p.photoUrl)}
+              size={44}
+              className="shrink-0 ring-2 ring-white/20"
+            />
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-wider text-[#7AD3C8]">
                 {followUp ? t("booking.followUp") : t("booking.title")}

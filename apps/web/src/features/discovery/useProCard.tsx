@@ -2,6 +2,7 @@ import { type ProfessionalCardDto, canPrescribe } from "@healconnect/shared";
 import { type ProfessionalCardProps } from "@healconnect/ui";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
+import { assetUrl } from "../../lib/api";
 import { isAbroad, useFormat } from "../../lib/format";
 
 export function useCurrency(): "ETB" | "USD" {
@@ -44,7 +45,7 @@ export function useProCardProps() {
     typeLabel: t(`types.${p.type}`),
     canPrescribe: canPrescribe(p.type),
     prescribeLabel: t("common.canPrescribe"),
-    photoUrl: p.photoUrl,
+    photoUrl: assetUrl(p.photoUrl),
     verified: p.verified,
     verifiedLabel: t("common.verified"),
     specializations: p.specializations.map((s) => s.name),

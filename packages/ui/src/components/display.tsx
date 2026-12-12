@@ -99,7 +99,9 @@ export function Avatar({
     .join("")
     .toUpperCase();
   const radius = shape === "square" ? "rounded-none" : shape === "rounded" ? "rounded-xl" : "rounded-full";
-  return src ? (
+  // A photo that fails to load (missing file, network) falls back to the initials, not a broken image
+  const [failedSrc, setFailedSrc] = React.useState<string | null>(null);
+  return src && src !== failedSrc ? (
     <img
       src={src}
       alt=""
@@ -109,6 +111,7 @@ export function Avatar({
       decoding="async"
       className={cn("shrink-0 object-cover", radius, className)}
       style={{ width: size, height: size }}
+      onError={() => setFailedSrc(src)}
     />
   ) : (
     <span

@@ -7,6 +7,7 @@ import type {
   SessionType,
 } from "@healconnect/shared";
 import { type SQL, and, asc, desc, eq, exists, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
+import { config } from "../../config";
 import { db } from "../../db";
 import {
   availability,
@@ -227,7 +228,16 @@ export async function computeNextAvailable(
   const out = new Map<string, Date | null>();
   for (const id of ids) {
     const d = data.get(id)!;
-    out.set(id, nextAvailable({ ...d, durationMinutes, now, days: 14 }));
+    out.set(
+      id,
+      nextAvailable({
+        ...d,
+        durationMinutes,
+        now,
+        days: 14,
+        minNoticeMinutes: config.BOOKING_MIN_NOTICE_MINUTES,
+      }),
+    );
   }
   return out;
 }

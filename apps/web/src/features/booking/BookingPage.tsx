@@ -6,6 +6,7 @@ import { ArrowLeft, Building2, CalendarDays, Clock, ShieldCheck } from "lucide-r
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { assetUrl } from "../../lib/api";
 import { useSeo } from "../../lib/seo";
 import { useCurrency } from "../discovery/useProCard";
 import { BookingTime } from "./BookingTime";
@@ -131,7 +132,7 @@ export default function BookingPage() {
             <div className="flex items-center gap-4">
               <Avatar
                 name={p.fullName}
-                src={p.photoUrl}
+                src={assetUrl(p.photoUrl)}
                 size={56}
                 className="shrink-0 ring-2 ring-white/25"
               />

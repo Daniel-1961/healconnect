@@ -9,7 +9,7 @@ import { audit } from "../../lib/audit";
 import { badRequest, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
 import { requireAuth } from "../../middleware/auth";
-import { signedFileUrl } from "../../providers/storage";
+import { getStorage, signedFileUrl } from "../../providers/storage";
 import { emitSessionMessage, emitSessionStatus } from "../../realtime";
 import { completeBooking } from "../booking/booking.service";
 import { storeUpload, uploadSingle } from "../documents/upload";
@@ -135,6 +135,8 @@ sessionRouter.get(
     const [m] = await db.select().from(sessionMessages).where(eq(sessionMessages.id, req.params.messageId!));
     if (!m || m.sessionId !== ctx.session.id || !m.voiceKey) throw notFound();
     const [key, mime] = m.voiceKey.split("|");
+    if (!(await getStorage().exists(key!)))
+      throw notFound("This voice message is no longer available", "VOICE_GONE");
     res.json({ url: signedFileUrl(key!, "voice-message", mime ?? "audio/webm") });
   }),
 );

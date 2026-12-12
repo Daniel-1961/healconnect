@@ -172,6 +172,14 @@ export const weeklyHourSchema = z
   })
   .refine((v) => v.startTime < v.endTime, { message: "End must be after start", path: ["endTime"] });
 
+/** True if two blocks on the same weekday overlap (or repeat). Times are "HH:MM", so text order is time order. */
+export function hoursOverlap(hours: { weekday: number; startTime: string; endTime: string }[]): boolean {
+  const sorted = [...hours].sort((a, b) => a.weekday - b.weekday || a.startTime.localeCompare(b.startTime));
+  return sorted.some(
+    (b, i) => i > 0 && sorted[i - 1]!.weekday === b.weekday && b.startTime < sorted[i - 1]!.endTime,
+  );
+}
+
 export const onboardingSchema = z.object({
   personal: z
     .object({
