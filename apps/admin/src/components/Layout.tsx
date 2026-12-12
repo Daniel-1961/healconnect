@@ -10,6 +10,7 @@ import {
   ChevronRight,
   Globe,
   Heart,
+  HeartHandshake,
   ClipboardList,
   CreditCard,
   Headphones,
