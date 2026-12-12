@@ -13,15 +13,18 @@ import {
   HeartHandshake,
   ClipboardList,
   CreditCard,
-  Headphones,
   LogOut,
+  type LucideIcon,
   Moon,
+  PhoneCall,
   Settings,
   Siren,
   Star,
   Stethoscope,
   Sun,
+  Ticket,
   UserRound,
+  UserSearch,
   Users,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -45,7 +48,20 @@ export function Layout() {
   if (user.role === "SUPPORT_AGENT" && location.pathname === "/") return <Navigate to="/support" replace />;
   // Sponsors only see their own portal
   if (isSponsor(user) && location.pathname !== "/sponsor") return <Navigate to="/sponsor" replace />;
-  const links = isSponsor(user)
+  const supportTab = (search: string) => {
+    const tab = new URLSearchParams(search).get("tab");
+    return tab === "tickets" || tab === "calls" ? tab : "caller";
+  };
+
+  type NavItem = {
+    to: string;
+    end?: boolean;
+    icon: LucideIcon;
+    label: string;
+    match?: (loc: { pathname: string; search: string }) => boolean;
+  };
+
+  const links: NavItem[] = isSponsor(user)
     ? []
     : isFacilityAdmin(user)
       ? [{ to: "/facility", end: false, icon: Building2, label: t("facility.myFacility") }]
@@ -64,7 +80,24 @@ export function Layout() {
                 { to: "/sponsors", icon: HeartHandshake, label: t("sponsor.title") },
               ]
             : []),
-          { to: "/support", icon: Headphones, label: t("admin.callCenter") },
+          {
+            to: "/support?tab=caller",
+            icon: UserSearch,
+            label: t("cc.tabCaller"),
+            match: (loc) => loc.pathname === "/support" && supportTab(loc.search) === "caller",
+          },
+          {
+            to: "/support?tab=tickets",
+            icon: Ticket,
+            label: t("cc.tabTickets"),
+            match: (loc) => loc.pathname === "/support" && supportTab(loc.search) === "tickets",
+          },
+          {
+            to: "/support?tab=calls",
+            icon: PhoneCall,
+            label: t("cc.tabCalls"),
+            match: (loc) => loc.pathname === "/support" && supportTab(loc.search) === "calls",
+          },
           ...(admin
             ? [
                 { to: "/settings", icon: Settings, label: t("admin.settings") },
@@ -94,26 +127,30 @@ export function Layout() {
                 key={l.to}
                 to={l.to}
                 end={l.end}
-                className={({ isActive }) =>
-                  `group flex min-h-touch items-center justify-between gap-2 rounded-sm px-3.5 text-sm font-medium transition-colors ${
-                    isActive
+                className={({ isActive }) => {
+                  const active = l.match ? l.match(location) : isActive;
+                  return `group flex min-h-touch items-center justify-between gap-2 rounded-sm px-3.5 text-sm font-medium transition-colors ${
+                    active
                       ? "bg-teal text-white shadow-sm"
                       : "text-white/80 hover:bg-white/10 hover:text-white"
-                  }`
-                }
+                  }`;
+                }}
               >
-                {({ isActive }) => (
-                  <>
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <l.icon
-                        className={`h-4 w-4 shrink-0 ${isActive ? "text-white" : "text-white/70 group-hover:text-white"}`}
-                        aria-hidden
-                      />
-                      <span className="truncate">{l.label}</span>
-                    </span>
-                    {isActive && <ChevronRight className="h-4 w-4 shrink-0 text-white/85" aria-hidden />}
-                  </>
-                )}
+                {({ isActive }) => {
+                  const active = l.match ? l.match(location) : isActive;
+                  return (
+                    <>
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <l.icon
+                          className={`h-4 w-4 shrink-0 ${active ? "text-white" : "text-white/70 group-hover:text-white"}`}
+                          aria-hidden
+                        />
+                        <span className="truncate">{l.label}</span>
+                      </span>
+                      {active && <ChevronRight className="h-4 w-4 shrink-0 text-white/85" aria-hidden />}
+                    </>
+                  );
+                }}
               </NavLink>
             ))}
           </nav>
@@ -231,9 +268,10 @@ export function Layout() {
                 key={l.to}
                 to={l.to}
                 end={l.end}
-                className={({ isActive }) =>
-                  `flex min-h-touch shrink-0 items-center rounded-lg px-3 text-sm ${isActive ? "bg-teal text-on-teal" : "text-ink"}`
-                }
+                className={({ isActive }) => {
+                  const active = l.match ? l.match(location) : isActive;
+                  return `flex min-h-touch shrink-0 items-center rounded-lg px-3 text-sm ${active ? "bg-teal text-on-teal" : "text-ink"}`;
+                }}
               >
                 {l.label}
               </NavLink>
