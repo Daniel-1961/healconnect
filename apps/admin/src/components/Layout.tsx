@@ -52,6 +52,10 @@ export function Layout() {
     const tab = new URLSearchParams(search).get("tab");
     return tab === "tickets" || tab === "calls" ? tab : "caller";
   };
+  const facilityTab = (search: string) => {
+    const tab = new URLSearchParams(search).get("tab");
+    return tab === "staff" || tab === "details" ? tab : "bookings";
+  };
 
   type NavItem = {
     to: string;
@@ -64,7 +68,26 @@ export function Layout() {
   const links: NavItem[] = isSponsor(user)
     ? []
     : isFacilityAdmin(user)
-      ? [{ to: "/facility", end: false, icon: Building2, label: t("facility.myFacility") }]
+      ? [
+          {
+            to: "/facility?tab=bookings",
+            icon: CalendarDays,
+            label: t("admin.bookings"),
+            match: (loc) => loc.pathname === "/facility" && facilityTab(loc.search) === "bookings",
+          },
+          {
+            to: "/facility?tab=staff",
+            icon: Users,
+            label: t("facility.staffTab"),
+            match: (loc) => loc.pathname === "/facility" && facilityTab(loc.search) === "staff",
+          },
+          {
+            to: "/facility?tab=details",
+            icon: Building2,
+            label: t("facility.details"),
+            match: (loc) => loc.pathname === "/facility" && facilityTab(loc.search) === "details",
+          },
+        ]
       : [
           ...(admin
             ? [

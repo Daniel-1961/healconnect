@@ -1021,6 +1021,7 @@ export const om: typeof en = {
     none: "Hanga ammaatti dhaabbileen hiriyaa hin jiran",
     myFacility: "Dhaabbata koo",
     details: "Bal'ina",
+    staffTab: "Ogeeyyii",
     staffList: "Tarree ogeeyyii",
     addStaff: "Ogeessa dabali",
     addStaffHint: "Imeelii isaanii ykn liinkii piroofaayilii. Ogeeyyii mirkanaa'an qofatu dabalamuu danda'a.",

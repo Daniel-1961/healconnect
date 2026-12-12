@@ -996,6 +996,7 @@ export const en = {
     // Facility admin and platform admin
     myFacility: "My facility",
     details: "Details",
+    staffTab: "Staff",
     staffList: "Staff list",
     addStaff: "Add professional",
     addStaffHint: "Their email or profile link. Only approved professionals can be added.",

@@ -975,6 +975,7 @@ export const am: typeof en = {
     none: "እስካሁን አጋር ተቋማት የሉም",
     myFacility: "የእኔ ተቋም",
     details: "ዝርዝሮች",
+    staffTab: "ባለሙያዎች",
     staffList: "የባለሙያዎች ዝርዝር",
     addStaff: "ባለሙያ ያክሉ",
     addStaffHint: "ኢሜላቸው ወይም የመገለጫ ሊንካቸው። የጸደቁ ባለሙያዎች ብቻ ሊጨመሩ ይችላሉ።",
