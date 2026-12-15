@@ -130,6 +130,34 @@ describe("care plans: proposal and answer", () => {
     expect(await eventsFor(c.user.id)).not.toContain("care_plan_proposed");
   });
 
+  it("decisions due: one row per client, for the latest session, and none while a plan is open", async () => {
+    const { c, p, bookingId: older } = await completedSession();
+    const start = new Date(Date.now() - 3_600_000 * 2);
+    const [latest] = await db
+      .insert(bookings)
+      .values({
+        clientId: c.client.id,
+        professionalId: p.pro.id,
+        sessionType: "VIDEO",
+        durationMinutes: 50,
+        startsAt: start,
+        endsAt: new Date(start.getTime() + 50 * 60_000),
+        status: "COMPLETED",
+        completedAt: new Date(),
+        price: 1000,
+      })
+      .returning();
+    const due = async () =>
+      (
+        await request().get("/pro/care-plans/decisions-due").set("Authorization", p.auth).expect(200)
+      ).body.map((d: { bookingId: string }) => d.bookingId);
+    expect(await due()).toEqual([latest!.id]);
+
+    // A plan from the older session is open: no decision is asked for the newer one
+    await propose(p.auth, older);
+    expect(await due()).toEqual([]);
+  });
+
   it("decline cancels the steps and tells the professional", async () => {
     const { c, p, bookingId } = await completedSession();
     const plan = await propose(p.auth, bookingId);

@@ -70,6 +70,14 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "/self-help/results",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() => import("./features/selfhelp/CheckResultsPage"))}
+              </RequireAuth>
+            ),
+          },
+          {
             path: "/self-help/check/:tool",
             element: lazy(() =>
               import("./features/selfhelp/SelfHelpPages").then((m) => ({ default: m.SelfCheckPage })),
@@ -145,6 +153,30 @@ export const router = createBrowserRouter([
                   import("./features/pro/ProPages").then((m) => ({ default: m.ProCalendarPage })),
                 ),
               },
+              {
+                path: "care",
+                element: lazy(() =>
+                  import("./features/pro/ProCarePages").then((m) => ({ default: m.ProCareListPage })),
+                ),
+              },
+              {
+                path: "care/new",
+                element: lazy(() =>
+                  import("./features/pro/ProCarePages").then((m) => ({ default: m.ProCarePlanEditPage })),
+                ),
+              },
+              {
+                path: "care/:id",
+                element: lazy(() =>
+                  import("./features/pro/ProCarePages").then((m) => ({ default: m.ProCarePlanPage })),
+                ),
+              },
+              {
+                path: "care/:id/edit",
+                element: lazy(() =>
+                  import("./features/pro/ProCarePages").then((m) => ({ default: m.ProCarePlanEditPage })),
+                ),
+              },
               // Old address, kept for bookmarks and sent messages
               { path: "calendar", element: <Navigate to="/pro/availability" replace /> },
             ],
@@ -192,6 +224,26 @@ export const router = createBrowserRouter([
               ]
             : []),
           { path: "/match", element: lazy(() => import("./features/matching/MatchPage")) },
+          {
+            path: "/care",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() =>
+                  import("./features/careplans/ClientCarePages").then((m) => ({ default: m.MyCarePage })),
+                )}
+              </RequireAuth>
+            ),
+          },
+          {
+            path: "/care/:id",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() =>
+                  import("./features/careplans/ClientCarePages").then((m) => ({ default: m.MyCarePlanPage })),
+                )}
+              </RequireAuth>
+            ),
+          },
           {
             path: "/saved",
             element: (

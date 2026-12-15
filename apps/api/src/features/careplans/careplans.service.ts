@@ -613,15 +613,23 @@ export async function proPlans(professionalId: string, filter: "attention" | "wa
 }
 
 /** Completed sessions of the last 30 days with no next-steps decision yet. */
+/**
+ * Clients whose latest completed session (last 30 days) still needs a next-steps decision: one row per person
+ * (a client, or a family member booked under them). Older sessions of the same person are not listed, and a
+ * person with a plan that is waiting or running needs no decision.
+ */
 export async function decisionsDue(professionalId: string) {
   const rows = await db
     .select({
       bookingId: bookings.id,
+      clientId: bookings.clientId,
+      familyMemberId: bookings.familyMemberId,
       endedAt: bookings.endsAt,
       nickname: clients.nickname,
       fullName: clients.fullName,
       shareRealName: bookings.shareRealName,
       familyName: familyMembers.name,
+      planId: carePlans.id,
     })
     .from(bookings)
     .innerJoin(clients, eq(clients.id, bookings.clientId))
@@ -632,19 +640,44 @@ export async function decisionsDue(professionalId: string) {
         eq(bookings.professionalId, professionalId),
         eq(bookings.status, "COMPLETED"),
         gte(bookings.endsAt, new Date(Date.now() - 30 * DAY)),
-        isNull(carePlans.id),
       ),
     )
     .orderBy(desc(bookings.endsAt))
-    .limit(100);
-  return rows.map((r) => {
-    const base = r.shareRealName && r.fullName ? r.fullName : r.nickname;
-    return {
-      bookingId: r.bookingId,
-      clientDisplayName: r.familyName ? `${r.familyName} (${base})` : base,
-      endedAt: r.endedAt.toISOString(),
-    };
-  });
+    .limit(500);
+  const person = (r: { clientId: string; familyMemberId: string | null }) =>
+    `${r.clientId}:${r.familyMemberId ?? ""}`;
+
+  // The latest session of each person; due only if it has no decision yet
+  const latest = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) if (!latest.has(person(r))) latest.set(person(r), r);
+  const due = [...latest.values()].filter((r) => !r.planId);
+  if (!due.length) return [];
+
+  const open = await db
+    .select({ clientId: carePlans.clientId, familyMemberId: carePlans.familyMemberId })
+    .from(carePlans)
+    .where(
+      and(
+        eq(carePlans.professionalId, professionalId),
+        inArray(
+          carePlans.clientId,
+          due.map((r) => r.clientId),
+        ),
+        inArray(carePlans.status, ["PROPOSED", "CHANGES_REQUESTED", "ACTIVE"]),
+      ),
+    );
+  const busy = new Set(open.map(person));
+
+  return due
+    .filter((r) => !busy.has(person(r)))
+    .map((r) => {
+      const base = r.shareRealName && r.fullName ? r.fullName : r.nickname;
+      return {
+        bookingId: r.bookingId,
+        clientDisplayName: r.familyName ? `${r.familyName} (${base})` : base,
+        endedAt: r.endedAt.toISOString(),
+      };
+    });
 }
 
 export async function planForBooking(professionalId: string, bookingId: string) {
