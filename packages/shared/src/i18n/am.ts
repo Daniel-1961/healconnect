@@ -1264,6 +1264,50 @@ export const am: typeof en = {
   notify: {
     sponsorship_approved: { title: "ጥያቄዎ ጸድቋል", body: "የHealConnect ጥያቄዎ ጸድቋል። አሁን በተቀነሰ ዋጋ ቀጠሮ መያዝ ይችላሉ።" },
     sponsorship_rejected: { title: "የጥያቄ መረጃ", body: "የHealConnect ጥያቄዎ በዚህ ጊዜ አልጸደቀም። አሁንም ቀጠሮ መያዝ ይችላሉ።" },
+    care_plan_proposed: {
+      title: "አዲስ የክትትል እቅድ",
+      body: "ባለሙያዎ በHealConnect የክትትል እቅድ ልከውልዎታል። እባክዎ ለማየት መተግበሪያውን ይክፈቱ።",
+    },
+    care_plan_reminder: {
+      title: "እቅድ እየጠበቀዎት ነው",
+      body: "በHealConnect ላይ የክትትል እቅድ መልስዎን እየጠበቀ ነው።",
+    },
+    care_plan_ended: {
+      title: "የእቅድ መረጃ",
+      body: "በHealConnect ላይ ያለው የክትትል እቅድዎ ተጠናቋል። በማንኛውም ጊዜ ቀጠሮ መያዝ ይችላሉ።",
+    },
+    care_item_due: {
+      title: "የክትትል ተግባር",
+      body: "{{date}} የሚደርስ የHealConnect የክትትል ተግባር አለዎት።",
+    },
+    care_item_overdue: {
+      title: "የክትትል ተግባር እየጠበቀ ነው",
+      body: "የHealConnect የክትትል ተግባርዎ እየጠበቀዎት ነው። ሲመችዎ ያጠናቅቁት።",
+    },
+    care_plan_accepted: {
+      title: "እቅድ ተቀባይነት አግኝቷል",
+      body: "አንድ ደንበኛ በHealConnect ላይ የክትትል እቅድዎን ተቀብለዋል።",
+    },
+    care_plan_changes_requested: {
+      title: "ለውጥ ተጠይቋል",
+      body: "አንድ ደንበኛ በክትትል እቅድዎ ላይ ለውጥ ጠይቀዋል። እባክዎ ይመልከቱት።",
+    },
+    care_plan_declined: {
+      title: "እቅድ ተቀባይነት አላገኘም",
+      body: "አንድ ደንበኛ በHealConnect ላይ የክትትል እቅድዎን አልተቀበሉም።",
+    },
+    care_plan_expired: {
+      title: "የእቅዱ ጊዜ አልፏል",
+      body: "አንድ ደንበኛ በ7 ቀናት ውስጥ ለክትትል እቅድዎ መልስ አልሰጡም።",
+    },
+    care_item_missed: {
+      title: "ክትትል ቀርቷል",
+      body: "አንድ ደንበኛ በእቅዳቸው ውስጥ ያለ የክትትል ተግባር አምልጧቸዋል።",
+    },
+    care_assessment_alert: {
+      title: "አስቸኳይ፦ እባክዎ ደንበኛን ይመልከቱ",
+      body: "የአንድ ደንበኛ መልሶች አሁን ትኩረትዎን ይፈልጋሉ። እባክዎ HealConnectን ይክፈቱ።",
+    },
     booking_confirmed: { title: "ቀጠሮ ተረጋግጧል", body: "የHealConnect ቀጠሮዎ {{date}} በ{{time}} ነው።" },
     booking_request: {
       title: "አዲስ የቀጠሮ ጥያቄ",

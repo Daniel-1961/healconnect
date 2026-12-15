@@ -1225,6 +1225,90 @@ export const contentArticles = pgTable(
   (t) => [uniqueIndex().on(t.locale, t.slug), index().on(t.category, t.status)],
 );
 
+// ======================= CARE PLANS (follow-up after a session) =======================
+// After a completed session the professional either proposes a care plan or records "no follow-up needed"
+// (a plan row with no items). The client accepts, asks for changes or declines. Items are follow-up steps
+// with a due date. Message, goals, client comment and task text are health details: encrypted at rest.
+export const carePlanStatusEnum = pgEnum("care_plan_status", [
+  "NO_FOLLOW_UP",
+  "PROPOSED",
+  "CHANGES_REQUESTED",
+  "ACTIVE",
+  "DECLINED",
+  "EXPIRED",
+  "COMPLETED",
+  "ENDED",
+]);
+export const carePlanItemTypeEnum = pgEnum("care_plan_item_type", ["SESSION", "ASSESSMENT", "ASSIGNMENT"]);
+export const carePlanItemStatusEnum = pgEnum("care_plan_item_status", [
+  "PENDING",
+  "DONE",
+  "MISSED",
+  "CANCELLED",
+]);
+
+export const carePlans = pgTable(
+  "care_plans",
+  {
+    id: id(),
+    clientId: uuid()
+      .notNull()
+      .references(() => clients.id, { onDelete: "cascade" }),
+    professionalId: uuid()
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    familyMemberId: uuid().references(() => familyMembers.id, { onDelete: "set null" }),
+    sourceBookingId: uuid()
+      .notNull()
+      .unique()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    status: carePlanStatusEnum().notNull(),
+    messageEncrypted: text(),
+    goalsEncrypted: text(), // JSON array of strings, encrypted
+    clientCommentEncrypted: text(), // change request or decline reason
+    proposedAt: ts(),
+    expiresAt: ts(), // no answer by then: EXPIRED
+    remindersSent: integer().notNull().default(0),
+    respondedAt: ts(),
+    consentAt: ts(), // client agreed to share assessment results with this professional
+    endedAt: ts(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index().on(t.professionalId, t.status),
+    index().on(t.clientId, t.status),
+    index().on(t.status, t.expiresAt),
+  ],
+);
+
+export const carePlanItems = pgTable(
+  "care_plan_items",
+  {
+    id: id(),
+    planId: uuid()
+      .notNull()
+      .references(() => carePlans.id, { onDelete: "cascade" }),
+    type: carePlanItemTypeEnum().notNull(),
+    sortOrder: integer().notNull().default(0),
+    dueAt: ts().notNull(),
+    sessionType: sessionTypeEnum(), // SESSION
+    tool: text(), // ASSESSMENT: PHQ9 | GAD7
+    articleId: uuid().references(() => contentArticles.id, { onDelete: "set null" }), // ASSIGNMENT
+    taskEncrypted: text(), // ASSIGNMENT: free-text task
+    status: carePlanItemStatusEnum().notNull().default("PENDING"),
+    bookingId: uuid().references(() => bookings.id, { onDelete: "set null" }), // SESSION: the session that did it
+    score: integer(), // ASSESSMENT: score and band only, never the answers
+    band: text(),
+    flagged: boolean().notNull().default(false), // self-harm item answered above 0
+    remindedAt: ts(),
+    nudgedAt: ts(),
+    completedAt: ts(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.planId), index().on(t.status, t.dueAt)],
+);
+
 export const selfCheckResults = pgTable("self_check_results", {
   id: id(),
   clientId: uuid().references(() => clients.id, { onDelete: "cascade" }),

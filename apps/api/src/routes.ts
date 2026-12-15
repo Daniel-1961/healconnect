@@ -22,6 +22,7 @@ import { notificationsRouter } from "./features/notifications/notifications.rout
 import { paymentRouter } from "./features/payments/payment.routes";
 import { sessionRouter } from "./features/sessions/session.routes";
 import { proRouter } from "./features/pro/pro.routes";
+import { carePlansRouter } from "./features/careplans/careplans.routes";
 
 export const routes = Router();
 routes.use(healthRouter);
@@ -33,6 +34,7 @@ routes.use(proRouter);
 routes.use(bookingRouter);
 routes.use(paymentRouter);
 routes.use(sessionRouter);
+routes.use(carePlansRouter);
 routes.use(notificationsRouter);
 routes.use(reviewsRouter);
 routes.use(adminRouter);

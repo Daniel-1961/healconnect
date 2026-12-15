@@ -42,10 +42,23 @@ export type NotifyEvent =
   | "review_received"
   | "support_reply"
   | "sponsorship_approved"
-  | "sponsorship_rejected";
+  | "sponsorship_rejected"
+  // Care plans: to the client
+  | "care_plan_proposed"
+  | "care_plan_reminder"
+  | "care_plan_ended"
+  | "care_item_due"
+  | "care_item_overdue"
+  // Care plans: to the professional
+  | "care_plan_accepted"
+  | "care_plan_changes_requested"
+  | "care_plan_declined"
+  | "care_plan_expired"
+  | "care_item_missed"
+  | "care_assessment_alert";
 
-// Sent even in quiet hours, because they are about a session happening now.
-const URGENT: NotifyEvent[] = ["reminder_1h", "session_starting", "hold_expiring"];
+// Sent even in quiet hours: about a session happening now, or a client's safety.
+const URGENT: NotifyEvent[] = ["reminder_1h", "session_starting", "hold_expiring", "care_assessment_alert"];
 // Too small for SMS: in-app (and push) only.
 const IN_APP_ONLY: NotifyEvent[] = ["hold_expiring", "review_received"];
 

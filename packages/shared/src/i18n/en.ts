@@ -1301,6 +1301,50 @@ export const en = {
       title: "Request update",
       body: "Your HealConnect request was not approved this time. You can still book a session.",
     },
+    care_plan_proposed: {
+      title: "New plan from your professional",
+      body: "Your professional sent you a follow-up plan on HealConnect. Please open the app to review it.",
+    },
+    care_plan_reminder: {
+      title: "A plan is waiting for you",
+      body: "A follow-up plan is waiting for your answer on HealConnect.",
+    },
+    care_plan_ended: {
+      title: "Plan update",
+      body: "Your follow-up plan on HealConnect has ended. You can still book a session any time.",
+    },
+    care_item_due: {
+      title: "Follow-up step due",
+      body: "You have a HealConnect follow-up step due on {{date}}.",
+    },
+    care_item_overdue: {
+      title: "Follow-up step waiting",
+      body: "Your HealConnect follow-up step is waiting. Complete it when you are ready.",
+    },
+    care_plan_accepted: {
+      title: "Plan accepted",
+      body: "A client accepted your follow-up plan on HealConnect.",
+    },
+    care_plan_changes_requested: {
+      title: "Changes requested",
+      body: "A client asked for changes to your follow-up plan. Please review it.",
+    },
+    care_plan_declined: {
+      title: "Plan declined",
+      body: "A client declined your follow-up plan on HealConnect.",
+    },
+    care_plan_expired: {
+      title: "Plan expired",
+      body: "A client did not answer your follow-up plan within 7 days.",
+    },
+    care_item_missed: {
+      title: "Follow-up missed",
+      body: "A client missed a follow-up step in their plan.",
+    },
+    care_assessment_alert: {
+      title: "Urgent: please check on a client",
+      body: "A client's answers need your attention now. Please open HealConnect.",
+    },
     booking_confirmed: {
       title: "Appointment confirmed",
       body: "Your HealConnect appointment is on {{date}} at {{time}}.",

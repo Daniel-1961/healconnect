@@ -1328,6 +1328,50 @@ export const om: typeof en = {
       title: "Odeeffannoo gaaffii",
       body: "Gaaffiin HealConnect kee yeroo kanatti hin mirkanoofne. Ammallee beellama qabachuu dandeessa.",
     },
+    care_plan_proposed: {
+      title: "Karoora hordoffii haaraa",
+      body: "Ogeessi kee HealConnect irratti karoora hordoffii siif ergeera. Ilaaluuf appii bani.",
+    },
+    care_plan_reminder: {
+      title: "Karoorri si eegaa jira",
+      body: "Karoorri hordoffii HealConnect deebii kee eegaa jira.",
+    },
+    care_plan_ended: {
+      title: "Odeeffannoo karooraa",
+      body: "Karoorri hordoffii kee HealConnect irratti xumurameera. Yeroo kamiyyuu beellama qabachuu dandeessa.",
+    },
+    care_item_due: {
+      title: "Tarkaanfii hordoffii",
+      body: "Guyyaa {{date}} tarkaanfii hordoffii HealConnect qabda.",
+    },
+    care_item_overdue: {
+      title: "Tarkaanfiin hordoffii si eegaa jira",
+      body: "Tarkaanfiin hordoffii HealConnect kee si eegaa jira. Yeroo siif mijatetti xumuri.",
+    },
+    care_plan_accepted: {
+      title: "Karoorri fudhatameera",
+      body: "Maamilli tokko karoora hordoffii kee HealConnect irratti fudhateera.",
+    },
+    care_plan_changes_requested: {
+      title: "Jijjiiramni gaafatameera",
+      body: "Maamilli tokko karoora hordoffii kee irratti jijjiirama gaafateera. Maaloo ilaali.",
+    },
+    care_plan_declined: {
+      title: "Karoorri hin fudhatamne",
+      body: "Maamilli tokko karoora hordoffii kee HealConnect irratti hin fudhanne.",
+    },
+    care_plan_expired: {
+      title: "Yeroon karooraa darbeera",
+      body: "Maamilli tokko guyyaa 7 keessatti karoora hordoffii keetiif deebii hin kennine.",
+    },
+    care_item_missed: {
+      title: "Hordoffiin hafeera",
+      body: "Maamilli tokko tarkaanfii hordoffii karoora isaanii keessaa tokko irraa hafeera.",
+    },
+    care_assessment_alert: {
+      title: "Ariifachiisaa: maaloo maamila tokko ilaali",
+      body: "Deebiin maamila tokkoo amma xiyyeeffannoo kee barbaada. Maaloo HealConnect bani.",
+    },
     booking_confirmed: {
       title: "Beellamni mirkanaa'eera",
       body: "Beellamni HealConnect kee {{date}} sa'aatii {{time}} ti.",
