@@ -6,7 +6,13 @@
     "types": ["vite/client", "vitest/globals"],
     "noEmit": true,
     "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] }
+    // Pin React types to this package's own copy (v18). Without this, icon packages that do not declare
+    // their React types pick up whatever pnpm hoisted, which can be the mobile app's v19 and breaks JSX types.
+    "paths": {
+      "@/*": ["src/*"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"]
+    }
   },
   "include": ["src"]
 }

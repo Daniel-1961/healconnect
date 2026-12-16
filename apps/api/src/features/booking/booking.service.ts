@@ -33,6 +33,7 @@ import { AppError, badRequest, conflict, forbidden, notFound } from "../../lib/e
 import { cancelJob, enqueue } from "../../lib/queue";
 import { getCancellationPolicy, getCommissionPercent } from "../../lib/settings";
 import { notify } from "../notifications/notify";
+import { sessionCompletedForCarePlan } from "../careplans/careplans.service";
 import { loadScheduleData } from "../scheduling/schedule-data";
 import { addDays, addisDateOf, isValidSlot } from "../scheduling/slots";
 import { type CancelledBy, canReschedule, professionalShare, refundAmount, refundPercent } from "./policy";
@@ -662,19 +663,9 @@ export async function completeBooking(
         .onConflictDoNothing();
     }
   });
-  // Keep time slot history out of the exclusion table once done (only active claims live there).
-  const [pro] = await db
-    .select({ days: professionals.freeFollowUpDays })
-    .from(professionals)
-    .where(eq(professionals.id, b.professionalId));
-  if (pro && pro.days > 0 && b.kind !== "FOLLOW_UP") {
-    await notify(
-      await clientUserId(b.clientId),
-      "follow_up_due",
-      { date: new Date(Date.now() + pro.days * 86400_000) },
-      `/bookings`,
-    );
-  }
+  // A session in an active care plan counts as that plan's next session step. The old "free follow-up"
+  // notification is no longer sent: the professional's care plan tells the client what comes next.
+  await sessionCompletedForCarePlan(b);
   return true;
 }
 

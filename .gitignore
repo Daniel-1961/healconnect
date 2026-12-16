@@ -23,3 +23,6 @@ VERCEL_DEPLOYMENT_GUIDE.md
 # Local notes: demo logins and deploy settings (keep out of git)
 DEMO_ACCOUNTS.md
 VERCEL_SETUP_FIELDS.md
+
+# Local design drafts and generated files (keep out of git)
+output/

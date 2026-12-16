@@ -25,6 +25,8 @@ import {
   Sun,
   UserRound,
   Wallet,
+  HeartHandshake,
+  ClipboardCheck,
 } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
@@ -85,12 +87,15 @@ function useAccountLinks() {
     ? [
         { to: "/pro", label: t("pro.dashboard"), icon: LayoutDashboard },
         { to: "/pro/bookings", label: t("pro.bookings"), icon: ClipboardList },
+        { to: "/pro/care", label: t("care.nav"), icon: HeartHandshake },
         { to: "/pro/earnings", label: t("pro.earnings"), icon: Wallet },
         { to: "/pro/onboarding", label: t("pro.settings"), icon: Settings },
         { to: "/account", label: t("nav.account"), icon: UserRound },
       ]
     : [
         { to: "/bookings", label: t("nav.myBookings"), icon: CalendarDays },
+        { to: "/care", label: t("care.client.title"), icon: HeartHandshake },
+        { to: "/self-help/results", label: t("selfHelp.results.title"), icon: ClipboardCheck },
         { to: "/documents", label: t("nav.documents"), icon: FileText },
         { to: "/saved", label: t("nav.favorites"), icon: Heart },
         { to: "/account", label: t("nav.account"), icon: UserRound },

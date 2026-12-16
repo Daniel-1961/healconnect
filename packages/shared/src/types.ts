@@ -235,3 +235,67 @@ export interface FacilityDto extends FacilityCardDto {
   staff: ProfessionalCardDto[];
   opd: OpdHoursDto[];
 }
+
+// ---------- Care plans (follow-up after a session) ----------
+export const CARE_PLAN_STATUSES = [
+  "NO_FOLLOW_UP",
+  "PROPOSED",
+  "CHANGES_REQUESTED",
+  "ACTIVE",
+  "DECLINED",
+  "EXPIRED",
+  "COMPLETED",
+  "ENDED",
+] as const;
+export type CarePlanStatus = (typeof CARE_PLAN_STATUSES)[number];
+export type CarePlanItemType = "SESSION" | "ASSESSMENT" | "ASSIGNMENT";
+export type CarePlanItemStatus = "PENDING" | "DONE" | "MISSED" | "CANCELLED";
+export type CarePlanTool = "PHQ9" | "GAD7";
+
+export interface CarePlanItemDto {
+  id: string;
+  type: CarePlanItemType;
+  status: CarePlanItemStatus;
+  dueAt: string;
+  sessionType: SessionType | null; // SESSION
+  tool: CarePlanTool | null; // ASSESSMENT
+  article: { id: string; slug: string; title: string } | null; // ASSIGNMENT from the self-help library
+  task: string | null; // ASSIGNMENT written by the professional
+  bookingId: string | null;
+  completedAt: string | null;
+  /** Professional only: assessment results. */
+  score?: number | null;
+  band?: string | null;
+  flagged?: boolean;
+}
+
+export interface CarePlanDto {
+  id: string;
+  status: CarePlanStatus;
+  sourceBookingId: string;
+  message: string | null;
+  goals: string[];
+  clientComment: string | null;
+  proposedAt: string | null;
+  expiresAt: string | null;
+  respondedAt: string | null;
+  endedAt: string | null;
+  createdAt: string;
+  professional: { id: string; slug: string; fullName: string; title: string | null; photoUrl: string | null };
+  client: { id: string; displayName: string };
+  items: CarePlanItemDto[];
+  progress: { done: number; total: number };
+}
+
+/** A completed session the professional has not decided next steps for yet. */
+export interface CareDecisionDueDto {
+  bookingId: string;
+  clientDisplayName: string;
+  endedAt: string;
+}
+
+export interface CareAssessmentResultDto {
+  score: number;
+  band: string;
+  crisis: boolean;
+}

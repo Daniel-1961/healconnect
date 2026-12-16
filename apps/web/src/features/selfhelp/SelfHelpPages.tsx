@@ -13,7 +13,7 @@ import {
   Switch,
   useToast,
 } from "@healconnect/ui";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   Brain,
@@ -29,9 +29,10 @@ import {
 } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { useCrisis } from "../../components/crisis-context";
 import { api } from "../../lib/api";
+import { apiErrorMessage } from "../../lib/forms";
 import { Markdown } from "../../lib/markdown";
 import { useSeo } from "../../lib/seo";
 import { useAuth } from "../auth/auth-context";
@@ -352,8 +353,14 @@ export function SelfCheckPage() {
   const toast = useToast();
   const def = SELF_CHECKS[tool as "phq9" | "gad7"];
   const lng = (["en", "am", "om"].includes(i18n.language) ? i18n.language : "en") as "en" | "am" | "om";
+  // A step of a care plan (?plan=…&item=…): the answers are sent to the plan, and the professional sees the score
+  const [params] = useSearchParams();
+  const planId = params.get("plan");
+  const itemId = params.get("item");
+  const forPlan = user?.role === "CLIENT" && !!planId && !!itemId;
+  const qc = useQueryClient();
   // Answers live in this tab's session storage, so opening a crisis option and coming back keeps them (SAF-04).
-  const storeKey = `hc-selfcheck-${tool}`;
+  const storeKey = forPlan ? `hc-selfcheck-${tool}-${itemId}` : `hc-selfcheck-${tool}`;
   const [answers, setAnswers] = React.useState<(number | null)[]>(() => {
     const empty = def ? def.text.en.items.map(() => null) : [];
     try {
@@ -375,7 +382,21 @@ export function SelfCheckPage() {
   useSeo(def ? t(`selfHelp.${def.slug}Title`) : t("selfHelp.title"));
   const save = useMutation({
     mutationFn: () => api.post("/self-checks", { tool: def!.slug, answers }),
-    onSuccess: () => toast({ title: t("selfHelp.saved"), tone: "success" }),
+    onSuccess: () => {
+      toast({ title: t("selfHelp.saved"), tone: "success" });
+      void qc.invalidateQueries({ queryKey: ["self-checks"] });
+    },
+  });
+  const sendToPlan = useMutation({
+    mutationFn: () => api.post(`/care-plans/${planId}/items/${itemId}/assessment`, { answers }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["care"] });
+      try {
+        sessionStorage.removeItem(storeKey);
+      } catch {
+        /* storage blocked */
+      }
+    },
   });
   if (!def) return <Navigate to="/self-help" replace />;
   const text = def.text[lng];
@@ -451,18 +472,43 @@ export function SelfCheckPage() {
             </Button>
           </div>
         )}
-        {user?.role === "CLIENT" && (
-          <div className="mt-4">
-            <Button
-              variant="ghost"
-              loading={save.isPending}
-              disabled={save.isSuccess}
-              onClick={() => save.mutate()}
-            >
-              {save.isSuccess ? t("selfHelp.saved") : t("selfHelp.saveResult")}
+        {forPlan ? (
+          <div className="mt-4 space-y-3 border border-line bg-surface p-4" aria-live="polite">
+            {sendToPlan.isPending && <p className="text-ink-muted">{t("care.client.sending")}</p>}
+            {sendToPlan.isSuccess && <p className="font-medium text-success">{t("care.client.sentToPro")}</p>}
+            {sendToPlan.isError && (
+              <Alert tone="danger" title={apiErrorMessage(t, sendToPlan.error)}>
+                <Button size="sm" className="mt-2" onClick={() => sendToPlan.mutate()}>
+                  {t("common.retry")}
+                </Button>
+              </Alert>
+            )}
+            <Button asChild variant="secondary">
+              <Link to={`/care/${planId}`}>{t("care.client.backToPlan")}</Link>
             </Button>
-            <p className="text-xs text-ink-muted">{t("selfHelp.saveHint")}</p>
           </div>
+        ) : (
+          user?.role === "CLIENT" && (
+            <div className="mt-4">
+              <Button
+                variant="ghost"
+                loading={save.isPending}
+                disabled={save.isSuccess}
+                onClick={() => save.mutate()}
+              >
+                {save.isSuccess ? t("selfHelp.saved") : t("selfHelp.saveResult")}
+              </Button>
+              <p className="text-xs text-ink-muted">{t("selfHelp.saveHint")}</p>
+              {save.isSuccess && (
+                <Link
+                  to="/self-help/results"
+                  className="mt-1 inline-flex min-h-touch items-center text-sm font-semibold text-teal"
+                >
+                  {t("selfHelp.results.open")}
+                </Link>
+              )}
+            </div>
+          )
         )}
         <p className="mt-8 text-xs text-ink-muted">{t("selfHelp.attribution")}</p>
       </div>
@@ -471,9 +517,12 @@ export function SelfCheckPage() {
 
   return (
     <div className="hc-container max-w-2xl py-8">
-      <Link to="/self-help" className="inline-flex min-h-touch items-center gap-1 text-teal">
+      <Link
+        to={forPlan ? `/care/${planId}` : "/self-help"}
+        className="inline-flex min-h-touch items-center gap-1 text-teal"
+      >
         <ChevronLeft className="h-4 w-4" aria-hidden />
-        {t("selfHelp.title")}
+        {forPlan ? t("care.client.backToPlan") : t("selfHelp.title")}
       </Link>
       <h1 className="mt-2 text-2xl font-bold text-navy">{t(`selfHelp.${def.slug}Title`)}</h1>
       <p className="mt-2 text-ink-muted">{t("selfHelp.checkIntro")}</p>
@@ -505,7 +554,10 @@ export function SelfCheckPage() {
         block
         className="mt-6"
         disabled={!done}
-        onClick={() => setResult(scoreSelfCheck(def, answers as number[]))}
+        onClick={() => {
+          setResult(scoreSelfCheck(def, answers as number[]));
+          if (forPlan) sendToPlan.mutate();
+        }}
       >
         {t("selfHelp.seeResult")}
       </Button>

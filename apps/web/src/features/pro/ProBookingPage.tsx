@@ -16,6 +16,7 @@ import { ClientDocs, NotesEditor, PrescriptionTool } from "../session/SessionToo
 import { useProMe } from "./api";
 import { ProHeaderBar, ProPanel } from "./ProLayout";
 import { ProBookingWhen, ProRowActions } from "./ProBookingsEarnings";
+import { CareNextSteps } from "./ProCarePages";
 import { useProBookingActions } from "./useProBookingActions";
 import * as React from "react";
 
@@ -95,6 +96,8 @@ export default function ProBookingPage() {
           onMove={() => setMoving(true)}
         />
       </div>
+
+      {b.status === "COMPLETED" && <CareNextSteps booking={b} />}
 
       <div className="grid items-start gap-6 xl:grid-cols-[1.3fr_1fr]">
         <ProPanel title={t("session.notes")} icon={NotebookPen}>

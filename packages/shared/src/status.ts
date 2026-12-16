@@ -59,6 +59,22 @@ export const STATUS_TONES = {
     APPROVED: "success",
     REJECTED: "danger",
   },
+  carePlan: {
+    NO_FOLLOW_UP: "neutral",
+    PROPOSED: "warning",
+    CHANGES_REQUESTED: "warning",
+    ACTIVE: "success",
+    DECLINED: "danger",
+    EXPIRED: "neutral",
+    COMPLETED: "teal",
+    ENDED: "neutral",
+  },
+  careItem: {
+    PENDING: "neutral",
+    DONE: "success",
+    MISSED: "danger",
+    CANCELLED: "neutral",
+  },
 } as const satisfies Record<string, Record<string, StatusTone>>;
 
 export type StatusFamily = keyof typeof STATUS_TONES;

@@ -5,6 +5,7 @@ import {
   ChevronRight,
   ClipboardList,
   ExternalLink,
+  HeartHandshake,
   Hourglass,
   LayoutDashboard,
   type LucideIcon,
@@ -16,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { Link, NavLink, Navigate, Outlet, useLocation } from "react-router-dom";
 import { LoadError } from "../../components/Query";
 import { assetUrl } from "../../lib/api";
+import { useCareDecisionsDue, useProCarePlans } from "../careplans/api";
 import { type ProMe, useProMe } from "./api";
 
 /** Structured sharp panel used across all Professional Portal pages. */
@@ -91,15 +93,28 @@ export function ProLayout() {
     return <Outlet />;
   }
   if (status === "PENDING_REVIEW") return <PendingScreen />;
+  return <ApprovedLayout profile={me.data} />;
+}
 
-  const links = [
+/** Plans that need the professional plus sessions still waiting for a next-steps decision. */
+function useCareCount() {
+  const attention = useProCarePlans("attention");
+  const decisions = useCareDecisionsDue();
+  return (attention.data?.length ?? 0) + (decisions.data?.length ?? 0);
+}
+
+function ApprovedLayout({ profile }: { profile: ProMe }) {
+  const { t } = useTranslation();
+  const careCount = useCareCount();
+
+  const links: { to: string; end?: boolean; icon: LucideIcon; label: string; count?: number }[] = [
     { to: "/pro", end: true, icon: LayoutDashboard, label: t("pro.dashboard") },
     { to: "/pro/bookings", icon: ClipboardList, label: t("pro.bookings") },
+    { to: "/pro/care", icon: HeartHandshake, label: t("care.nav"), count: careCount },
     { to: "/pro/availability", icon: CalendarDays, label: t("pro.calendar") },
     { to: "/pro/earnings", icon: Wallet, label: t("pro.earnings") },
     { to: "/pro/onboarding", icon: Settings, label: t("pro.settings") },
   ];
-  const profile = me.data;
   const displayName = profile.personal.title
     ? `${profile.personal.title} ${profile.personal.fullName}`
     : profile.personal.fullName;
@@ -165,7 +180,14 @@ export function ProLayout() {
                         />
                         <span className="truncate">{l.label}</span>
                       </span>
-                      {isActive && <ChevronRight className="h-4 w-4 shrink-0 text-white/85" aria-hidden />}
+                      {l.count ? (
+                        <span className="min-w-[1.5rem] rounded-full bg-warning px-1.5 text-center text-xs font-bold text-white">
+                          <span className="sr-only">{t("care.navCount", { count: l.count })}</span>
+                          <span aria-hidden>{l.count}</span>
+                        </span>
+                      ) : (
+                        isActive && <ChevronRight className="h-4 w-4 shrink-0 text-white/85" aria-hidden />
+                      )}
                     </>
                   )}
                 </NavLink>
@@ -192,7 +214,7 @@ export function ProLayout() {
         aria-label={t("pro.portalNav")}
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-soft backdrop-blur lg:hidden"
       >
-        <ul className="mx-auto grid max-w-xl grid-cols-5">
+        <ul className="mx-auto grid max-w-xl grid-cols-6">
           {links.map((l) => (
             <li key={l.to}>
               <NavLink
@@ -204,7 +226,15 @@ export function ProLayout() {
               >
                 {({ isActive }) => (
                   <>
-                    <l.icon className={`h-5 w-5 ${isActive ? "text-teal" : ""}`} aria-hidden />
+                    <span className="relative">
+                      <l.icon className={`h-5 w-5 ${isActive ? "text-teal" : ""}`} aria-hidden />
+                      {!!l.count && (
+                        <span className="absolute -right-2 -top-1.5 min-w-[1rem] rounded-full bg-warning px-1 text-[10px] font-bold leading-4 text-white">
+                          <span className="sr-only">{t("care.navCount", { count: l.count })}</span>
+                          <span aria-hidden>{l.count}</span>
+                        </span>
+                      )}
+                    </span>
                     <span className="line-clamp-2 break-words">{l.label}</span>
                   </>
                 )}

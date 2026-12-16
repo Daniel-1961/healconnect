@@ -12,6 +12,7 @@ import {
 import { autoBridge, releasePhone } from "./features/calls/phone.service";
 import { deliver, notify, type NotifyEvent } from "./features/notifications/notify";
 import { reconcilePayments } from "./features/payments/payment.service";
+import { sweepCarePlans } from "./features/careplans/careplans.service";
 import type { Handlers } from "./lib/queue";
 
 /** Reminder job: only sends if the booking is still confirmed at the same time (it may have moved). */
@@ -44,5 +45,6 @@ export const handlers: Handlers = {
   sweep: async () => {
     await reconcilePayments();
     await sweep();
+    await sweepCarePlans();
   },
 };
