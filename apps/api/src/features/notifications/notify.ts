@@ -55,12 +55,15 @@ export type NotifyEvent =
   | "care_plan_declined"
   | "care_plan_expired"
   | "care_item_missed"
-  | "care_assessment_alert";
+  | "care_assessment_alert"
+  // Documents: to the professional
+  | "document_shared"
+  | "opinion_requested";
 
 // Sent even in quiet hours: about a session happening now, or a client's safety.
 const URGENT: NotifyEvent[] = ["reminder_1h", "session_starting", "hold_expiring", "care_assessment_alert"];
 // Too small for SMS: in-app (and push) only.
-const IN_APP_ONLY: NotifyEvent[] = ["hold_expiring", "review_received"];
+const IN_APP_ONLY: NotifyEvent[] = ["hold_expiring", "review_received", "document_shared"];
 
 export interface NotifyVars {
   at?: Date; // appointment time: formatted in the user's time zone (+ Addis time for the diaspora, FR-26)

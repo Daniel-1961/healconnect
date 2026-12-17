@@ -816,6 +816,11 @@ export const am: typeof en = {
     crisisFirst: "ስለነገሩን እናመሰግናለን። ደህንነትዎ ይቀድማል።",
   },
   docs: {
+    askOpinion: "አስተያየታቸውን ይጠይቁ",
+    opinionAsked: "አስተያየታቸውን ጠይቀዋል",
+    opinionToast: "{{name}} አስተያየታቸው ተጠይቋል",
+    sharedOn: "የተጋራው {{date}}",
+    opinionWanted: "አስተያየት ተጠይቋል",
     wrongType: "PDF፣ JPG ወይም PNG ፋይል ይምረጡ።",
     tooBig: "ይህ ፋይል በጣም ትልቅ ነው። ገደቡ {{size}} ነው።",
     uploading: "በመጫን ላይ… {{percent}}%",
@@ -846,8 +851,8 @@ export const am: typeof en = {
     noPrescriptions: "የመድኃኒት ማዘዣ የለም",
     download: "PDF አውርድ",
     cancelledRx: "ተሰርዟል",
-    secondOpinion: "ሁለተኛ አስተያየት ይጠይቁ",
-    secondOpinionHint: "ባለሙያው ያጋሯቸውን ሰነዶች ገምግሞ በቀጠሮው ውስጥ ምላሽ ይሰጣል።",
+    secondOpinion: "በዚህ ፋይል ላይ አስተያየታቸውንም ይጠይቁ",
+    secondOpinionHint: "{{name}} ይነገራቸዋል፤ በክፍለ ጊዜዎ ላይ አስተያየታቸውን ሊሰጡ ይችላሉ።",
     sharedByClient: "ደንበኛው ያጋራቸው ሰነዶች",
     noShared: "ደንበኛው ሰነድ አላጋራም።",
   },
@@ -1308,6 +1313,14 @@ export const am: typeof en = {
     report: "ሪፖርት አድርግ",
   },
   notify: {
+    opinion_requested: {
+      title: "አንድ ደንበኛ አስተያየትዎን ይጠይቃል",
+      body: "አንድ ደንበኛ ሰነድ አጋርቶ አስተያየትዎን ይጠይቃል። እባክዎ HealConnectን ይክፈቱ።",
+    },
+    document_shared: {
+      title: "ከደንበኛ አዲስ ሰነድ",
+      body: "አንድ ደንበኛ በHealConnect ላይ ሰነድ አጋርቶዎታል።",
+    },
     sponsorship_approved: { title: "ጥያቄዎ ጸድቋል", body: "የHealConnect ጥያቄዎ ጸድቋል። አሁን በተቀነሰ ዋጋ ቀጠሮ መያዝ ይችላሉ።" },
     sponsorship_rejected: { title: "የጥያቄ መረጃ", body: "የHealConnect ጥያቄዎ በዚህ ጊዜ አልጸደቀም። አሁንም ቀጠሮ መያዝ ይችላሉ።" },
     care_plan_proposed: {

@@ -852,6 +852,11 @@ export const om: typeof en = {
     crisisFirst: "Waan nutti himteef galatoomi. Nageenyi kee dursa qaba.",
   },
   docs: {
+    askOpinion: "Yaada isaanii gaafadhu",
+    opinionAsked: "Yaada isaanii gaafatteetta",
+    opinionToast: "{{name}}'n yaada isaanii gaafatameera",
+    sharedOn: "Kan qoodame {{date}}",
+    opinionWanted: "Yaadni gaafatameera",
     wrongType: "Faayilii PDF, JPG ykn PNG filadhu.",
     tooBig: "Faayiliin kun baay'ee guddaa dha. Daangaan {{size}} dha.",
     uploading: "Olkaa'aa jira… {{percent}}%",
@@ -888,8 +893,9 @@ export const om: typeof en = {
     noPrescriptions: "Ajajni qorichaa hin jiru",
     download: "PDF buusi",
     cancelledRx: "Haqameera",
-    secondOpinion: "Yaada lammaffaa gaafadhu",
-    secondOpinionHint: "Ogeessi sanadoota ati qoodde ilaalee beellama keessatti deebii kenna.",
+    secondOpinion: "Faayilii kana irratti yaada isaanii illee gaafadhu",
+    secondOpinionHint:
+      "{{name}}'n ni beeksifama; yeroo marii keessanii irratti yaada isaanii kennuu danda'u.",
     sharedByClient: "Sanadoota maamilli qoode",
     noShared: "Maamilli sanada hin qoodne.",
   },
@@ -1367,6 +1373,14 @@ export const om: typeof en = {
     report: "Gabaasi",
   },
   notify: {
+    opinion_requested: {
+      title: "Maamilli tokko yaada kee gaafata",
+      body: "Maamilli tokko sanada qoodee yaada kee gaafata. Maaloo HealConnect bani.",
+    },
+    document_shared: {
+      title: "Sanada haaraa maamila irraa",
+      body: "Maamilli tokko HealConnect irratti sanada siif qoodeera.",
+    },
     sponsorship_approved: {
       title: "Gaaffiin mirkanaa'eera",
       body: "Gaaffiin HealConnect kee mirkanaa'eera. Amma gatii hir'ifameen beellama qabachuu dandeessa.",

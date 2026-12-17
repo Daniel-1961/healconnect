@@ -779,6 +779,8 @@ export const documentPermissions = pgTable(
       .references(() => professionals.id, { onDelete: "cascade" }),
     grantedAt: createdAt(),
     revokedAt: ts(),
+    // The client asked this professional for their opinion on the document (second opinion, FR-19)
+    opinionRequested: boolean().notNull().default(false),
   },
   (t) => [uniqueIndex().on(t.documentId, t.professionalId)],
 );

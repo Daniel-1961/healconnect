@@ -3,6 +3,7 @@
 import { TIMEZONE_ADDIS } from "@healconnect/shared";
 import {
   Alert,
+  Badge,
   Button,
   Card,
   ConfirmDialog,
@@ -146,9 +147,16 @@ export function ClientDocs({ clientId }: { clientId: string }) {
   const q = useQuery({
     queryKey: ["client-docs", clientId],
     queryFn: () =>
-      api.get<{ id: string; kind: string; fileName: string; createdAt: string }[]>(
-        `/pro/clients/${clientId}/documents`,
-      ),
+      api.get<
+        {
+          id: string;
+          kind: string;
+          fileName: string;
+          createdAt: string;
+          sharedAt: string;
+          opinionRequested: boolean;
+        }[]
+      >(`/pro/clients/${clientId}/documents`),
   });
   if (q.isLoading) return <Skeleton className="h-16" />;
   if (q.isError && !q.data) return <LoadError headingLevel={3} onRetry={q.refetch} />;
@@ -162,8 +170,14 @@ export function ClientDocs({ clientId }: { clientId: string }) {
             <span className="min-w-0">
               <span className="block truncate">{d.fileName}</span>
               <span className="block text-xs text-ink-muted">
-                {t(`docs.kinds.${d.kind}`)} · {f.date(d.createdAt)}
+                {t(`docs.kinds.${d.kind}`)} · {t("docs.sharedOn", { date: f.date(d.sharedAt) })}
               </span>
+              {/* The client asked for this professional's view on the file (second opinion) */}
+              {d.opinionRequested && (
+                <Badge tone="teal" className="mt-1">
+                  {t("docs.opinionWanted")}
+                </Badge>
+              )}
             </span>
           </span>
           <Button size="sm" variant="secondary" onClick={() => void openSigned(`/documents/${d.id}/url`)}>

@@ -36,6 +36,13 @@
       "when": 1797298910579,
       "tag": "0004_care_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797532108373,
+      "tag": "0005_document_opinion",
+      "breakpoints": true
     }
   ]
 }

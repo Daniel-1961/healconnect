@@ -831,6 +831,11 @@ export const en = {
     crisisFirst: "Thank you for telling us. Your safety comes first.",
   },
   docs: {
+    askOpinion: "Ask for their opinion",
+    opinionAsked: "You asked for their opinion",
+    opinionToast: "{{name}} was asked for their opinion",
+    sharedOn: "Shared {{date}}",
+    opinionWanted: "Opinion requested",
     wrongType: "Choose a PDF, JPG or PNG file.",
     tooBig: "This file is too large. The limit is {{size}}.",
     uploading: "Uploading… {{percent}}%",
@@ -862,8 +867,8 @@ export const en = {
     noPrescriptions: "No prescriptions",
     download: "Download PDF",
     cancelledRx: "Cancelled",
-    secondOpinion: "Ask for a second opinion",
-    secondOpinionHint: "The professional reviews the documents you shared and replies in the session.",
+    secondOpinion: "Also ask for their opinion on this file",
+    secondOpinionHint: "{{name}} is told, and can give their view on it in your session.",
     sharedByClient: "Documents shared by the client",
     noShared: "The client has not shared documents.",
   },
@@ -1339,6 +1344,14 @@ export const en = {
   },
   // Notification templates (FR-16, FR-22). Discreet: never mention mental health, diagnosis or specialty.
   notify: {
+    opinion_requested: {
+      title: "A client asks for your opinion",
+      body: "A client shared a document and asks for your view. Please open HealConnect.",
+    },
+    document_shared: {
+      title: "New document from a client",
+      body: "A client shared a document with you on HealConnect.",
+    },
     sponsorship_approved: {
       title: "Request approved",
       body: "Your HealConnect request was approved. You can now book at the reduced price.",
