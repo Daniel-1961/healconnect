@@ -111,7 +111,12 @@ export const documentKindEnum = pgEnum("document_kind", [
   "PRESCRIPTION",
   "LAB_RESULT",
   "OTHER",
+  // Organization application files (organizations plan, O1)
+  "ORG_LICENSE",
+  "ORG_REGISTRATION",
+  "ORG_OTHER",
 ]);
+export const orgStaffRoleEnum = pgEnum("org_staff_role", ["OWNER", "MANAGER"]);
 export const scanStatusEnum = pgEnum("scan_status", ["PENDING", "CLEAN", "INFECTED"]);
 export const prescriptionStatusEnum = pgEnum("prescription_status", ["ISSUED", "CANCELLED"]);
 export const reviewStatusEnum = pgEnum("review_status", ["PENDING", "APPROVED", "REJECTED"]);
@@ -508,6 +513,76 @@ export const partnerFacilities = pgTable("partner_facilities", {
   createdAt: createdAt(),
 });
 
+// ======================= ORGANIZATIONS (docs/organizations-plan.md) =======================
+// A licensed group practice created by a professional. Clients book the organization; it assigns its members.
+// Statuses reuse the professional ones: DRAFT -> PENDING_REVIEW -> APPROVED / NEEDS_INFO / REJECTED; SUSPENDED.
+export const organizations = pgTable(
+  "organizations",
+  {
+    id: id(),
+    slug: text().notNull().unique(),
+    name: text().notNull(),
+    description: text(),
+    languages: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    phone: text(),
+    email: text(),
+    // The professional who created it. One organization per owner.
+    ownerProfessionalId: uuid()
+      .notNull()
+      .unique()
+      .references(() => professionals.id, { onDelete: "restrict" }),
+    status: professionalStatusEnum().notNull().default("DRAFT"),
+    rejectionReason: text(), // also the admin's question when status is NEEDS_INFO, and the suspension reason
+    submittedAt: ts(),
+    approvedAt: ts(),
+    isLive: boolean().notNull().default(false),
+    // Where payouts go. The account number is stored encrypted; only the masked form is ever shown.
+    payoutMethod: payoutMethodEnum(),
+    payoutAccountName: text(),
+    payoutAccountNumberMasked: text(),
+    payoutAccountNumberEncrypted: text(),
+    payoutBankName: text(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.status)],
+);
+
+/** Owner and managers of an organization. */
+export const organizationStaff = pgTable(
+  "organization_staff",
+  {
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: orgStaffRoleEnum().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.userId] }), index().on(t.userId)],
+);
+
+/** Every review decision on an organization, newest first in the admin console. */
+export const organizationVerificationRecords = pgTable(
+  "organization_verification_records",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    actorUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    decision: verificationDecisionEnum().notNull(),
+    reason: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.organizationId)],
+);
+
 // ======================= SPONSORED (Phase 3) — declared early, bookings reference it =======================
 export const sponsors = pgTable("sponsors", {
   id: id(),
@@ -755,6 +830,7 @@ export const documents = pgTable(
     id: id(),
     ownerClientId: uuid().references(() => clients.id, { onDelete: "cascade" }),
     ownerProfessionalId: uuid().references(() => professionals.id, { onDelete: "cascade" }),
+    ownerOrganizationId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
     kind: documentKindEnum().notNull(),
     fileName: text().notNull(),
     mimeType: text().notNull(),
@@ -764,7 +840,7 @@ export const documents = pgTable(
     createdAt: createdAt(),
     deletedAt: ts(),
   },
-  (t) => [index().on(t.ownerClientId), index().on(t.ownerProfessionalId)],
+  (t) => [index().on(t.ownerClientId), index().on(t.ownerProfessionalId), index().on(t.ownerOrganizationId)],
 );
 
 export const documentPermissions = pgTable(

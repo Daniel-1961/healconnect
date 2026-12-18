@@ -11,6 +11,7 @@ import {
   crisisLines,
   documents,
   earningEntries,
+  organizations,
   payouts,
   professionals,
   refundRequests,
@@ -404,6 +405,15 @@ adminRouter.delete(
       throw conflict("This professional has bookings. Deactivate the profile instead.", "HAS_BOOKINGS");
     const [p] = await db.select().from(professionals).where(eq(professionals.id, req.params.id!));
     if (!p) throw notFound();
+    const [org] = await db
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(eq(organizations.ownerProfessionalId, p.id));
+    if (org)
+      throw conflict(
+        "This professional owns an organization. Deactivate the profile instead.",
+        "HAS_ORGANIZATION",
+      );
     await db.delete(users).where(eq(users.id, p.userId));
     await audit(req, "professional.delete", "professional", p.id);
     res.status(204).end();

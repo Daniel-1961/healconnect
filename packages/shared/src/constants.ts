@@ -134,5 +134,10 @@ export const FAMILY_RELATIONSHIPS = ["CHILD", "PARENT", "SPOUSE", "SIBLING", "RE
 /** Document kinds a client can upload (the others are professional application files). */
 export const CLIENT_DOCUMENT_KINDS = ["DIAGNOSIS", "PRESCRIPTION", "LAB_RESULT", "OTHER"] as const;
 export const PAYOUT_METHODS = ["TELEBIRR", "BANK"] as const;
+/** Files an organization sends with its application (docs/organizations-plan.md, O1). Any kind proves legality. */
+export const ORG_DOCUMENT_KINDS = ["ORG_LICENSE", "ORG_REGISTRATION", "ORG_OTHER"] as const;
+export type OrgDocumentKind = (typeof ORG_DOCUMENT_KINDS)[number];
+/** Most files one organization can keep with its application. */
+export const ORG_MAX_DOCUMENTS = 10;
 
 export const REVIEW_TAGS = ["good_listener", "on_time", "explains_clearly", "made_me_feel_safe"] as const;

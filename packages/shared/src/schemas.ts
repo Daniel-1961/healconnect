@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   CURRENCIES,
   GENDERS,
+  LANGUAGE_CODES,
   MAIN_CONCERNS,
   MIN_PAYOUT_ETB,
   PROFESSIONAL_TYPES,
@@ -275,6 +276,36 @@ export const payoutRequestSchema = z.object({
   accountNumber: z.string().min(4).max(40),
   bankName: z.string().max(80).optional(),
 });
+
+// ---------- Organizations (docs/organizations-plan.md, O1) ----------
+export const orgPayoutSchema = z.object({
+  method: z.enum(["BANK", "TELEBIRR"]),
+  accountName: z.string().trim().min(2).max(100),
+  accountNumber: z.string().trim().min(4).max(40),
+  bankName: z.string().trim().max(80).optional(),
+});
+/**
+ * Application details. Every field is optional while it is a draft ("save and continue later");
+ * submitting checks that the required ones are there (see orgMissing).
+ */
+export const orgDetailsSchema = z.object({
+  name: z.string().trim().min(3, "At least 3 characters").max(120).optional(),
+  description: z
+    .string()
+    .trim()
+    .min(50, "At least 50 characters")
+    .max(1500, "At most 1500 characters")
+    .optional(),
+  languages: z
+    .array(z.enum(LANGUAGE_CODES as unknown as [string, ...string[]]))
+    .min(1)
+    .max(6)
+    .optional(),
+  phone: phoneSchema.optional(),
+  email: z.string().trim().toLowerCase().email().max(120).optional(),
+  payout: orgPayoutSchema.optional(),
+});
+export type OrgDetailsInput = z.infer<typeof orgDetailsSchema>;
 
 // ---------- Matching (FR-15) ----------
 export const matchingAnswersSchema = z.object({

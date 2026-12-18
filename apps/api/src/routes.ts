@@ -7,6 +7,7 @@ import { supportRouter } from "./features/support/support.routes";
 import { matchingRouter } from "./features/matching/matching.routes";
 import { callsRouter } from "./features/calls/calls.routes";
 import { facilitiesRouter } from "./features/facilities/facilities.routes";
+import { organizationsRouter } from "./features/organizations/organizations.routes";
 import { selfHelpRouter } from "./features/selfhelp/selfhelp.routes";
 import { sponsorsRouter } from "./features/sponsors/sponsors.routes";
 import { devRouter } from "./features/dev/dev.routes";
@@ -42,6 +43,7 @@ routes.use(supportRouter);
 routes.use(matchingRouter);
 routes.use(callsRouter);
 routes.use(facilitiesRouter);
+routes.use(organizationsRouter);
 routes.use(selfHelpRouter);
 routes.use(sponsorsRouter);
 // End-to-end test helpers: development only

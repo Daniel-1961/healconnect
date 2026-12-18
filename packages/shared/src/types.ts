@@ -3,6 +3,7 @@ import type {
   BookingStatus,
   Currency,
   Gender,
+  OrgDocumentKind,
   PaymentStatus,
   ProfessionalStatus,
   ProfessionalType,
@@ -292,6 +293,70 @@ export interface CareDecisionDueDto {
   bookingId: string;
   clientDisplayName: string;
   endedAt: string;
+}
+
+// ---------- Organizations (docs/organizations-plan.md) ----------
+/** What still has to be filled in before an organization can be sent for review. */
+export type OrgMissing = "name" | "description" | "languages" | "phone" | "email" | "payout" | "documents";
+
+export interface OrgDocumentDto {
+  id: string;
+  kind: OrgDocumentKind;
+  fileName: string;
+  createdAt: string;
+}
+
+/** The owner's view of their organization and its application. */
+export interface OrganizationDto {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  languages: string[];
+  phone: string | null;
+  email: string | null;
+  status: ProfessionalStatus;
+  /** The admin's reason (rejected, suspended) or question (more information needed). */
+  reviewNote: string | null;
+  submittedAt: string | null;
+  approvedAt: string | null;
+  payout: {
+    method: "BANK" | "TELEBIRR";
+    accountName: string;
+    accountNumberMasked: string;
+    bankName: string | null;
+  } | null;
+  documents: OrgDocumentDto[];
+  missing: OrgMissing[];
+}
+
+export interface AdminOrganizationRow {
+  id: string;
+  name: string;
+  slug: string;
+  status: ProfessionalStatus;
+  ownerName: string;
+  ownerEmail: string | null;
+  submittedAt: string | null;
+  documentCount: number;
+}
+
+export interface AdminOrganizationDetail extends Omit<OrganizationDto, "documents" | "missing"> {
+  owner: {
+    professionalId: string;
+    fullName: string;
+    slug: string;
+    email: string | null;
+    status: ProfessionalStatus;
+  };
+  documents: (OrgDocumentDto & { mimeType: string; url: string })[];
+  history: {
+    id: string;
+    decision: string;
+    reason: string | null;
+    createdAt: string;
+    actorEmail: string | null;
+  }[];
 }
 
 export interface CareAssessmentResultDto {

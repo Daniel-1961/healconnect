@@ -47,6 +47,7 @@ import { LoadError } from "../../components/Query";
 import { useAuth } from "../auth/auth-context";
 import { AuthShell } from "../auth/AuthShell";
 import { useProMe } from "./api";
+import { OrgDashboardCard } from "./ProOrganizationPage";
 import { ProHeaderBar, ProPanel } from "./ProLayout";
 import { ProBookingWhen, ProRowActions } from "./ProBookingsEarnings";
 import { useProBookingActions } from "./useProBookingActions";
@@ -229,6 +230,7 @@ export function ProDashboardPage() {
           </>
         }
       />
+      <OrgDashboardCard />
 
       {/* KPI Cards */}
       <div className="grid gap-4 sm:grid-cols-3">

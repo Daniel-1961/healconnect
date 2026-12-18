@@ -141,6 +141,7 @@ export const router = createBrowserRouter([
                 ),
               },
               { path: "bookings/:id", element: lazy(() => import("./features/pro/ProBookingPage")) },
+              { path: "organization", element: lazy(() => import("./features/pro/ProOrganizationPage")) },
               {
                 path: "earnings",
                 element: lazy(() =>

@@ -102,10 +102,10 @@ describe("route permission matrix (Prompt 23)", () => {
     expect(leaks).toEqual([]);
   });
 
-  it("client tokens never reach professional routes", async () => {
+  it("client tokens never reach professional or organization-owner routes", async () => {
     const c = await createClient();
     const leaks: string[] = [];
-    for (const r of routes.filter((x) => /^\/pro\//.test(x.path))) {
+    for (const r of routes.filter((x) => /^\/(pro|org)\//.test(x.path))) {
       const res = await send(r, c.auth);
       if (![403, 404].includes(res.status))
         leaks.push(`${r.method.toUpperCase()} ${r.path} -> ${res.status}`);

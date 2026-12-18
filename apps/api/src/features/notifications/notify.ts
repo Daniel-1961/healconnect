@@ -58,7 +58,13 @@ export type NotifyEvent =
   | "care_assessment_alert"
   // Documents: to the professional
   | "document_shared"
-  | "opinion_requested";
+  | "opinion_requested"
+  // Organizations: to the owner
+  | "org_approved"
+  | "org_needs_info"
+  | "org_rejected"
+  | "org_suspended"
+  | "org_reactivated";
 
 // Sent even in quiet hours: about a session happening now, or a client's safety.
 const URGENT: NotifyEvent[] = ["reminder_1h", "session_starting", "hold_expiring", "care_assessment_alert"];

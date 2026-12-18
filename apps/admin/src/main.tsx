@@ -52,6 +52,14 @@ const router = createBrowserRouter([
       { path: "/sponsors", element: named(() => import("./pages/SponsorPages"), "SponsorsAdminPage") },
       { path: "/sponsor", element: named(() => import("./pages/SponsorPages"), "SponsorPortalPage") },
       { path: "/content", element: lazy(() => import("./pages/ContentPage")) },
+      {
+        path: "/organizations",
+        element: named(() => import("./pages/OrganizationPages"), "OrganizationsAdminPage"),
+      },
+      {
+        path: "/organizations/:id",
+        element: named(() => import("./pages/OrganizationPages"), "OrganizationDetailPage"),
+      },
       { path: "/facilities", element: named(() => import("./pages/FacilityPages"), "FacilitiesAdminPage") },
       { path: "/facility", element: named(() => import("./pages/FacilityPages"), "FacilityPortalPage") },
       { path: "/settings", element: named(() => import("./pages/SettingsAuditPages"), "SettingsPage") },

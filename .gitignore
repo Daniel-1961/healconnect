@@ -26,3 +26,6 @@ VERCEL_SETUP_FIELDS.md
 
 # Local design drafts and generated files (keep out of git)
 output/
+
+# Planning notes (keep out of git)
+docs/organizations-plan.md
