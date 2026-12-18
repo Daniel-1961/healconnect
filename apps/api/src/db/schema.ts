@@ -39,6 +39,7 @@ export const roleEnum = pgEnum("role", [
   "SUPER_ADMIN",
   "FACILITY_ADMIN",
   "SPONSOR",
+  "ORG_MANAGER", // runs an organization for its owner; not a professional
 ]);
 export const professionalTypeEnum = pgEnum("professional_type", [
   "PSYCHIATRIST",
@@ -117,6 +118,13 @@ export const documentKindEnum = pgEnum("document_kind", [
   "ORG_OTHER",
 ]);
 export const orgStaffRoleEnum = pgEnum("org_staff_role", ["OWNER", "MANAGER"]);
+export const orgMemberStatusEnum = pgEnum("org_member_status", [
+  "INVITED",
+  "ACTIVE",
+  "DECLINED",
+  "LEFT",
+  "REMOVED",
+]);
 export const scanStatusEnum = pgEnum("scan_status", ["PENDING", "CLEAN", "INFECTED"]);
 export const prescriptionStatusEnum = pgEnum("prescription_status", ["ISSUED", "CANCELLED"]);
 export const reviewStatusEnum = pgEnum("review_status", ["PENDING", "APPROVED", "REJECTED"]);
@@ -562,9 +570,52 @@ export const organizationStaff = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     role: orgStaffRoleEnum().notNull(),
+    name: text(), // managers' display name; owners use their professional name
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.organizationId, t.userId] }), index().on(t.userId)],
+);
+
+/** Email invitations for managers. The link holds a token; only its hash is stored. */
+export const organizationManagerInvites = pgTable(
+  "organization_manager_invites",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    email: text().notNull(),
+    name: text().notNull(),
+    tokenHash: text().notNull().unique(),
+    invitedByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    expiresAt: ts().notNull(),
+    acceptedAt: ts(),
+    revokedAt: ts(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.organizationId)],
+);
+
+/** Professionals who work for an organization. Nobody is listed without accepting. One row per pair, reused on re-invite. */
+export const organizationMembers = pgTable(
+  "organization_members",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    professionalId: uuid()
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    status: orgMemberStatusEnum().notNull().default("INVITED"),
+    invitedByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    invitedAt: ts().notNull().defaultNow(),
+    respondedAt: ts(), // accepted or declined
+    endedAt: ts(), // left or removed
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex().on(t.organizationId, t.professionalId), index().on(t.professionalId)],
 );
 
 /** Every review decision on an organization, newest first in the admin console. */

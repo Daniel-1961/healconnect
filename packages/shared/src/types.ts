@@ -40,6 +40,13 @@ export interface MeDto {
     shareRealNameByDefault: boolean;
   } | null;
   professional?: { id: string; status: ProfessionalStatus; fullName: string; slug: string } | null;
+  /** The organization this user owns or manages, if any. */
+  organization?: {
+    id: string;
+    name: string;
+    status: ProfessionalStatus;
+    role: OrgStaffRole;
+  } | null;
 }
 
 export interface AuthResponse {
@@ -357,6 +364,76 @@ export interface AdminOrganizationDetail extends Omit<OrganizationDto, "document
     createdAt: string;
     actorEmail: string | null;
   }[];
+}
+
+export type OrgStaffRole = "OWNER" | "MANAGER";
+export type OrgMemberStatus = "INVITED" | "ACTIVE" | "DECLINED" | "LEFT" | "REMOVED";
+
+/** GET /org: the organization area for its owner and managers. */
+export interface OrgAreaDto {
+  organization: {
+    id: string;
+    slug: string;
+    name: string;
+    status: ProfessionalStatus;
+    isLive: boolean;
+    reviewNote: string | null;
+  };
+  role: OrgStaffRole;
+  twoFactorEnabled: boolean;
+  counts: { activeMembers: number; invitedMembers: number; managers: number; openManagerInvites: number };
+}
+
+export interface OrgMemberDto {
+  id: string;
+  professionalId: string;
+  fullName: string;
+  title: string | null;
+  slug: string;
+  type: ProfessionalType;
+  photoUrl: string | null;
+  status: OrgMemberStatus;
+  isOwner: boolean;
+  invitedAt: string;
+  respondedAt: string | null;
+  endedAt: string | null;
+}
+
+export interface OrgStaffDto {
+  userId: string;
+  name: string;
+  email: string | null;
+  role: OrgStaffRole;
+  twoFactorEnabled: boolean;
+  since: string;
+}
+export interface OrgManagerInviteDto {
+  id: string;
+  name: string;
+  email: string;
+  expiresAt: string;
+  expired: boolean;
+  createdAt: string;
+}
+export interface OrgManagersDto {
+  staff: OrgStaffDto[];
+  invites: OrgManagerInviteDto[];
+}
+
+/** GET /org-invites/:token: what the invited manager sees before creating their account. */
+export interface OrgInviteInfoDto {
+  organizationName: string;
+  name: string;
+  email: string;
+}
+
+/** A professional's own memberships and invitations (GET /pro/organizations). */
+export interface ProOrgMembershipDto {
+  id: string;
+  status: OrgMemberStatus;
+  invitedAt: string;
+  respondedAt: string | null;
+  organization: { id: string; slug: string; name: string; description: string | null; languages: string[] };
 }
 
 export interface CareAssessmentResultDto {

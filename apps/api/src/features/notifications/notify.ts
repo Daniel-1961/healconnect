@@ -64,7 +64,14 @@ export type NotifyEvent =
   | "org_needs_info"
   | "org_rejected"
   | "org_suspended"
-  | "org_reactivated";
+  | "org_reactivated"
+  | "org_manager_invite" // email only, rendered for someone without an account yet
+  | "org_manager_joined"
+  | "org_member_invited"
+  | "org_member_joined"
+  | "org_member_declined"
+  | "org_member_left"
+  | "org_member_removed";
 
 // Sent even in quiet hours: about a session happening now, or a client's safety.
 const URGENT: NotifyEvent[] = ["reminder_1h", "session_starting", "hold_expiring", "care_assessment_alert"];
@@ -75,6 +82,7 @@ export interface NotifyVars {
   at?: Date; // appointment time: formatted in the user's time zone (+ Addis time for the diaspora, FR-26)
   amount?: string;
   date?: Date;
+  name?: string; // an organization or a person, as the event's text says
 }
 
 const localeTag = (l: string) => (l === "am" ? "am-ET" : l === "om" ? "om-ET" : "en-US");
@@ -109,6 +117,7 @@ export function formatVars(vars: NotifyVars, language: string, timezone: string)
     }
   }
   if (vars.amount) out.amount = vars.amount;
+  if (vars.name) out.name = vars.name;
   return out;
 }
 

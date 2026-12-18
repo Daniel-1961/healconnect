@@ -8,6 +8,7 @@ export const ROLES = [
   "SUPER_ADMIN",
   "FACILITY_ADMIN",
   "SPONSOR",
+  "ORG_MANAGER",
 ] as const;
 export type Role = (typeof ROLES)[number];
 

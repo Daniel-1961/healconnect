@@ -307,6 +307,21 @@ export const orgDetailsSchema = z.object({
 });
 export type OrgDetailsInput = z.infer<typeof orgDetailsSchema>;
 
+/** Invite a professional by their login email or their profile link (…/professionals/<slug>). */
+export const orgMemberInviteSchema = z.object({ who: z.string().trim().min(3).max(300) });
+export const orgManagerInviteSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  email: z.string().trim().toLowerCase().email().max(200),
+});
+export const orgInviteAcceptSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  password: passwordSchema,
+  language: z.enum(["en", "am", "om"]).optional(),
+});
+export type OrgMemberInviteInput = z.infer<typeof orgMemberInviteSchema>;
+export type OrgManagerInviteInput = z.infer<typeof orgManagerInviteSchema>;
+export type OrgInviteAcceptInput = z.infer<typeof orgInviteAcceptSchema>;
+
 // ---------- Matching (FR-15) ----------
 export const matchingAnswersSchema = z.object({
   mainConcern: z.enum(MAIN_CONCERNS),

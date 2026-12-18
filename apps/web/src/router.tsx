@@ -4,6 +4,7 @@ import { createBrowserRouter, Navigate, Outlet, ScrollRestoration } from "react-
 import { CrisisProvider } from "./components/crisis-context";
 import { AppLayout } from "./components/layout/AppLayout";
 import { RequireAuth } from "./features/auth/RequireAuth";
+import { OrgLayout } from "./features/org/OrgLayout";
 import { ProLayout } from "./features/pro/ProLayout";
 import i18n from "./i18n";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -180,6 +181,36 @@ export const router = createBrowserRouter([
               },
               // Old address, kept for bookmarks and sent messages
               { path: "calendar", element: <Navigate to="/pro/availability" replace /> },
+            ],
+          },
+          // Organization area for the owner and managers; /org/join is the managers' invitation link
+          { path: "/org/join", element: lazy(() => import("./features/org/OrgJoinPage")) },
+          {
+            path: "/org",
+            element: (
+              <RequireAuth roles={["PROFESSIONAL", "ORG_MANAGER"]}>
+                <OrgLayout />
+              </RequireAuth>
+            ),
+            children: [
+              {
+                index: true,
+                element: lazy(() =>
+                  import("./features/org/OrgPages").then((m) => ({ default: m.OrgOverviewPage })),
+                ),
+              },
+              {
+                path: "members",
+                element: lazy(() =>
+                  import("./features/org/OrgPages").then((m) => ({ default: m.OrgMembersPage })),
+                ),
+              },
+              {
+                path: "managers",
+                element: lazy(() =>
+                  import("./features/org/OrgPages").then((m) => ({ default: m.OrgManagersPage })),
+                ),
+              },
             ],
           },
           { path: "/book/:slug", element: lazy(() => import("./features/booking/BookingPage")) },

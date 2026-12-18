@@ -1,5 +1,6 @@
-// Organizations, stage O1 (docs/organizations-plan.md): an approved professional starts an organization,
-// fills in its details and payout account, uploads documents that show it is legal, and sends it for review.
+// Organizations in the professional portal: invitations from organizations (accept, decline, leave), and the
+// professional's own organization: start it, fill in its details and payout account, upload documents that
+// show it is legal, and send it for review. Once approved it is run from the /org area.
 import {
   CLIENT_UPLOAD_TYPES,
   LANGUAGE_CODES,
@@ -9,6 +10,7 @@ import {
   type OrgDocumentKind,
   type OrgMissing,
   type OrganizationDto,
+  type ProOrgMembershipDto,
 } from "@healconnect/shared";
 import {
   Alert,
@@ -25,7 +27,18 @@ import {
   useToast,
 } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Eye, FileText, Landmark, Send, Trash2, Upload } from "lucide-react";
+import {
+  ArrowRight,
+  Building2,
+  Eye,
+  FileText,
+  Landmark,
+  Mail,
+  Send,
+  Trash2,
+  Upload,
+  Users,
+} from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -36,6 +49,8 @@ import { useOpenSigned } from "../../lib/openSigned";
 import { useSeo } from "../../lib/seo";
 import { uploadWithProgress } from "../../lib/upload";
 import { useUnsavedChanges } from "../../lib/useUnsavedChanges";
+import { useAuth } from "../auth/auth-context";
+import { orgKeys, useMyOrgMemberships } from "../org/api";
 import { ProHeaderBar, ProPanel } from "./ProLayout";
 
 const ORG_KEY = ["org-application"];
@@ -60,10 +75,136 @@ export default function ProOrganizationPage() {
       <ProHeaderBar
         title={q.data ? q.data.name : t("org.title")}
         description={q.data ? undefined : t("org.subtitle")}
-        actions={q.data ? <StatusBadge family="professional" status={q.data.status} t={t} /> : undefined}
+        actions={
+          q.data ? (
+            <>
+              <StatusBadge family="professional" status={q.data.status} t={t} />
+              {(q.data.status === "APPROVED" || q.data.status === "SUSPENDED") && (
+                <Button asChild size="sm" className="rounded-full">
+                  <Link to="/org">
+                    {t("orgArea.open")}
+                    <ArrowRight className="h-4 w-4" aria-hidden />
+                  </Link>
+                </Button>
+              )}
+            </>
+          ) : undefined
+        }
       />
+      <MyMemberships />
       {q.data ? <OrgApplication org={q.data} /> : <StartOrg />}
     </div>
+  );
+}
+
+// ---------- Organizations I work for ----------
+
+function MyMemberships() {
+  const { t } = useTranslation();
+  const q = useMyOrgMemberships();
+  const rows = q.data ?? [];
+  if (rows.length === 0) return null;
+  const invites = rows.filter((m) => m.status === "INVITED");
+  const active = rows.filter((m) => m.status === "ACTIVE");
+  return (
+    <>
+      {invites.length > 0 && (
+        <ProPanel title={t("orgMember.invitations")} icon={Mail}>
+          <ul className="space-y-4">
+            {invites.map((m) => (
+              <MembershipRow key={m.id} m={m} />
+            ))}
+          </ul>
+        </ProPanel>
+      )}
+      {active.length > 0 && (
+        <ProPanel title={t("orgMember.memberOf")} icon={Users}>
+          <ul className="space-y-4">
+            {active.map((m) => (
+              <MembershipRow key={m.id} m={m} />
+            ))}
+          </ul>
+        </ProPanel>
+      )}
+    </>
+  );
+}
+
+function MembershipRow({ m }: { m: ProOrgMembershipDto }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const { user, refreshMe } = useAuth();
+  const [leaving, setLeaving] = React.useState(false);
+  const act = useMutation({
+    mutationFn: (action: "accept" | "decline" | "leave") =>
+      api.post<ProOrgMembershipDto[]>(`/pro/organizations/${m.id}/${action}`),
+    onSuccess: async (next, action) => {
+      qc.setQueryData(orgKeys.mine, next);
+      setLeaving(false);
+      toast({ title: t(`orgMember.done.${action}`, { name: m.organization.name }), tone: "success" });
+      if (user?.organization?.id === m.organization.id) await refreshMe();
+    },
+    onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
+  });
+  return (
+    <li className="flex flex-col gap-3 border border-line p-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0">
+        <p className="font-semibold text-navy">{m.organization.name}</p>
+        {m.organization.description && (
+          <p className="mt-1 line-clamp-3 text-sm text-ink-muted">{m.organization.description}</p>
+        )}
+        {m.organization.languages.length > 0 && (
+          <p className="mt-1 text-xs text-ink-muted">
+            {m.organization.languages.map((l) => t(`languages.${l}`)).join(", ")}
+          </p>
+        )}
+        {m.status === "INVITED" && <p className="mt-2 text-xs text-ink-muted">{t("orgMember.inviteNote")}</p>}
+      </div>
+      <div className="flex shrink-0 flex-wrap gap-2">
+        {m.status === "INVITED" ? (
+          <>
+            <Button
+              size="sm"
+              className="rounded-full"
+              loading={act.isPending && act.variables === "accept"}
+              disabled={act.isPending}
+              onClick={() => act.mutate("accept")}
+            >
+              {t("orgMember.accept")}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              className="rounded-full"
+              loading={act.isPending && act.variables === "decline"}
+              disabled={act.isPending}
+              onClick={() => act.mutate("decline")}
+            >
+              {t("orgMember.decline")}
+            </Button>
+          </>
+        ) : (
+          <Button size="sm" variant="ghost" className="rounded-full" onClick={() => setLeaving(true)}>
+            {t("orgMember.leave")}
+          </Button>
+        )}
+      </div>
+      <ConfirmDialog
+        open={leaving}
+        onOpenChange={(o) => {
+          if (!o) setLeaving(false);
+        }}
+        title={t("orgMember.leaveTitle", { name: m.organization.name })}
+        description={t("orgMember.leaveBody")}
+        confirmLabel={t("orgMember.leave")}
+        cancelLabel={t("common.cancel")}
+        closeLabel={t("common.close")}
+        tone="danger"
+        loading={act.isPending}
+        onConfirm={() => act.mutate("leave")}
+      />
+    </li>
   );
 }
 
@@ -645,10 +786,30 @@ function SubmitPanel({ org, dirty }: { org: OrganizationDto; dirty: boolean }) {
   );
 }
 
-/** Dashboard shortcut for phones, where the organization page is not on the tab bar. */
+/**
+ * Dashboard shortcut for phones, where the organization page is not on the tab bar. An open invitation from an
+ * organization is shown on every screen size, so it is not missed.
+ */
 export function OrgDashboardCard() {
   const { t } = useTranslation();
   const q = useOrgApplication();
+  const mine = useMyOrgMemberships();
+  const invite = mine.data?.find((m) => m.status === "INVITED");
+  if (invite)
+    return (
+      <Link
+        to="/pro/organization"
+        className="flex min-h-touch items-center justify-between gap-3 border border-teal/40 bg-teal-soft px-4 py-3 shadow-soft hover:border-teal"
+      >
+        <span className="flex min-w-0 items-center gap-3">
+          <Mail className="h-5 w-5 shrink-0 text-teal" aria-hidden />
+          <span className="min-w-0 text-sm font-semibold text-navy">
+            {t("orgMember.inviteCard", { name: invite.organization.name })}
+          </span>
+        </span>
+        <ArrowRight className="h-4 w-4 shrink-0 text-teal" aria-hidden />
+      </Link>
+    );
   if (q.isLoading || q.isError) return null;
   return (
     <Link

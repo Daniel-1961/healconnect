@@ -22,11 +22,14 @@ import { apiErrorMessage, fieldError } from "../../lib/forms";
 import { isStaffRole, takeSessionEnded, useAuth } from "./auth-context";
 import { AuthModalFrame, postLoginPath } from "./AuthShell";
 import { OtpInput } from "./OtpInput";
+import { type TotpSecret, TwoFactorSetupForm } from "./TwoFactorSetup";
 
 type VerifyResponse = Partial<AuthResponse> & {
   needsProfile?: boolean;
   signupTicket?: string;
   twoFactorRequired?: boolean;
+  /** Accounts that must use two-step login (organization managers) set it up before their first sign-in. */
+  twoFactorSetupRequired?: boolean;
   ticket?: string;
 };
 
@@ -52,9 +55,11 @@ export function LoginModalContent({
   const navigate = useNavigate();
   const [ended] = React.useState(takeSessionEnded);
   const [totpTicket, setTotpTicket] = React.useState<string | null>(null);
+  const [setupTicket, setSetupTicket] = React.useState<string | null>(null);
   const [staff, setStaff] = React.useState(false);
 
   const done = (r: VerifyResponse) => {
+    if (r.twoFactorSetupRequired && r.ticket) return setSetupTicket(r.ticket);
     if (r.twoFactorRequired && r.ticket) return setTotpTicket(r.ticket);
     if (r.needsProfile && r.signupTicket) return onSwitchToSignup(r.signupTicket);
     if (r.accessToken && r.user) {
@@ -92,6 +97,9 @@ export function LoginModalContent({
 
   if (totpTicket) {
     return <TotpStep ticket={totpTicket} onDone={done} onClose={onClose} headingLevel={headingLevel} />;
+  }
+  if (setupTicket) {
+    return <TotpSetupStep ticket={setupTicket} onDone={done} onClose={onClose} headingLevel={headingLevel} />;
   }
 
   return (
@@ -354,6 +362,39 @@ function TotpStep({
           {t("auth.verify")}
         </Button>
       </form>
+    </AuthModalFrame>
+  );
+}
+
+/** First sign-in of an account that must use two-step login: turn it on, which also signs in. */
+export function TotpSetupStep({
+  ticket,
+  onDone,
+  onClose,
+  headingLevel = 2,
+}: {
+  ticket: string;
+  onDone: (r: VerifyResponse) => void;
+  onClose?: () => void;
+  headingLevel?: 1 | 2;
+}) {
+  const { t } = useTranslation();
+  const start = React.useCallback(() => api.post<TotpSecret>("/auth/2fa/setup", { ticket }), [ticket]);
+  const enable = React.useCallback(
+    async (code: string) =>
+      onDone(await api.post<VerifyResponse>("/auth/2fa/enable", { ticket, totp: code })),
+    [ticket, onDone],
+  );
+  return (
+    <AuthModalFrame
+      title={t("twoStep.setupTitle")}
+      subtitle={t("twoStep.setupBody")}
+      mode="login"
+      showModeSwitch={false}
+      headingLevel={headingLevel}
+      onClose={onClose}
+    >
+      <TwoFactorSetupForm start={start} enable={enable} submitLabel={t("twoStep.turnOnAndLogin")} />
     </AuthModalFrame>
   );
 }

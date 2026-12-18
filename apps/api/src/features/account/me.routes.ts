@@ -264,12 +264,12 @@ meRouter.post(
     const [user] = await db.select().from(users).where(eq(users.id, req.user!.id));
     if (!user) throw unauthorized();
     if (user.twoFactorEnabled) throw badRequest("Two-step login is already on", "TWO_FACTOR_ALREADY_ON");
-    const { secret, otpauthUrl } = newTotpSecret(user.email ?? user.id);
+    const { secret, otpauthUrl, qr } = await newTotpSecret(user.email ?? user.id);
     await db
       .update(users)
       .set({ twoFactorSecretEncrypted: encryptTotpSecret(secret) })
       .where(eq(users.id, user.id));
-    res.json({ secret, otpauthUrl });
+    res.json({ secret, otpauthUrl, qr });
   }),
 );
 meRouter.post(
