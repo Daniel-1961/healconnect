@@ -322,6 +322,21 @@ export type OrgMemberInviteInput = z.infer<typeof orgMemberInviteSchema>;
 export type OrgManagerInviteInput = z.infer<typeof orgManagerInviteSchema>;
 export type OrgInviteAcceptInput = z.infer<typeof orgInviteAcceptSchema>;
 
+// ---------- Organization subscriptions (stage O3) ----------
+export const subscriptionPlanSchema = z.object({
+  name: z.string().trim().min(2).max(60),
+  monthlyPriceEtb: z.number().int().min(0).max(1_000_000),
+  memberLimit: z.number().int().min(1).max(1000).nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+export const orgSubscriptionSettingsSchema = z.object({
+  planId: z.string().uuid().nullable(),
+  customMonthlyPriceEtb: z.number().int().min(0).max(1_000_000).nullable().optional(),
+});
+export const invoiceNoteSchema = z.object({ note: z.string().trim().min(3).max(300) });
+export type SubscriptionPlanInput = z.infer<typeof subscriptionPlanSchema>;
+export type OrgSubscriptionSettingsInput = z.infer<typeof orgSubscriptionSettingsSchema>;
+
 // ---------- Matching (FR-15) ----------
 export const matchingAnswersSchema = z.object({
   mainConcern: z.enum(MAIN_CONCERNS),

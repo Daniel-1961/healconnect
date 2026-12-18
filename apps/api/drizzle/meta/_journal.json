@@ -57,6 +57,13 @@
       "when": 1797616818910,
       "tag": "0007_org_people",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797618795777,
+      "tag": "0008_org_subscription",
+      "breakpoints": true
     }
   ]
 }

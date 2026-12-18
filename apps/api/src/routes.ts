@@ -9,6 +9,7 @@ import { callsRouter } from "./features/calls/calls.routes";
 import { facilitiesRouter } from "./features/facilities/facilities.routes";
 import { organizationsRouter } from "./features/organizations/organizations.routes";
 import { orgPeopleRouter } from "./features/organizations/people.routes";
+import { subscriptionsRouter } from "./features/organizations/subscriptions.routes";
 import { selfHelpRouter } from "./features/selfhelp/selfhelp.routes";
 import { sponsorsRouter } from "./features/sponsors/sponsors.routes";
 import { devRouter } from "./features/dev/dev.routes";
@@ -46,6 +47,7 @@ routes.use(callsRouter);
 routes.use(facilitiesRouter);
 routes.use(organizationsRouter);
 routes.use(orgPeopleRouter);
+routes.use(subscriptionsRouter);
 routes.use(selfHelpRouter);
 routes.use(sponsorsRouter);
 // End-to-end test helpers: development only

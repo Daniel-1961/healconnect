@@ -7,6 +7,7 @@ import {
   ChevronRight,
   LayoutDashboard,
   type LucideIcon,
+  ReceiptText,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -74,6 +75,10 @@ function AreaShell({ area }: { area: OrgAreaDto }) {
     { to: "/org", end: true, icon: LayoutDashboard, label: t("orgArea.overview") },
     { to: "/org/members", icon: Users, label: t("orgArea.members") },
     { to: "/org/managers", icon: ShieldCheck, label: t("orgArea.managers") },
+    // Money matters are the owner's
+    ...(area.role === "OWNER"
+      ? [{ to: "/org/subscription", icon: ReceiptText, label: t("orgSub.nav") }]
+      : []),
   ];
   return (
     <div className="w-full pb-20 lg:-mb-10 lg:grid lg:min-h-[calc(100vh-4rem)] lg:grid-cols-[268px_1fr] lg:pb-0">
@@ -135,7 +140,7 @@ function AreaShell({ area }: { area: OrgAreaDto }) {
         aria-label={t("orgArea.nav")}
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-soft backdrop-blur lg:hidden"
       >
-        <ul className="mx-auto grid max-w-xl grid-cols-3">
+        <ul className={`mx-auto grid max-w-xl ${links.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
           {links.map((l) => (
             <li key={l.to}>
               <NavLink
@@ -158,6 +163,17 @@ function AreaShell({ area }: { area: OrgAreaDto }) {
       </nav>
 
       <div className="min-w-0 px-4 py-6 sm:px-8 lg:px-10 lg:py-8 lg:pb-16">
+        {area.subscription.state === "PAUSED" && area.organization.status === "APPROVED" && (
+          <Alert tone="warning" title={t("orgSub.pausedTitle")} className="mb-5">
+            {area.role === "OWNER" ? (
+              <Link to="/org/subscription" className="font-medium underline">
+                {t("orgSub.pausedBodyOwner")}
+              </Link>
+            ) : (
+              t("orgSub.pausedBodyManager")
+            )}
+          </Alert>
+        )}
         {area.organization.status === "SUSPENDED" && (
           <Alert tone="warning" title={t("org.note.SUSPENDED_title")} className="mb-5">
             {area.organization.reviewNote && (

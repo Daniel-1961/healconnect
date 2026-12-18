@@ -211,6 +211,7 @@ export const router = createBrowserRouter([
                   import("./features/org/OrgPages").then((m) => ({ default: m.OrgManagersPage })),
                 ),
               },
+              { path: "subscription", element: lazy(() => import("./features/org/OrgSubscriptionPage")) },
             ],
           },
           { path: "/book/:slug", element: lazy(() => import("./features/booking/BookingPage")) },

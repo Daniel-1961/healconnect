@@ -118,6 +118,7 @@ export const documentKindEnum = pgEnum("document_kind", [
   "ORG_OTHER",
 ]);
 export const orgStaffRoleEnum = pgEnum("org_staff_role", ["OWNER", "MANAGER"]);
+export const invoiceStatusEnum = pgEnum("invoice_status", ["OPEN", "PAID", "WAIVED"]);
 export const orgMemberStatusEnum = pgEnum("org_member_status", [
   "INVITED",
   "ACTIVE",
@@ -521,7 +522,18 @@ export const partnerFacilities = pgTable("partner_facilities", {
   createdAt: createdAt(),
 });
 
-// ======================= ORGANIZATIONS (docs/organizations-plan.md) =======================
+// ======================= ORGANIZATIONS =======================
+/** Monthly subscription plans for organizations, made by the platform admin. Never deleted, only turned off. */
+export const subscriptionPlans = pgTable("subscription_plans", {
+  id: id(),
+  name: text().notNull(),
+  monthlyPriceEtb: integer().notNull(),
+  memberLimit: integer(), // null: no limit
+  isActive: boolean().notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 // A licensed group practice created by a professional. Clients book the organization; it assigns its members.
 // Statuses reuse the professional ones: DRAFT -> PENDING_REVIEW -> APPROVED / NEEDS_INFO / REJECTED; SUSPENDED.
 export const organizations = pgTable(
@@ -553,10 +565,70 @@ export const organizations = pgTable(
     payoutAccountNumberMasked: text(),
     payoutAccountNumberEncrypted: text(),
     payoutBankName: text(),
+    // Subscription: the plan the admin picked, an optional price for this organization only, the end of
+    // the last paid month, and when it was paused for not paying (null: not paused).
+    planId: uuid().references(() => subscriptionPlans.id, { onDelete: "set null" }),
+    customMonthlyPriceEtb: integer(),
+    paidUntil: ts(),
+    pausedAt: ts(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index().on(t.status)],
+);
+
+/**
+ * One month of an organization's subscription. The first invoice is created when a plan is set and its
+ * month starts when it is paid; later ones are created a week before the paid month ends.
+ */
+export const subscriptionInvoices = pgTable(
+  "subscription_invoices",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    planName: text().notNull(),
+    amountEtb: integer().notNull(),
+    status: invoiceStatusEnum().notNull().default("OPEN"),
+    isFirst: boolean().notNull().default(false),
+    periodStart: ts(), // first invoice: set when paid
+    periodEnd: ts(),
+    dueAt: ts().notNull(),
+    paidAt: ts(),
+    paidVia: text(), // CHECKOUT | ADMIN | FREE
+    note: text(), // admin: bank transfer reference, or why it was waived
+    actorUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    remindersSent: integer().notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  // One invoice per paid month: the renewal sweep cannot create the same month twice
+  (t) => [uniqueIndex().on(t.organizationId, t.periodStart), index().on(t.status, t.dueAt)],
+);
+
+/** Checkout payments for invoices. Kept apart from client payments (payment_transactions). */
+export const subscriptionPayments = pgTable(
+  "subscription_payments",
+  {
+    id: id(),
+    invoiceId: uuid()
+      .notNull()
+      .references(() => subscriptionInvoices.id, { onDelete: "cascade" }),
+    reference: text().notNull().unique(),
+    amount: integer().notNull(),
+    currency: currencyEnum().notNull().default("ETB"),
+    status: paymentStatusEnum().notNull().default("PENDING"),
+    providerCode: providerCodeEnum().notNull(),
+    providerRef: text(),
+    methodCode: text(),
+    checkoutUrl: text(),
+    failureReason: text(),
+    verifiedAt: ts(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.invoiceId), index().on(t.status, t.createdAt)],
 );
 
 /** Owner and managers of an organization. */

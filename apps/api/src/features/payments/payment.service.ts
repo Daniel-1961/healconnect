@@ -26,6 +26,7 @@ import { logger } from "../../lib/logger";
 import { getPaymentProvider, type VerifyResult, type WebhookEvent } from "../../providers/payments";
 import { newReference, onPaymentSuccessful } from "../booking/booking.service";
 import { notify } from "../notifications/notify";
+import { handleSubscriptionReference } from "../organizations/subscriptions.service";
 
 type Payment = typeof paymentTransactions.$inferSelect;
 
@@ -275,6 +276,8 @@ export async function handleWebhook(
     .from(paymentTransactions)
     .where(eq(paymentTransactions.reference, event.reference));
   if (!pay) {
+    // Organizations' subscription payments have their own table; they are verified with the provider too
+    if (await handleSubscriptionReference(event.reference)) return { ok: true };
     logger.warn("webhook for unknown reference");
     return { ok: true }; // acknowledge so the provider stops retrying
   }

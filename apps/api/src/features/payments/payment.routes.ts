@@ -12,6 +12,7 @@ import { badRequest, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
 import { clientIdOf, professionalIdOf, requireClient, requireProfessional } from "../../middleware/auth";
 import { mockPayments } from "../../providers/payments";
+import { handleSubscriptionReference } from "../organizations/subscriptions.service";
 import { handleWebhook, startBookingPayment, startPackagePayment, verifyPayment } from "./payment.service";
 
 export const paymentRouter = Router();
@@ -65,7 +66,8 @@ paymentRouter.get(
   ah(async (req, res) => {
     if (req.params.provider!.toUpperCase() !== "CHAPA") throw notFound();
     const ref = String(req.query.trx_ref ?? req.query.tx_ref ?? "").slice(0, 100);
-    if (ref) await verifyPayment(ref).catch(() => undefined); // unknown reference or provider down: the sweep retries
+    // Unknown reference (maybe a subscription payment) or provider down: the sweep retries
+    if (ref) await verifyPayment(ref).catch(() => handleSubscriptionReference(ref).catch(() => undefined));
     res.json({ received: true });
   }),
 );

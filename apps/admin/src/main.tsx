@@ -60,6 +60,14 @@ const router = createBrowserRouter([
         path: "/organizations/:id",
         element: named(() => import("./pages/OrganizationPages"), "OrganizationDetailPage"),
       },
+      {
+        path: "/subscription-plans",
+        element: named(() => import("./pages/SubscriptionPages"), "SubscriptionPlansPage"),
+      },
+      {
+        path: "/subscription-invoices",
+        element: named(() => import("./pages/SubscriptionPages"), "SubscriptionInvoicesPage"),
+      },
       { path: "/facilities", element: named(() => import("./pages/FacilityPages"), "FacilitiesAdminPage") },
       { path: "/facility", element: named(() => import("./pages/FacilityPages"), "FacilityPortalPage") },
       { path: "/settings", element: named(() => import("./pages/SettingsAuditPages"), "SettingsPage") },

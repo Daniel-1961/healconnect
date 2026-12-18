@@ -316,7 +316,15 @@ export function MockCheckoutPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ reference: ref, outcome }),
     });
-    window.location.assign(`/pay/return?ref=${encodeURIComponent(ref)}`);
+    // Back to where the payment started (a booking, or an organization's subscription); same site only
+    const back = params.get("return");
+    let target = `/pay/return?ref=${encodeURIComponent(ref)}`;
+    try {
+      if (back && new URL(back).origin === window.location.origin) target = back;
+    } catch {
+      /* not a full address: use the default */
+    }
+    window.location.assign(target);
   };
   return (
     <div className="hc-container flex justify-center py-16">

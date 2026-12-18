@@ -35,6 +35,7 @@ import { professionalIdOf, requireProfessional, requireRole } from "../../middle
 import { sendEmail } from "../../providers/email";
 import { hashPassword } from "../auth/auth.service";
 import { notify, render, type NotifyEvent } from "../notifications/notify";
+import { memberLimitOf, subscriptionSummary } from "./subscriptions.service";
 
 export const orgPeopleRouter = Router();
 
@@ -42,13 +43,13 @@ type Org = typeof organizations.$inferSelect;
 const INVITE_DAYS = 7;
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-interface OrgContext {
+export interface OrgContext {
   org: Org;
   role: OrgStaffRole;
 }
 
 /** Owner or manager of an organization. Attaches the organization to res.locals.orgCtx. */
-const requireOrgStaff = [
+export const requireOrgStaff = [
   ...requireRole("PROFESSIONAL", "ORG_MANAGER"),
   ah(async (req: Request, res: Response, next: NextFunction) => {
     const [row] = await db
@@ -62,14 +63,14 @@ const requireOrgStaff = [
     next();
   }),
 ];
-const ctx = (res: Response) => res.locals.orgCtx as OrgContext;
+export const ctx = (res: Response) => res.locals.orgCtx as OrgContext;
 
 /** People can be invited only once the organization is approved (and not while it is paused). */
 function requireApproved(org: Org) {
   if (org.status !== "APPROVED")
     throw conflict("The organization must be approved first", "ORG_NOT_APPROVED");
 }
-function requireOwner(c: OrgContext) {
+export function requireOwner(c: OrgContext) {
   if (c.role !== "OWNER") throw forbidden("Only the owner can do this", "ORG_OWNER_ONLY");
 }
 
@@ -128,12 +129,26 @@ orgPeopleRouter.get(
         managers: managers[0]?.n ?? 0,
         openManagerInvites: invites[0]?.n ?? 0,
       },
+      subscription: await subscriptionSummary(org),
     };
     res.json(dto);
   }),
 );
 
 // ---------- Members (approved professionals) ----------
+
+async function checkMemberLimit(org: Org, statuses: ("ACTIVE" | "INVITED")[]) {
+  const limit = await memberLimitOf(org);
+  if (limit === null) return;
+  const [n] = await db
+    .select({ n: count() })
+    .from(organizationMembers)
+    .where(
+      and(eq(organizationMembers.organizationId, org.id), inArray(organizationMembers.status, statuses)),
+    );
+  if ((n?.n ?? 0) >= limit)
+    throw conflict(`Your plan allows ${limit} members`, "PLAN_MEMBER_LIMIT", { limit });
+}
 
 async function memberRows(organizationId: string, ownerProfessionalId: string): Promise<OrgMemberDto[]> {
   const rows = await db
@@ -215,6 +230,8 @@ orgPeopleRouter.post(
         existing.status === "ACTIVE" ? "Already a member" : "Already invited",
         existing.status === "ACTIVE" ? "ALREADY_MEMBER" : "ALREADY_INVITED",
       );
+    // The plan may limit members; open invitations count, so the limit cannot be passed by accepting later
+    await checkMemberLimit(c.org, ["ACTIVE", "INVITED"]);
     const [row] = existing
       ? await db
           .update(organizationMembers)
@@ -538,6 +555,7 @@ orgPeopleRouter.post(
       throw conflict("This organization cannot take members right now", "ORG_NOT_APPROVED");
     if (action === "accept" && pro.status !== "APPROVED")
       throw badRequest("Your profile must be approved first", "PRO_NOT_APPROVED");
+    if (action === "accept") await checkMemberLimit(org, ["ACTIVE"]);
     const now = new Date();
     const set =
       action === "accept"

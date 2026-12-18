@@ -31,6 +31,7 @@ import { getStorage, signedFileUrl } from "../../providers/storage";
 import { slugify } from "../auth/auth.service";
 import { storeUpload, uploadSingle } from "../documents/upload";
 import { notify } from "../notifications/notify";
+import { onOrgApproved } from "./subscriptions.service";
 
 export const organizationsRouter = Router();
 
@@ -484,6 +485,8 @@ organizationsRouter.post(
       .from(professionals)
       .where(eq(professionals.id, o.ownerProfessionalId));
     if (owner) await notify(owner.userId, d.event, {}, "/pro/organization");
+    // A plan picked before approval: the first invoice is made now
+    if (decision === "approve") await onOrgApproved(o.id);
     res.json({ ok: true, status: d.status });
   }),
 );

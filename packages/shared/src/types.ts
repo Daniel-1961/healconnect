@@ -382,6 +382,58 @@ export interface OrgAreaDto {
   role: OrgStaffRole;
   twoFactorEnabled: boolean;
   counts: { activeMembers: number; invitedMembers: number; managers: number; openManagerInvites: number };
+  subscription: { state: OrgSubscriptionState; paidUntil: string | null };
+}
+
+// ---------- Organization subscriptions (stage O3) ----------
+
+/**
+ * NO_PLAN: the admin has not picked a plan yet. FIRST_PAYMENT_DUE: a plan is set, nothing paid yet.
+ * ACTIVE: paid. DUE: the next month's invoice is waiting. OVERDUE: past its due date, within the grace period.
+ * PAUSED: not paid after the grace period; hidden and no new bookings until paid.
+ */
+export type OrgSubscriptionState = "NO_PLAN" | "FIRST_PAYMENT_DUE" | "ACTIVE" | "DUE" | "OVERDUE" | "PAUSED";
+export type InvoiceStatus = "OPEN" | "PAID" | "WAIVED";
+
+export interface SubscriptionPlanDto {
+  id: string;
+  name: string;
+  monthlyPriceEtb: number;
+  memberLimit: number | null;
+  isActive: boolean;
+  organizationCount: number;
+}
+
+export interface SubscriptionInvoiceDto {
+  id: string;
+  planName: string;
+  amountEtb: number;
+  status: InvoiceStatus;
+  isFirst: boolean;
+  periodStart: string | null;
+  periodEnd: string | null;
+  dueAt: string;
+  paidAt: string | null;
+  paidVia: string | null;
+  note: string | null;
+  overdue: boolean;
+}
+
+export interface OrgSubscriptionDto {
+  state: OrgSubscriptionState;
+  plan: { id: string; name: string; memberLimit: number | null } | null;
+  /** The monthly price this organization pays (its own price if the admin set one). */
+  priceEtb: number | null;
+  customMonthlyPriceEtb: number | null;
+  paidUntil: string | null;
+  pausedAt: string | null;
+  /** When an overdue invoice pauses the organization. */
+  graceEndsAt: string | null;
+  invoices: SubscriptionInvoiceDto[];
+}
+
+export interface AdminInvoiceRow extends SubscriptionInvoiceDto {
+  organization: { id: string; name: string };
 }
 
 export interface OrgMemberDto {

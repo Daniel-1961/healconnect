@@ -14,7 +14,17 @@ import {
   useToast,
 } from "@healconnect/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, KeyRound, Mail, ShieldCheck, Trash2, UserPlus, Users, X } from "lucide-react";
+import {
+  CalendarClock,
+  KeyRound,
+  Mail,
+  ReceiptText,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -34,6 +44,7 @@ import { useOrgContext } from "./OrgLayout";
 export function OrgOverviewPage() {
   const { t } = useTranslation();
   const area = useOrgContext();
+  const f = useFormat();
   useSeo(area.organization.name);
   const c = area.counts;
   return (
@@ -64,6 +75,19 @@ export function OrgOverviewPage() {
           </Button>
         </ProPanel>
       </div>
+      {area.role === "OWNER" && (
+        <ProPanel title={t("orgSub.title")} icon={ReceiptText}>
+          <p className="font-semibold text-navy">{t(`orgSub.state.${area.subscription.state}_title`)}</p>
+          {area.subscription.paidUntil && (
+            <p className="text-sm text-ink-muted">
+              {t("orgSub.paidUntilShort", { date: f.date(area.subscription.paidUntil) })}
+            </p>
+          )}
+          <Button asChild variant="secondary" size="sm" className="mt-4 rounded-full">
+            <Link to="/org/subscription">{t("orgSub.open")}</Link>
+          </Button>
+        </ProPanel>
+      )}
       <ProPanel title={t("orgArea.nextTitle")} icon={CalendarClock}>
         <p className="text-sm text-ink-muted">{t("orgArea.nextBody")}</p>
       </ProPanel>

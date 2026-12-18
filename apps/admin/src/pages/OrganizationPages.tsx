@@ -1,5 +1,5 @@
-// Organizations, stage O1 (docs/organizations-plan.md): review queue and application review with documents
-// side by side. Decisions: approve, ask for more, reject, suspend, reactivate. Each asks first.
+// Organizations: review queue and application review with documents side by side. Decisions: approve, ask
+// for more, reject, suspend, reactivate. Each asks first. The subscription (plan, price, invoices) is below.
 import type { AdminOrganizationDetail, AdminOrganizationRow } from "@healconnect/shared";
 import { Alert, Button, Card, ConfirmDialog, Input, Spinner, StatusBadge, useToast } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,6 +11,7 @@ import { DataTable, fmtDate } from "../components/DataTable";
 import { LoadError } from "../components/Query";
 import { api } from "../lib/api";
 import { errMsg } from "../lib/errors";
+import { OrgSubscriptionCard } from "./SubscriptionPages";
 
 const TABS = {
   waiting: "PENDING_REVIEW",
@@ -341,6 +342,10 @@ export function OrganizationDetailPage() {
           )}
         </Card>
       </div>
+
+      {o.status !== "DRAFT" && (
+        <OrgSubscriptionCard orgId={o.id} approved={o.status === "APPROVED" || o.status === "SUSPENDED"} />
+      )}
 
       <ConfirmDialog
         open={!!decision}

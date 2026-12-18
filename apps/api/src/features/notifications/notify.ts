@@ -71,7 +71,12 @@ export type NotifyEvent =
   | "org_member_joined"
   | "org_member_declined"
   | "org_member_left"
-  | "org_member_removed";
+  | "org_member_removed"
+  | "org_invoice_ready"
+  | "org_invoice_due"
+  | "org_invoice_overdue"
+  | "org_invoice_paid"
+  | "org_subscription_paused";
 
 // Sent even in quiet hours: about a session happening now, or a client's safety.
 const URGENT: NotifyEvent[] = ["reminder_1h", "session_starting", "hold_expiring", "care_assessment_alert"];

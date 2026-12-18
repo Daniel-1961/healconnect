@@ -181,7 +181,8 @@ class MockProvider implements PaymentProvider {
   async initialize(i: InitInput) {
     mockOutcomes.set(i.reference, { status: "PENDING", amount: i.amount, currency: i.currency });
     return {
-      checkoutUrl: `${config.WEB_URL}/pay/mock?ref=${encodeURIComponent(i.reference)}&amount=${i.amount}&currency=${i.currency}`,
+      // Like a real checkout, the page sends the payer back to the return address afterwards
+      checkoutUrl: `${config.WEB_URL}/pay/mock?ref=${encodeURIComponent(i.reference)}&amount=${i.amount}&currency=${i.currency}&return=${encodeURIComponent(i.returnUrl)}`,
     };
   }
   async verify(reference: string): Promise<VerifyResult> {
