@@ -50,7 +50,7 @@ import { useSeo } from "../../lib/seo";
 import { uploadWithProgress } from "../../lib/upload";
 import { useUnsavedChanges } from "../../lib/useUnsavedChanges";
 import { useAuth } from "../auth/auth-context";
-import { orgKeys, useMyOrgMemberships } from "../org/api";
+import { orgKeys, useMyOrgMemberships, useShiftSummary } from "../org/api";
 import { ProHeaderBar, ProPanel } from "./ProLayout";
 
 const ORG_KEY = ["org-application"];
@@ -136,6 +136,7 @@ function MembershipRow({ m }: { m: ProOrgMembershipDto }) {
   const toast = useToast();
   const { user, refreshMe } = useAuth();
   const [leaving, setLeaving] = React.useState(false);
+  const shiftSummary = useShiftSummary();
   const act = useMutation({
     mutationFn: (action: "accept" | "decline" | "leave") =>
       api.post<ProOrgMembershipDto[]>(`/pro/organizations/${m.id}/${action}`),
@@ -160,6 +161,12 @@ function MembershipRow({ m }: { m: ProOrgMembershipDto }) {
           </p>
         )}
         {m.status === "INVITED" && <p className="mt-2 text-xs text-ink-muted">{t("orgMember.inviteNote")}</p>}
+        {m.status === "ACTIVE" && (
+          <p className="mt-2 text-sm text-ink">
+            <span className="font-medium">{t("orgMember.yourShifts")}</span>{" "}
+            {m.shifts.length ? shiftSummary(m.shifts) : t("orgMember.noShiftsYet")}
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 flex-wrap gap-2">
         {m.status === "INVITED" ? (

@@ -57,6 +57,20 @@ export const router = createBrowserRouter([
           { path: "/", element: lazy(() => import("./pages/HomePage")) },
           { path: "/find", element: lazy(() => import("./features/discovery/FindPage")) },
           { path: "/professionals/:slug", element: lazy(() => import("./features/discovery/ProfilePage")) },
+          {
+            path: "/organizations",
+            element: lazy(() =>
+              import("./features/discovery/OrganizationPages").then((m) => ({
+                default: m.OrganizationsPage,
+              })),
+            ),
+          },
+          {
+            path: "/organizations/:slug",
+            element: lazy(() =>
+              import("./features/discovery/OrganizationPages").then((m) => ({ default: m.OrganizationPage })),
+            ),
+          },
           { path: "/sponsored", element: lazy(() => import("./features/sponsored/SponsoredPage")) },
           {
             path: "/self-help",
@@ -209,6 +223,18 @@ export const router = createBrowserRouter([
                 path: "managers",
                 element: lazy(() =>
                   import("./features/org/OrgPages").then((m) => ({ default: m.OrgManagersPage })),
+                ),
+              },
+              {
+                path: "calendar",
+                element: lazy(() =>
+                  import("./features/org/OrgCalendarPages").then((m) => ({ default: m.OrgCalendarPage })),
+                ),
+              },
+              {
+                path: "prices",
+                element: lazy(() =>
+                  import("./features/org/OrgCalendarPages").then((m) => ({ default: m.OrgPricesPage })),
                 ),
               },
               { path: "subscription", element: lazy(() => import("./features/org/OrgSubscriptionPage")) },

@@ -571,6 +571,7 @@ export const organizations = pgTable(
     customMonthlyPriceEtb: integer(),
     paidUntil: ts(),
     pausedAt: ts(),
+    liveAt: ts(), // when it last went live
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -605,6 +606,58 @@ export const subscriptionInvoices = pgTable(
   },
   // One invoice per paid month: the renewal sweep cannot create the same month twice
   (t) => [uniqueIndex().on(t.organizationId, t.periodStart), index().on(t.status, t.dueAt)],
+);
+
+/**
+ * When each member works for the organization (Addis local time), set by the owner or a manager. Separate from
+ * the member's own working hours; their bookings of any kind still block these times.
+ */
+export const organizationShifts = pgTable(
+  "organization_shifts",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    professionalId: uuid()
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    weekday: integer().notNull(), // 0 = Sunday
+    startTime: text().notNull(), // "09:00"
+    endTime: text().notNull(),
+  },
+  (t) => [index().on(t.organizationId), index().on(t.professionalId)],
+);
+
+/** Days the whole organization is closed (holidays). */
+export const organizationClosures = pgTable(
+  "organization_closures",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    startDate: date({ mode: "string" }).notNull(),
+    endDate: date({ mode: "string" }).notNull(),
+    reason: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.organizationId)],
+);
+
+/** The organization's prices. Online sessions only, in ETB. */
+export const organizationFees = pgTable(
+  "organization_fees",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    sessionType: sessionTypeEnum().notNull(),
+    durationMinutes: integer().notNull(),
+    priceEtb: integer().notNull(),
+  },
+  (t) => [uniqueIndex().on(t.organizationId, t.sessionType, t.durationMinutes)],
 );
 
 /** Checkout payments for invoices. Kept apart from client payments (payment_transactions). */

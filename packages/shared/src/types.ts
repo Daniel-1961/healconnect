@@ -486,6 +486,55 @@ export interface ProOrgMembershipDto {
   invitedAt: string;
   respondedAt: string | null;
   organization: { id: string; slug: string; name: string; description: string | null; languages: string[] };
+  /** When the organization has this member on shift (Addis time). */
+  shifts: OrgShiftDto[];
+}
+
+// ---------- Organization calendar, prices, public pages (stage O4) ----------
+
+export interface OrgShiftDto {
+  weekday: number;
+  startTime: string;
+  endTime: string;
+}
+export interface OrgCalendarDto {
+  members: {
+    professionalId: string;
+    fullName: string;
+    title: string | null;
+    photoUrl: string | null;
+    shifts: OrgShiftDto[];
+  }[];
+  closures: { id: string; startDate: string; endDate: string; reason: string | null }[];
+}
+export interface OrgFeeDto {
+  sessionType: "VIDEO" | "VOICE" | "CHAT" | "PHONE";
+  durationMinutes: number;
+  priceEtb: number;
+}
+export type OrgLiveMissing =
+  "approved" | "paused" | "subscription" | "members" | "shifts" | "fees" | "ownerTwoStep";
+export interface OrgLiveDto {
+  isLive: boolean;
+  liveAt: string | null;
+  missing: OrgLiveMissing[];
+}
+/** An organization in Find. */
+export interface PublicOrgCardDto {
+  id: string;
+  slug: string;
+  name: string;
+  description: string | null;
+  languages: string[];
+  sessionTypes: string[];
+  fromPriceEtb: number | null;
+  nextAvailable: string | null;
+}
+/** The organization's public page. */
+export interface PublicOrgDto extends PublicOrgCardDto {
+  fees: OrgFeeDto[];
+  memberCount: number;
+  approvedAt: string | null;
 }
 
 export interface CareAssessmentResultDto {

@@ -14,17 +14,7 @@ import {
   useToast,
 } from "@healconnect/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  CalendarClock,
-  KeyRound,
-  Mail,
-  ReceiptText,
-  ShieldCheck,
-  Trash2,
-  UserPlus,
-  Users,
-  X,
-} from "lucide-react";
+import { KeyRound, Mail, ReceiptText, ShieldCheck, Trash2, UserPlus, Users, X } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -37,6 +27,7 @@ import { useAuth } from "../auth/auth-context";
 import { type TotpSecret, TwoFactorSetupForm } from "../auth/TwoFactorSetup";
 import { ProHeaderBar, ProPanel } from "../pro/ProLayout";
 import { orgKeys, useOrgManagers, useOrgMembers } from "./api";
+import { GoLivePanel } from "./OrgCalendarPages";
 import { useOrgContext } from "./OrgLayout";
 
 // ---------- Overview ----------
@@ -88,9 +79,7 @@ export function OrgOverviewPage() {
           </Button>
         </ProPanel>
       )}
-      <ProPanel title={t("orgArea.nextTitle")} icon={CalendarClock}>
-        <p className="text-sm text-ink-muted">{t("orgArea.nextBody")}</p>
-      </ProPanel>
+      {area.organization.status === "APPROVED" && <GoLivePanel />}
     </div>
   );
 }

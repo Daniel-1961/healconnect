@@ -4,11 +4,13 @@ import { Alert, Button, EmptyState, Spinner } from "@healconnect/ui";
 import {
   ArrowLeft,
   Building2,
+  CalendarClock,
   ChevronRight,
   LayoutDashboard,
   type LucideIcon,
   ReceiptText,
   ShieldCheck,
+  Tags,
   Users,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -74,6 +76,8 @@ function AreaShell({ area }: { area: OrgAreaDto }) {
   const links: { to: string; end?: boolean; icon: LucideIcon; label: string }[] = [
     { to: "/org", end: true, icon: LayoutDashboard, label: t("orgArea.overview") },
     { to: "/org/members", icon: Users, label: t("orgArea.members") },
+    { to: "/org/calendar", icon: CalendarClock, label: t("orgCal.nav") },
+    { to: "/org/prices", icon: Tags, label: t("orgFees.nav") },
     { to: "/org/managers", icon: ShieldCheck, label: t("orgArea.managers") },
     // Money matters are the owner's
     ...(area.role === "OWNER"
@@ -140,9 +144,10 @@ function AreaShell({ area }: { area: OrgAreaDto }) {
         aria-label={t("orgArea.nav")}
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-soft backdrop-blur lg:hidden"
       >
-        <ul className={`mx-auto grid max-w-xl ${links.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+        {/* Up to six tabs: they share the width equally */}
+        <ul className="mx-auto flex max-w-2xl">
           {links.map((l) => (
-            <li key={l.to}>
+            <li key={l.to} className="min-w-0 flex-1">
               <NavLink
                 to={l.to}
                 end={l.end}

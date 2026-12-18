@@ -20,6 +20,7 @@ import { db } from "../../db";
 import {
   organizationManagerInvites,
   organizationMembers,
+  organizationShifts,
   organizationStaff,
   organizations,
   professionals,
@@ -273,6 +274,7 @@ orgPeopleRouter.delete(
         .update(organizationMembers)
         .set({ status: "REMOVED", endedAt: new Date() })
         .where(eq(organizationMembers.id, m.m.id));
+      await dropShifts(c.org.id, m.m.professionalId);
       await audit(req, "org.member_remove", "organization", c.org.id, { professionalId: m.m.professionalId });
       if (m.m.professionalId !== c.org.ownerProfessionalId)
         await notify(m.userId, "org_member_removed", { name: c.org.name }, "/pro/organization");
@@ -498,6 +500,18 @@ orgPeopleRouter.post(
 
 // ---------- A professional's own memberships ----------
 
+/** A member who leaves or is removed has no shifts any more. */
+async function dropShifts(organizationId: string, professionalId: string) {
+  await db
+    .delete(organizationShifts)
+    .where(
+      and(
+        eq(organizationShifts.organizationId, organizationId),
+        eq(organizationShifts.professionalId, professionalId),
+      ),
+    );
+}
+
 async function myMemberships(professionalId: string): Promise<ProOrgMembershipDto[]> {
   const rows = await db
     .select({ m: organizationMembers, org: organizations })
@@ -512,6 +526,11 @@ async function myMemberships(professionalId: string): Promise<ProOrgMembershipDt
       ),
     )
     .orderBy(desc(organizationMembers.invitedAt));
+  const shifts = await db
+    .select()
+    .from(organizationShifts)
+    .where(eq(organizationShifts.professionalId, professionalId))
+    .orderBy(asc(organizationShifts.weekday), asc(organizationShifts.startTime));
   return rows.map(({ m, org }) => ({
     id: m.id,
     status: m.status,
@@ -524,6 +543,9 @@ async function myMemberships(professionalId: string): Promise<ProOrgMembershipDt
       description: org.description,
       languages: org.languages,
     },
+    shifts: shifts
+      .filter((s) => s.organizationId === org.id)
+      .map((s) => ({ weekday: s.weekday, startTime: s.startTime, endTime: s.endTime })),
   }));
 }
 
@@ -564,6 +586,7 @@ orgPeopleRouter.post(
           ? { status: "DECLINED" as const, respondedAt: now }
           : { status: "LEFT" as const, endedAt: now };
     await db.update(organizationMembers).set(set).where(eq(organizationMembers.id, m.id));
+    if (action === "leave") await dropShifts(org.id, pid);
     await audit(req, `org.member_${action}`, "organization", org.id, { professionalId: pid });
     const event: NotifyEvent =
       action === "accept"

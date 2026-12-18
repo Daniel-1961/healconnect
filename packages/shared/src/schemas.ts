@@ -5,6 +5,8 @@ import {
   GENDERS,
   LANGUAGE_CODES,
   MAIN_CONCERNS,
+  ORG_DURATIONS,
+  ORG_SESSION_TYPES,
   MIN_PAYOUT_ETB,
   PROFESSIONAL_TYPES,
   REVIEW_TAGS,
@@ -336,6 +338,33 @@ export const orgSubscriptionSettingsSchema = z.object({
 export const invoiceNoteSchema = z.object({ note: z.string().trim().min(3).max(300) });
 export type SubscriptionPlanInput = z.infer<typeof subscriptionPlanSchema>;
 export type OrgSubscriptionSettingsInput = z.infer<typeof orgSubscriptionSettingsSchema>;
+
+// ---------- Organization calendar, prices, public pages (stage O4) ----------
+export const orgShiftsSchema = z
+  .object({ shifts: z.array(weeklyHourSchema).max(28) })
+  .refine((v) => !hoursOverlap(v.shifts), { message: "Shifts on the same day overlap", path: ["shifts"] });
+export const orgClosureSchema = timeOffSchema;
+export const orgFeeSchema = z.object({
+  sessionType: z.enum(ORG_SESSION_TYPES),
+  durationMinutes: z
+    .number()
+    .int()
+    .refine((v) => (ORG_DURATIONS as readonly number[]).includes(v), "30, 50, 60 or 90 minutes"),
+  priceEtb: z.number().int().min(1, "Enter a price").max(100000),
+});
+export const orgFeesSchema = z
+  .object({ fees: z.array(orgFeeSchema).max(16) })
+  .refine((v) => new Set(v.fees.map((f) => `${f.sessionType}-${f.durationMinutes}`)).size === v.fees.length, {
+    message: "Each session type and length once",
+    path: ["fees"],
+  });
+export const orgSearchSchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  language: z.string().max(10).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(12),
+});
+export type OrgFeeInput = z.infer<typeof orgFeeSchema>;
 
 // ---------- Matching (FR-15) ----------
 export const matchingAnswersSchema = z.object({
