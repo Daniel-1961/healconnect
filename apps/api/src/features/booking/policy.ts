@@ -5,9 +5,13 @@ export interface CancellationPolicy {
   maxReschedules: number;
 }
 
-export const DEFAULT_POLICY: CancellationPolicy = { fullRefundHours: 24, halfRefundHours: 4, maxReschedules: 2 };
+export const DEFAULT_POLICY: CancellationPolicy = {
+  fullRefundHours: 24,
+  halfRefundHours: 4,
+  maxReschedules: 2,
+};
 
-export type CancelledBy = "CLIENT" | "PROFESSIONAL" | "SYSTEM" | "ADMIN";
+export type CancelledBy = "CLIENT" | "PROFESSIONAL" | "SYSTEM" | "ADMIN" | "ORGANIZATION";
 
 /** Percent of the paid amount returned when a booking is cancelled. */
 export function refundPercent(startsAt: Date, now: Date, by: CancelledBy, policy = DEFAULT_POLICY): number {
@@ -24,8 +28,16 @@ export function refundAmount(paid: number, percent: number): number {
 }
 
 /** Client can move a booking if it is far enough ahead and has not been moved too often. */
-export function canReschedule(startsAt: Date, now: Date, rescheduleCount: number, policy = DEFAULT_POLICY): boolean {
-  return rescheduleCount < policy.maxReschedules && (startsAt.getTime() - now.getTime()) / 3_600_000 >= policy.fullRefundHours;
+export function canReschedule(
+  startsAt: Date,
+  now: Date,
+  rescheduleCount: number,
+  policy = DEFAULT_POLICY,
+): boolean {
+  return (
+    rescheduleCount < policy.maxReschedules &&
+    (startsAt.getTime() - now.getTime()) / 3_600_000 >= policy.fullRefundHours
+  );
 }
 
 /** Professional's share after platform commission. */

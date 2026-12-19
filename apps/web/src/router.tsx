@@ -66,6 +66,14 @@ export const router = createBrowserRouter([
             ),
           },
           {
+            path: "/organizations/:slug/book",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() => import("./features/booking/OrgBookingPage"))}
+              </RequireAuth>
+            ),
+          },
+          {
             path: "/organizations/:slug",
             element: lazy(() =>
               import("./features/discovery/OrganizationPages").then((m) => ({ default: m.OrganizationPage })),
@@ -225,6 +233,7 @@ export const router = createBrowserRouter([
                   import("./features/org/OrgPages").then((m) => ({ default: m.OrgManagersPage })),
                 ),
               },
+              { path: "bookings", element: lazy(() => import("./features/org/OrgBookingsPage")) },
               {
                 path: "calendar",
                 element: lazy(() =>

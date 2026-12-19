@@ -168,6 +168,12 @@ export interface BookingDto {
   contact: ContactAccessDto | null;
   canUnlockContact: boolean;
   createdAt: string;
+  /**
+   * Stage O5: booked with an organization. While the assignment is PROVISIONAL the client sees the
+   * organization in `professional` (name only) and no member is named.
+   */
+  organization?: { id: string; slug: string; name: string } | null;
+  assignment?: OrgAssignment | null;
 }
 
 export interface ContactAccessDto {
@@ -541,4 +547,34 @@ export interface CareAssessmentResultDto {
   score: number;
   band: string;
   crisis: boolean;
+}
+
+// ---------- Organization bookings (stage O5) ----------
+
+export type OrgAssignment = "PROVISIONAL" | "CONFIRMED";
+/** What the owner and managers see about a booking: no client name, note or health details. */
+export interface OrgBookingDto {
+  id: string;
+  status: BookingStatus;
+  sessionType: SessionType;
+  durationMinutes: number;
+  startsAt: string;
+  endsAt: string;
+  /** The client's app language */
+  language: string;
+  assignment: OrgAssignment | null;
+  assignDeadline: string | null;
+  member: { professionalId: string; fullName: string; title: string | null; photoUrl: string | null };
+  canChange: boolean;
+  cancelledBy: string | null;
+}
+/** A member who could take a booking at its time. */
+export interface OrgCandidateDto {
+  professionalId: string;
+  fullName: string;
+  title: string | null;
+  photoUrl: string | null;
+  current: boolean;
+  /** Organization sessions this member has that day */
+  sessionsThatDay: number;
 }

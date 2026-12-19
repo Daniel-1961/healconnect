@@ -302,6 +302,12 @@ export const om: typeof en = {
     REFUND_FAILED:
       "Deebiin maallaqaa hin milkoofne. Deebii keessatti tarreeffameera, achitti irra deebi'ii yaaluu dandeessa.",
     BAD_SIGNATURE: "Gaaffiin kun mirkanaa'uu hin dandeenye.",
+    ORG_BOOKING: "Kun yeroo marii dhaabbataati. Akka jijjiiru dhaabbaticha gaafadhu.",
+    MEMBER_NOT_FREE: "Miseensi kun yeroo sanatti bilisa miti.",
+    BOOKING_NOT_CHANGEABLE:
+      "Beellamni kun kana booda jijjiiramuu hin danda'u. Jijjiiramni sa'aatii tokko dura cufama.",
+    BOOKING_CHANGED: "Beellamni kun jijjiirameera. Maaloo haaromsi.",
+    ORG_REVIEWS_SOON: "Yeroo marii dhaabbataa madaaluun dhiyootti banama.",
   },
   statuses: {
     carePlan: {
@@ -559,9 +565,6 @@ export const om: typeof en = {
     manageMembers: "Miseensota ilaali",
     managersSummary: "Bulchitoota {{managers}} · affeerraa banaa {{invited}}",
     manageManagers: "Bulchitoota ilaali",
-    nextTitle: "Itti aanee kan dhufu",
-    nextBody:
-      "Itti aansuun sa'aatii hojii miseensota keetii, gatii kee fi galmee kaffaltii ji'aa ni qopheessita. Sana booda maamiltoonni dhaabbaticha beellamuu danda'u.",
     membersBody:
       "Ogeeyyii maamiltoota dhaabbataa arganu. Tokkoon tokkoon isaanii affeerraa poortaala ofii isaanii keessatti fudhatu.",
     inviteMember: "Ogeessa affeeri",
@@ -865,9 +868,58 @@ export const om: typeof en = {
       "Yeroo filatta, miseensi dhaabbatichaa hayyama qabu kan yeroo sanatti bilisa ta'e yeroo marii kee fudhata. Yaadanni kee ogeessa si arguuf qofa dhuunfaa ta'ee hafa.",
     length: "Dheerina yeroo marii",
     noFreeTimes: "Guyyoota 7 itti aanan keessatti yeroon bilisaa hin jiru.",
-    soonTitle: "Beellama qabachuun dhiyootti banama",
-    soonBody:
-      "Dhiyootti yeroowwan kana asitti qabachuu dandeessa. Hanga sanatti barbaacha irraa ogeessa kallattiin qabachuu dandeessa.",
+  },
+  orgBooking: {
+    title: "{{name}} beellami",
+    intro: "Ogeeyyii hayyama qaban, HealConnect'n mirkanaa'an. Eenyu akka si arguu dhaabbatichatu filata.",
+    book: "Yeroo marii qabadhu",
+    whoNote:
+      "Dhaabbaticha qabatta. Ogeeyyii isaa keessaa eenyu akka si arguu, yoo tursiise sa'aatii tokko dura sitti hima.",
+    notePlaceholder: "Filannoo. Kana kan dubbisu ogeessa si arguu qofa, bulchitoota dhaabbatichaa miti.",
+    shareRealName: "Maqaa koo dhugaa ogeessa na arguuf qoodi",
+    organization: "Dhaabbata",
+    through: "Karaa {{name}}",
+    assigning: "Ogeessi kee ramadamaa jira. Eenyu akka ta'e yoo tursiise sa'aatii tokko dura sitti himna.",
+    bookedWith: "{{name}} waliin beellamameera. Ogeessi kee eenyu akka ta'e sitti himna.",
+  },
+  orgBookings: {
+    scope: {
+      upcoming: "Kan dhufan",
+      past: "Kan darban",
+    },
+    nav: "Beellamoota",
+    title: "Beellamoota",
+    body: "Beellama kaffalame tokkoon tokkoon miseensi tokko qabama. Mirkaneessi, ykn yeroo marii miseensa bilisa biraaf kenni. Gosa yeroo marii, sa'aatii fi afaan maamilaa ni argita; maamilli eenyu akka ta'e garuu hin argitu.",
+    toAssign_one: "Kan ramadamu ({{count}})",
+    toAssign_other: "Kan ramadaman ({{count}})",
+    upcoming: "Kan ramadaman",
+    noUpcoming: "Ammallee beellamni hin jiru",
+    noUpcomingBody:
+      "Beellamoonni kaffalaman asitti mul'atu. Maamiltoonni fuula ummataa dhaabbatichaa irraa qabatu.",
+    noOther: "Kan biraa dhufu hin jiru.",
+    noPast: "Beellamni darbe hin jiru",
+    language: "{{language}} dubbata",
+    held: "Qabameera, hin mirkanoofne",
+    assigned: "Mirkanaa'eera",
+    deadline: "Hanga {{when}} mirkaneessi ykn jijjiiri, yoo kana hin taane miseensi kun ofumaan mirkanaa'a.",
+    confirm: "Mirkaneessi",
+    confirmed: "{{name}} yeroo marii kanaaf mirkanaa'eera",
+    change: "Miseensa jijjiiri",
+    changeTitle: "Yeroo marii kana eenyutu fudhata?",
+    changeBody:
+      "Miseensota shiftii irra jiranii fi {{when}} bilisa ta'an, kan guyyaa sana hojiin itti hin baay'anne dura.",
+    load_one: "Guyyaa sana yeroo marii dhaabbataa {{count}}",
+    load_other: "Guyyaa sana yeroo marii dhaabbataa {{count}}",
+    current: "Amma kan qabu",
+    give: "Kenniif",
+    nobodyElse: "Yeroo sanatti miseensi biraa shiftii irra jiru fi bilisa ta'e hin jiru.",
+    cancel: "Haqi",
+    cancelTitle: "Yeroon marii kun haa haqamu?",
+    cancelBody: "Maamilli maallaqa isaa guutuu deebifata, ni beeksifama. Sababa itti himi.",
+    reason: "Sababa",
+    reasonHint: "Maamilli kana ni arga.",
+    cancelConfirm: "Haqi fi maallaqa deebisi",
+    cancelled: "Haqameera. Maamilli maallaqa guutuu deebifata.",
   },
   find: {
     title: "Ogeessa barbaadi",
@@ -1889,6 +1941,42 @@ export const om: typeof en = {
     report: "Gabaasi",
   },
   notify: {
+    org_session_unassigned: {
+      title: "Yeroon marii miseensa biraaf kennameera",
+      body: "{{name}} yeroo marii kee {{date}} sa'aatii {{time}} miseensa biraaf kenneera.",
+    },
+    org_session_assigned: {
+      title: "Yeroo marii haaraa {{name}} irraa",
+      body: "{{name}} yeroo marii {{date}} sa'aatii {{time}} siif kenneera.",
+    },
+    org_booking_moved: {
+      title: "Beellamni jijjiirameera",
+      body: "Maamilli tokko yeroo marii isaa gara {{date}} sa'aatii {{time}}tti jijjiireera. Miseensa irra deebiin mirkaneessi.",
+    },
+    org_booking_cancelled: {
+      title: "Beellamni haqameera",
+      body: "Maamilli tokko yeroo marii {{date}} haqeera.",
+    },
+    org_booking_auto_confirmed: {
+      title: "Miseensi ofumaan mirkanaa'eera",
+      body: "Namni yeroodhaan miseensa hin filanne, kanaaf {{name}} {{date}} sa'aatii {{time}}f mirkanaa'eera.",
+    },
+    org_booking_to_assign: {
+      title: "Beellama haaraa ramadamu",
+      body: "Maamilli tokko {{date}} sa'aatii {{time}} qabateera. Miseensa mirkaneessi ykn kan biraaf kenni.",
+    },
+    org_pro_changed: {
+      title: "Ogeessi kee jijjiirameera",
+      body: "Amma {{name}} {{date}} sa'aatii {{time}} si arga.",
+    },
+    org_pro_assigned: {
+      title: "Ogeessa kee",
+      body: "{{name}} {{date}} sa'aatii {{time}} si arga.",
+    },
+    org_booking_confirmed: {
+      title: "Beellamni mirkanaa'eera",
+      body: "Beellamni HealConnect kee {{date}} sa'aatii {{time}}ti. Ogeessi kee eenyu akka ta'e si beeksifna.",
+    },
     org_subscription_paused: {
       title: "Dhaabbanni dhaabateera",
       body: "Kaffaltiin ji'aa waan hin kaffalamneef maamiltoonni dhaabbata kee argachuus ta'e beellamuu hin danda'an. Mariin beellame ni gaggeeffama. Irra deebi'ee banuuf nagahee kaffali.",

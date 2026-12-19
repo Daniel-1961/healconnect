@@ -1,5 +1,5 @@
 // Organizations in Find (stage O4): the list and each organization's public page. Members stay private; clients
-// see the organization, its prices and its free times. Booking an organization opens in stage O5.
+// see the organization, its prices and its free times, and book it (stage O5).
 import {
   LANGUAGE_CODES,
   type OrgFeeDto,
@@ -8,17 +8,7 @@ import {
   type PublicOrgDto,
   type SlotDayDto,
 } from "@healconnect/shared";
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  ErrorState,
-  SearchBar,
-  Select,
-  Skeleton,
-} from "@healconnect/ui";
+import { Badge, Button, Card, EmptyState, ErrorState, SearchBar, Select, Skeleton } from "@healconnect/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Building2, CalendarClock, Clock, Languages, SearchX, Users } from "lucide-react";
 import * as React from "react";
@@ -372,24 +362,29 @@ export function OrganizationPage() {
             ) : (
               <ul className="grid grid-cols-2 gap-2">
                 {next.map((s) => (
-                  <li
-                    key={s.startsAt}
-                    className="border border-line bg-page/50 px-2 py-2 text-center text-sm"
-                  >
-                    <span className="block whitespace-nowrap font-semibold text-navy">
-                      {f.time(s.startsAt)}
-                    </span>
-                    {f.ethClock(s.startsAt) && (
-                      <span className="block text-xs text-ink-muted">{f.ethClock(s.startsAt)}</span>
-                    )}
-                    <span className="block text-xs text-ink-muted">{f.day(s.startsAt)}</span>
+                  <li key={s.startsAt}>
+                    <Link
+                      to={`/organizations/${o.slug}/book?len=${length}&start=${encodeURIComponent(s.startsAt)}`}
+                      className="block border border-line bg-page/50 px-2 py-2 text-center text-sm transition-colors hover:border-teal hover:bg-teal-soft/50"
+                    >
+                      <span className="block whitespace-nowrap font-semibold text-navy">
+                        {f.time(s.startsAt)}
+                      </span>
+                      {f.ethClock(s.startsAt) && (
+                        <span className="block text-xs text-ink-muted">{f.ethClock(s.startsAt)}</span>
+                      )}
+                      <span className="block text-xs text-ink-muted">{f.day(s.startsAt)}</span>
+                    </Link>
                   </li>
                 ))}
               </ul>
             )}
-            <Alert tone="info" title={t("orgPublic.soonTitle")}>
-              {t("orgPublic.soonBody")}
-            </Alert>
+            <Button asChild size="lg" className="w-full rounded-full">
+              <Link to={`/organizations/${o.slug}/book${length ? `?len=${length}` : ""}`}>
+                {t("orgBooking.book")}
+              </Link>
+            </Button>
+            <p className="text-xs text-ink-muted">{t("orgBooking.whoNote")}</p>
           </div>
         </aside>
       </div>

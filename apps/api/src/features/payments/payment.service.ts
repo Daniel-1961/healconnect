@@ -600,6 +600,9 @@ export async function unlockPersonalContact(bookingId: string, clientId: string)
   if (!b || b.clientId !== clientId) throw notFound();
   if (!["CONFIRMED", "COMPLETED"].includes(b.status))
     throw forbidden("Contact details are shared after the booking is confirmed", "NOT_ALLOWED");
+  // Organization sessions stay inside HealConnect: the member's own contact details are never shared
+  if (b.organizationId)
+    throw forbidden("Contact details are not shared for organization sessions", "NOT_ALLOWED");
   const [pro] = await db.select().from(professionals).where(eq(professionals.id, b.professionalId));
   if (!pro?.allowContactUnlock)
     throw forbidden("This professional keeps contact inside HealConnect", "NOT_ALLOWED");

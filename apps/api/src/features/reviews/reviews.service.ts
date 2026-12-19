@@ -18,6 +18,9 @@ export async function createReview(
     throw forbidden("You can only review your own sessions", "NOT_YOUR_SESSION");
   if (row.booking.status !== "COMPLETED")
     throw badRequest("You can rate a session after it is completed", "NOT_COMPLETED");
+  // Organization sessions are rated for the organization (stage O6), never for the member
+  if (row.booking.organizationId)
+    throw badRequest("Rating organization sessions opens soon", "ORG_REVIEWS_SOON");
   try {
     const [r] = await db
       .insert(reviews)

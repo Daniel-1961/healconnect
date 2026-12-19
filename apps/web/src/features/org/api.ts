@@ -1,5 +1,6 @@
 import type {
   OrgAreaDto,
+  OrgBookingDto,
   OrgCalendarDto,
   OrgFeeDto,
   OrgLiveDto,
@@ -20,6 +21,7 @@ export const orgKeys = {
   calendar: ["org-calendar"] as const,
   fees: ["org-fees"] as const,
   live: ["org-live"] as const,
+  bookings: (scope: "upcoming" | "past") => ["org-bookings", scope] as const,
 };
 
 export const useOrgArea = () =>
@@ -41,6 +43,12 @@ export const useOrgCalendar = () =>
   useQuery({ queryKey: orgKeys.calendar, queryFn: () => api.get<OrgCalendarDto>("/org/calendar") });
 export const useOrgFees = () =>
   useQuery({ queryKey: orgKeys.fees, queryFn: () => api.get<OrgFeeDto[]>("/org/fees") });
+export const useOrgBookings = (scope: "upcoming" | "past") =>
+  useQuery({
+    queryKey: orgKeys.bookings(scope),
+    queryFn: () => api.get<OrgBookingDto[]>("/org/bookings", { scope }),
+    refetchInterval: scope === "upcoming" ? 60_000 : false,
+  });
 export const useOrgLive = () =>
   useQuery({ queryKey: orgKeys.live, queryFn: () => api.get<OrgLiveDto>("/org/live") });
 

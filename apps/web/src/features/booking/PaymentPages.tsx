@@ -251,7 +251,11 @@ export function BookingConfirmedPage() {
       >
         {summary}
         <Button asChild size="lg" className="mt-2">
-          <Link to={`/book/${b.professional.slug}`}>{t("booking.confirmFindAnother")}</Link>
+          <Link
+            to={b.organization ? `/organizations/${b.organization.slug}` : `/book/${b.professional.slug}`}
+          >
+            {t("booking.confirmFindAnother")}
+          </Link>
         </Button>
         <Button asChild variant="secondary">
           <Link to="/bookings">{t("booking.seeBookings")}</Link>
@@ -284,8 +288,13 @@ export function BookingConfirmedPage() {
       : b.sessionType === "IN_PERSON"
         ? t("session.inPersonSession")
         : t("booking.confirmedBody");
+  // Stage O5: "Booked with {organization}. We will tell you who your professional is."
+  const orgBody =
+    b.organization && b.assignment !== "CONFIRMED"
+      ? `${t("orgBooking.bookedWith", { name: b.organization.name })} ${how}`
+      : null;
   return (
-    <ResultCard ok={!pending} title={title} body={pending ? t("booking.pendingAccept") : how}>
+    <ResultCard ok={!pending} title={title} body={pending ? t("booking.pendingAccept") : (orgBody ?? how)}>
       {summary}
       {!pending && b.sessionType === "IN_PERSON" && b.contact?.clinicAddress && (
         <p className="flex items-start gap-2 rounded-card border border-line p-3 text-left text-sm">

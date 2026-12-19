@@ -37,7 +37,13 @@ export function RescheduleDialog({
   const { t } = useTranslation();
   const toast = useToast();
   const f = useFormat(timeZone);
-  const slots = useSlotDays(b.professional.id, b.durationMinutes);
+  // An organization booking moves within the organization's calendar
+  const slots = useSlotDays(
+    b.organization ? undefined : b.professional.id,
+    b.durationMinutes,
+    undefined,
+    b.organization?.slug,
+  );
   const [date, setDate] = React.useState<string | null>(null);
   const [slot, setSlot] = React.useState<string | null>(null);
   const [checking, setChecking] = React.useState(false);

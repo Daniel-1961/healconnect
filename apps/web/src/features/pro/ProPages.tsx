@@ -162,6 +162,7 @@ interface DashBooking {
   durationMinutes: number;
   clientName: string;
   acceptDeadline: string | null;
+  organization?: { name: string } | null;
 }
 interface Dashboard {
   today: DashBooking[];

@@ -11,6 +11,7 @@ import { organizationsRouter } from "./features/organizations/organizations.rout
 import { orgPeopleRouter } from "./features/organizations/people.routes";
 import { subscriptionsRouter } from "./features/organizations/subscriptions.routes";
 import { orgCalendarRouter } from "./features/organizations/calendar.routes";
+import { orgBookingsRouter } from "./features/organizations/org-bookings.routes";
 import { selfHelpRouter } from "./features/selfhelp/selfhelp.routes";
 import { sponsorsRouter } from "./features/sponsors/sponsors.routes";
 import { devRouter } from "./features/dev/dev.routes";
@@ -50,6 +51,7 @@ routes.use(organizationsRouter);
 routes.use(orgPeopleRouter);
 routes.use(subscriptionsRouter);
 routes.use(orgCalendarRouter);
+routes.use(orgBookingsRouter);
 routes.use(selfHelpRouter);
 routes.use(sponsorsRouter);
 // End-to-end test helpers: development only

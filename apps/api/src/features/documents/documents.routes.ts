@@ -25,6 +25,7 @@ import {
 } from "../../middleware/auth";
 import { getStorage, signedFileUrl } from "../../providers/storage";
 import { storeUpload, uploadSingle } from "./upload";
+import { visibleToMember } from "../organizations/org-booking.service";
 
 export const documentsRouter = Router();
 
@@ -98,6 +99,8 @@ documentsRouter.get(
         and(
           eq(bookings.clientId, clientId),
           inArray(bookings.status, ["PENDING_ACCEPT", "CONFIRMED", "COMPLETED"]),
+          // Stage O5: an organization's member is only named once the organization confirms them
+          visibleToMember,
         ),
       );
     // ?with=<id>: an international partner professional the client wants a second opinion from
@@ -180,6 +183,7 @@ documentsRouter.put(
           eq(bookings.clientId, clientId),
           eq(bookings.professionalId, professionalId),
           inArray(bookings.status, ["PENDING_ACCEPT", "CONFIRMED", "COMPLETED"]),
+          visibleToMember,
         ),
       )
       .orderBy(desc(bookings.startsAt));

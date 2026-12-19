@@ -289,6 +289,11 @@ export const en = {
     NOT_RETRYABLE: "This cannot be tried again.",
     REFUND_FAILED: "The refund failed. It is listed under Refunds, where you can try again.",
     BAD_SIGNATURE: "This request could not be checked.",
+    ORG_BOOKING: "This is an organization session. Ask the organization to change it.",
+    MEMBER_NOT_FREE: "This member is not free at that time.",
+    BOOKING_NOT_CHANGEABLE: "This booking can no longer be changed. Changes close one hour before the start.",
+    BOOKING_CHANGED: "This booking changed. Please refresh.",
+    ORG_REVIEWS_SOON: "Rating organization sessions opens soon.",
   },
   statuses: {
     carePlan: {
@@ -542,9 +547,6 @@ export const en = {
     manageMembers: "See members",
     managersSummary: "{{managers}} managers · {{invited}} invitations open",
     manageManagers: "See managers",
-    nextTitle: "Coming next",
-    nextBody:
-      "Next you will set your members' shifts, your prices and your subscription. Clients can book the organization after that.",
     membersBody:
       "Professionals who see the organization's clients. Each one accepts the invitation in their own portal.",
     inviteMember: "Invite a professional",
@@ -843,9 +845,57 @@ export const en = {
       "You pick a time, and a licensed member of the organization who is free then takes your session. Your notes stay private to the professional who sees you.",
     length: "Session length",
     noFreeTimes: "No free times in the next 7 days.",
-    soonTitle: "Booking opens soon",
-    soonBody:
-      "You will soon be able to book these times here. Until then, you can book a professional directly from Find.",
+  },
+  orgBooking: {
+    title: "Book {{name}}",
+    intro: "Licensed professionals, checked by HealConnect. The organization chooses who sees you.",
+    book: "Book a session",
+    whoNote:
+      "You book the organization. It tells you which of its professionals will see you, at the latest an hour before.",
+    notePlaceholder:
+      "Optional. Only the professional who sees you will read this, not the organization's managers.",
+    shareRealName: "Share my real name with the professional who sees me",
+    organization: "Organization",
+    through: "Through {{name}}",
+    assigning: "Assigning your professional. We will tell you who it is, at the latest an hour before.",
+    bookedWith: "Booked with {{name}}. We will tell you who your professional is.",
+  },
+  orgBookings: {
+    scope: {
+      upcoming: "Upcoming",
+      past: "Past",
+    },
+    nav: "Bookings",
+    title: "Bookings",
+    body: "A member is held for each paid booking. Confirm them, or give the session to another free member. You see the kind of session, its time and the client's language, never who the client is.",
+    toAssign_one: "To assign ({{count}})",
+    toAssign_other: "To assign ({{count}})",
+    upcoming: "Assigned",
+    noUpcoming: "No bookings yet",
+    noUpcomingBody: "Paid bookings appear here. Clients book from the organization's public page.",
+    noOther: "Nothing else coming up.",
+    noPast: "No past bookings",
+    language: "Speaks {{language}}",
+    held: "Held, not confirmed",
+    assigned: "Confirmed",
+    deadline: "Confirm or change by {{when}}, or this member is confirmed automatically.",
+    confirm: "Confirm",
+    confirmed: "{{name}} is confirmed for this session",
+    change: "Change member",
+    changeTitle: "Who takes this session?",
+    changeBody: "Members on shift and free on {{when}}, least busy that day first.",
+    load_one: "{{count}} organization session that day",
+    load_other: "{{count}} organization sessions that day",
+    current: "Has it now",
+    give: "Give to them",
+    nobodyElse: "No other member is on shift and free at that time.",
+    cancel: "Cancel",
+    cancelTitle: "Cancel this session?",
+    cancelBody: "The client gets all their money back and is told. Tell them why.",
+    reason: "Reason",
+    reasonHint: "The client sees this.",
+    cancelConfirm: "Cancel and refund",
+    cancelled: "Cancelled. The client gets a full refund.",
   },
   find: {
     title: "Find a professional",
@@ -1850,6 +1900,42 @@ export const en = {
   },
   // Notification templates (FR-16, FR-22). Discreet: never mention mental health, diagnosis or specialty.
   notify: {
+    org_session_unassigned: {
+      title: "Session moved to another member",
+      body: "{{name}} gave your session on {{date}} at {{time}} to another member.",
+    },
+    org_session_assigned: {
+      title: "New session from {{name}}",
+      body: "{{name}} gave you a session on {{date}} at {{time}}.",
+    },
+    org_booking_moved: {
+      title: "Booking moved",
+      body: "A client moved their session to {{date}} at {{time}}. Confirm the member again.",
+    },
+    org_booking_cancelled: {
+      title: "Booking cancelled",
+      body: "A client cancelled their session on {{date}}.",
+    },
+    org_booking_auto_confirmed: {
+      title: "Member confirmed automatically",
+      body: "Nobody chose a member in time, so {{name}} is confirmed for {{date}} at {{time}}.",
+    },
+    org_booking_to_assign: {
+      title: "New booking to assign",
+      body: "A client booked {{date}} at {{time}}. Confirm the member or give it to another one.",
+    },
+    org_pro_changed: {
+      title: "Your professional changed",
+      body: "{{name}} will now see you on {{date}} at {{time}}.",
+    },
+    org_pro_assigned: {
+      title: "Your professional",
+      body: "{{name}} will see you on {{date}} at {{time}}.",
+    },
+    org_booking_confirmed: {
+      title: "Appointment confirmed",
+      body: "Your HealConnect appointment is on {{date}} at {{time}}. We will tell you who your professional is.",
+    },
     org_subscription_paused: {
       title: "Organization paused",
       body: "The subscription was not paid, so clients cannot find or book your organization. Booked sessions still happen. Pay the invoice to open it again.",

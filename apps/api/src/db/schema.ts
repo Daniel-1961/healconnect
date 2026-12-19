@@ -118,6 +118,8 @@ export const documentKindEnum = pgEnum("document_kind", [
   "ORG_OTHER",
 ]);
 export const orgStaffRoleEnum = pgEnum("org_staff_role", ["OWNER", "MANAGER"]);
+/** Stage O5: who sees an organization booking. PROVISIONAL = a member is held for the time, not yet told. */
+export const orgAssignmentEnum = pgEnum("org_assignment", ["PROVISIONAL", "CONFIRMED"]);
 export const invoiceStatusEnum = pgEnum("invoice_status", ["OPEN", "PAID", "WAIVED"]);
 export const orgMemberStatusEnum = pgEnum("org_member_status", [
   "INVITED",
@@ -892,6 +894,11 @@ export const bookings = pgTable(
     sponsorAmount: integer().notNull().default(0),
     discountAmount: integer().notNull().default(0),
     createdByAgentId: uuid(),
+    // Stage O5: booked with an organization. professionalId is the member held for (or confirmed to) the time.
+    organizationId: uuid().references(() => organizations.id),
+    assignmentStatus: orgAssignmentEnum(),
+    assignDeadline: ts(),
+    assignedBy: uuid(), // the owner or manager who confirmed or moved it; null when automatic
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -899,6 +906,8 @@ export const bookings = pgTable(
     index().on(t.clientId, t.startsAt),
     index().on(t.professionalId, t.startsAt),
     index().on(t.status, t.holdExpiresAt),
+    index().on(t.organizationId, t.startsAt),
+    index().on(t.assignmentStatus, t.assignDeadline),
   ],
 );
 

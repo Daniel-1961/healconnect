@@ -10,6 +10,7 @@ export type JobName =
   | "expire-hold"
   | "hold-warning"
   | "accept-deadline"
+  | "assign-deadline" // stage O5: confirm the held member of an organization booking
   | "complete-booking"
   | "reminder"
   | "deliver"

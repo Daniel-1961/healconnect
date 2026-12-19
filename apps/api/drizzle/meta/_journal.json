@@ -71,6 +71,13 @@
       "when": 1797620296690,
       "tag": "0009_org_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797621988258,
+      "tag": "0010_org_bookings",
+      "breakpoints": true
     }
   ]
 }

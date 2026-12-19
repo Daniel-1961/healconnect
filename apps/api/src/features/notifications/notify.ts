@@ -76,7 +76,19 @@ export type NotifyEvent =
   | "org_invoice_due"
   | "org_invoice_overdue"
   | "org_invoice_paid"
-  | "org_subscription_paused";
+  | "org_subscription_paused"
+  // Organization bookings (stage O5): to the client
+  | "org_booking_confirmed"
+  | "org_pro_assigned"
+  | "org_pro_changed"
+  // to the owner and managers
+  | "org_booking_to_assign"
+  | "org_booking_auto_confirmed"
+  | "org_booking_cancelled"
+  | "org_booking_moved"
+  // to members
+  | "org_session_assigned"
+  | "org_session_unassigned";
 
 // Sent even in quiet hours: about a session happening now, or a client's safety.
 const URGENT: NotifyEvent[] = ["reminder_1h", "session_starting", "hold_expiring", "care_assessment_alert"];

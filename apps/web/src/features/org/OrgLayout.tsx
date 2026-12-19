@@ -4,6 +4,7 @@ import { Alert, Button, EmptyState, Spinner } from "@healconnect/ui";
 import {
   ArrowLeft,
   Building2,
+  CalendarCheck,
   CalendarClock,
   ChevronRight,
   LayoutDashboard,
@@ -75,6 +76,7 @@ function AreaShell({ area }: { area: OrgAreaDto }) {
   const { t } = useTranslation();
   const links: { to: string; end?: boolean; icon: LucideIcon; label: string }[] = [
     { to: "/org", end: true, icon: LayoutDashboard, label: t("orgArea.overview") },
+    { to: "/org/bookings", icon: CalendarCheck, label: t("orgBookings.nav") },
     { to: "/org/members", icon: Users, label: t("orgArea.members") },
     { to: "/org/calendar", icon: CalendarClock, label: t("orgCal.nav") },
     { to: "/org/prices", icon: Tags, label: t("orgFees.nav") },
@@ -144,10 +146,10 @@ function AreaShell({ area }: { area: OrgAreaDto }) {
         aria-label={t("orgArea.nav")}
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-soft backdrop-blur lg:hidden"
       >
-        {/* Up to six tabs: they share the width equally */}
-        <ul className="mx-auto flex max-w-2xl">
+        {/* Up to seven tabs: they share the width, and scroll sideways on narrow phones */}
+        <ul className="mx-auto flex max-w-3xl overflow-x-auto">
           {links.map((l) => (
-            <li key={l.to} className="min-w-0 flex-1">
+            <li key={l.to} className="min-w-[68px] flex-1">
               <NavLink
                 to={l.to}
                 end={l.end}

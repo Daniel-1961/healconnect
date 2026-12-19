@@ -11,6 +11,7 @@ import {
 } from "@healconnect/shared";
 import {
   Alert,
+  Badge,
   Button,
   Dialog,
   Field,
@@ -191,6 +192,8 @@ export interface ProRowBooking {
   endsAt: string;
   clientName: string;
   acceptDeadline: string | null;
+  /** Stage O5: an organization's session (the organization changes or cancels it) */
+  organization?: { name: string } | null;
 }
 
 /**
@@ -257,6 +260,8 @@ export function ProRowActions({
   return (
     <div className="flex flex-wrap items-center gap-2 sm:justify-end">
       <StatusBadge family="booking" status={b.status} t={t} />
+      {/* Stage O5: an organization's session; the organization changes or cancels it */}
+      {b.organization && <Badge tone="navy">{t("orgBooking.through", { name: b.organization.name })}</Badge>}
       {b.status === "CONFIRMED" && online && joinable && (
         <Button asChild size="sm">
           <Link to={`/session/${b.id}`}>{t("session.startSession")}</Link>
@@ -268,7 +273,7 @@ export function ProRowActions({
         </span>
       )}
       {b.status === "CONFIRMED" && phoneNow && <PhoneSessionPanel bookingId={b.id} />}
-      {b.status === "CONFIRMED" && notStarted && (
+      {b.status === "CONFIRMED" && notStarted && !b.organization && (
         <>
           {onMove && (
             <Button size="sm" variant="secondary" disabled={busy} onClick={onMove}>

@@ -366,6 +366,20 @@ export const orgSearchSchema = z.object({
 });
 export type OrgFeeInput = z.infer<typeof orgFeeSchema>;
 
+/** Stage O5: a client books an organization. Online only, ETB only, no codes, packages or sponsorships. */
+export const orgBookingSchema = z.object({
+  sessionType: z.enum(ORG_SESSION_TYPES),
+  durationMinutes: z.number().int(),
+  startsAt: z.string().datetime(),
+  familyMemberId: z.string().uuid().optional(),
+  shareRealName: z.boolean().default(false),
+  clientNote: z.string().max(500).optional(),
+});
+export type OrgBookingInput = z.infer<typeof orgBookingSchema>;
+/** The organization cancels: a reason is required, the client gets a full refund. */
+export const orgCancelSchema = z.object({ reason: z.string().trim().min(3).max(300) });
+export const orgReassignSchema = z.object({ professionalId: z.string().uuid() });
+
 // ---------- Matching (FR-15) ----------
 export const matchingAnswersSchema = z.object({
   mainConcern: z.enum(MAIN_CONCERNS),
