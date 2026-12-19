@@ -360,7 +360,10 @@ export const orgFeesSchema = z
   });
 export const orgSearchSchema = z.object({
   q: z.string().trim().max(100).optional(),
-  language: z.string().max(10).optional(),
+  language: z.string().max(50).optional(),
+  sessionType: z.string().max(60).optional(),
+  minRating: z.coerce.number().min(0).max(5).optional(),
+  sort: z.enum(["best", "price_asc", "price_desc", "rating"]).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(12),
 });

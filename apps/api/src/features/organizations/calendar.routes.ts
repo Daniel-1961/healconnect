@@ -1,6 +1,8 @@
 // Organizations, stage O4: shifts, closed days and prices (owner and managers), going live (owner), and the
 // public list, page and free times. Booking an organization comes in stage O5.
 import {
+  LANGUAGE_CODES,
+  ORG_SESSION_TYPES,
   formatEthiopian,
   orgClosureSchema,
   orgFeesSchema,
@@ -12,7 +14,7 @@ import {
   type PublicOrgDto,
   type SlotDayDto,
 } from "@healconnect/shared";
-import { and, asc, count, desc, eq, gt, ilike, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../../db";
@@ -238,7 +240,7 @@ orgCalendarRouter.put(
 
 // ---------- Public ----------
 
-/** Organizations in Find: live ones only, newest live first after a search match. */
+/** Organizations in Find: approved and live ones only, supporting search, filters and sorting. */
 orgCalendarRouter.get(
   "/organizations",
   ah(async (req, res) => {
@@ -250,15 +252,59 @@ orgCalendarRouter.get(
       isNull(organizations.pausedAt),
       gt(organizations.paidUntil, now),
     ];
-    if (q.q) conds.push(ilike(organizations.name, `%${q.q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`));
-    if (q.language) conds.push(sql`${q.language} = any(${organizations.languages})`);
+    if (q.q) {
+      const pattern = `%${q.q.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
+      conds.push(or(ilike(organizations.name, pattern), ilike(organizations.description, pattern))!);
+    }
+    if (q.language) {
+      const langs = q.language
+        .split(",")
+        .map((x) => x.trim())
+        .filter((x): x is (typeof LANGUAGE_CODES)[number] =>
+          (LANGUAGE_CODES as readonly string[]).includes(x),
+        );
+      if (langs.length > 0) {
+        conds.push(
+          sql`${organizations.languages} && ARRAY[${sql.join(
+            langs.map((l) => sql`${l}`),
+            sql`, `,
+          )}]::text[]`,
+        );
+      }
+    }
+    if (q.sessionType) {
+      const stypes = q.sessionType
+        .split(",")
+        .map((x) => x.trim())
+        .filter((x): x is (typeof ORG_SESSION_TYPES)[number] =>
+          (ORG_SESSION_TYPES as readonly string[]).includes(x),
+        );
+      if (stypes.length > 0) {
+        conds.push(
+          sql`EXISTS (SELECT 1 FROM ${organizationFees} WHERE ${organizationFees.organizationId} = ${organizations.id} AND ${inArray(organizationFees.sessionType, stypes)})`,
+        );
+      }
+    }
+    if (q.minRating != null && q.minRating > 0) {
+      conds.push(gte(organizations.ratingAvg, q.minRating));
+    }
     const where = and(...conds);
+    const minPriceAsc = sql<number>`COALESCE((SELECT min(${organizationFees.priceEtb}) FROM ${organizationFees} WHERE ${organizationFees.organizationId} = ${organizations.id}), 2147483647)`;
+    const minPriceDesc = sql<number>`COALESCE((SELECT min(${organizationFees.priceEtb}) FROM ${organizationFees} WHERE ${organizationFees.organizationId} = ${organizations.id}), -1)`;
+    const orderBy =
+      q.sort === "rating"
+        ? [desc(organizations.ratingAvg), desc(organizations.ratingCount), desc(organizations.liveAt)]
+        : q.sort === "price_asc"
+          ? [asc(minPriceAsc), desc(organizations.liveAt)]
+          : q.sort === "price_desc"
+            ? [desc(minPriceDesc), desc(organizations.liveAt)]
+            : [desc(organizations.liveAt)];
     const [rows, [total]] = await Promise.all([
       db
         .select()
         .from(organizations)
         .where(where)
-        .orderBy(desc(organizations.liveAt))
+        .orderBy(...orderBy)
         .limit(q.pageSize)
         .offset((q.page - 1) * q.pageSize),
       db.select({ n: count() }).from(organizations).where(where),
