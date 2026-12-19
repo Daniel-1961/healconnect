@@ -386,6 +386,7 @@ function Payouts() {
           status: string;
           createdAt: string;
           professional: string;
+          payeeKind: "PROFESSIONAL" | "ORGANIZATION";
         }[]
       >("/admin/payouts", { status: status || undefined }),
   });
@@ -445,7 +446,18 @@ function Payouts() {
         onRetry={() => void q.refetch()}
         emptyTitle={t("admin.emptyPayouts")}
         columns={[
-          { key: "pro", header: t("admin.professional"), render: (r) => r.professional },
+          {
+            key: "pro",
+            header: t("admin.paidTo"),
+            render: (r) => (
+              <span>
+                {r.professional}
+                {r.payeeKind === "ORGANIZATION" && (
+                  <span className="block text-xs text-ink-muted">{t("admin.payeeOrganization")}</span>
+                )}
+              </span>
+            ),
+          },
           { key: "date", header: t("admin.date"), render: (r) => fmtDate(r.createdAt) },
           { key: "amount", header: t("admin.amount"), render: (r) => money(r.amount, r.currency) },
           {
@@ -709,6 +721,8 @@ export function ReviewsPage() {
           status: string;
           createdAt: string;
           professional: string;
+          /** Organization sessions are rated for the organization (stage O6) */
+          organization: string | null;
           client: string;
           isAnonymous: boolean;
           reports: number;
@@ -754,7 +768,21 @@ export function ReviewsPage() {
         error={q.isError}
         onRetry={() => void q.refetch()}
         columns={[
-          { key: "pro", header: t("admin.professional"), render: (r) => r.professional },
+          {
+            key: "pro",
+            header: t("admin.reviewFor"),
+            render: (r) =>
+              r.organization ? (
+                <span>
+                  {r.organization}
+                  <span className="block text-xs text-ink-muted">
+                    {t("admin.reviewOrgMember", { name: r.professional })}
+                  </span>
+                </span>
+              ) : (
+                r.professional
+              ),
+          },
           {
             key: "rating",
             header: t("review.rating"),
@@ -799,7 +827,9 @@ export function ReviewsPage() {
                 {r.status !== "APPROVED" && (
                   <Button
                     size="sm"
-                    onClick={() => setDeciding({ id: r.id, action: "approve", name: r.professional })}
+                    onClick={() =>
+                      setDeciding({ id: r.id, action: "approve", name: r.organization ?? r.professional })
+                    }
                   >
                     {t("admin.approve")}
                   </Button>
@@ -808,7 +838,9 @@ export function ReviewsPage() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => setDeciding({ id: r.id, action: "reject", name: r.professional })}
+                    onClick={() =>
+                      setDeciding({ id: r.id, action: "reject", name: r.organization ?? r.professional })
+                    }
                   >
                     {t("admin.reject")}
                   </Button>

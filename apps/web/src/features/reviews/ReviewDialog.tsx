@@ -7,7 +7,16 @@ import { useTranslation } from "react-i18next";
 import { api } from "../../lib/api";
 import { apiErrorMessage } from "../../lib/forms";
 
-export function ReviewDialog({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
+export function ReviewDialog({
+  sessionId,
+  organizationName,
+  onClose,
+}: {
+  sessionId: string;
+  /** Organization sessions are rated for the organization (stage O6) */
+  organizationName?: string;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const [rating, setRating] = React.useState(0);
   const [text, setText] = React.useState("");
@@ -24,7 +33,7 @@ export function ReviewDialog({ sessionId, onClose }: { sessionId: string; onClos
     <Dialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title={t("review.title")}
+      title={organizationName ? t("review.orgTitle", { name: organizationName }) : t("review.title")}
       closeLabel={t("common.close")}
     >
       {send.isSuccess ? (

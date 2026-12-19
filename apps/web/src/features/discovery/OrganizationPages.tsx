@@ -8,7 +8,17 @@ import {
   type PublicOrgDto,
   type SlotDayDto,
 } from "@healconnect/shared";
-import { Badge, Button, Card, EmptyState, ErrorState, SearchBar, Select, Skeleton } from "@healconnect/ui";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  ErrorState,
+  Rating,
+  SearchBar,
+  Select,
+  Skeleton,
+} from "@healconnect/ui";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { BadgeCheck, Building2, CalendarClock, Clock, Languages, SearchX, Users } from "lucide-react";
 import * as React from "react";
@@ -61,6 +71,14 @@ function OrgCard({ o }: { o: PublicOrgCardDto }) {
             </p>
           </div>
         </div>
+        {o.ratingCount > 0 && (
+          <Rating
+            value={o.ratingAvg}
+            label={t("common.ratingLabel", { value: o.ratingAvg.toFixed(1) })}
+            count={o.ratingCount}
+            countLabel={t("common.reviews", { count: o.ratingCount })}
+          />
+        )}
         {o.description && <p className="line-clamp-3 text-sm text-ink-muted">{o.description}</p>}
         <div className="mt-auto space-y-1.5 text-sm">
           {o.languages.length > 0 && (
@@ -283,6 +301,16 @@ export function OrganizationPage() {
             </Badge>
             <Badge icon={Users}>{t("orgPublic.memberCount", { count: o.memberCount })}</Badge>
           </div>
+          {o.reviewSummary.count > 0 && (
+            <div className="mt-2">
+              <Rating
+                value={o.reviewSummary.average}
+                label={t("common.ratingLabel", { value: o.reviewSummary.average.toFixed(1) })}
+                count={o.reviewSummary.count}
+                countLabel={t("common.reviews", { count: o.reviewSummary.count })}
+              />
+            </div>
+          )}
         </div>
       </div>
 
@@ -322,6 +350,47 @@ export function OrganizationPage() {
           <section>
             <h2 className="text-lg font-semibold text-navy">{t("orgPublic.howTitle")}</h2>
             <p className="mt-2 text-ink-muted">{t("orgPublic.howBody")}</p>
+          </section>
+          <section>
+            <h2 className="text-lg font-semibold text-navy">{t("orgPublic.reviews")}</h2>
+            <p className="mt-1 text-sm text-ink-muted">{t("orgPublic.reviewsNote")}</p>
+            {o.latestReviews.length === 0 ? (
+              <p className="mt-3 text-sm text-ink-muted">{t("profile.noReviews")}</p>
+            ) : (
+              <>
+                {Object.keys(o.reviewSummary.tags).length > 0 && (
+                  <ul className="mt-3 flex flex-wrap gap-2">
+                    {Object.entries(o.reviewSummary.tags).map(([tag, n]) => (
+                      <li
+                        key={tag}
+                        className="rounded-full border border-line bg-page/70 px-3 py-1 text-xs font-medium text-ink-muted"
+                      >
+                        {t(`review.tagNames.${tag}`)} · {n}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <ul className="mt-3 divide-y divide-line border border-line bg-surface px-4">
+                  {o.latestReviews.map((r) => (
+                    <li key={r.id} className="py-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <Rating value={r.rating} label={t("common.ratingLabel", { value: r.rating })} />
+                        <span className="text-xs text-ink-muted">{f.date(r.createdAt)}</span>
+                      </div>
+                      {r.text && <p className="mt-2 text-sm leading-relaxed text-ink">{r.text}</p>}
+                      {r.reply && (
+                        <div className="mt-3 border-l-2 border-teal bg-page/70 px-3.5 py-2.5 text-sm">
+                          <p className="text-xs font-semibold text-navy">
+                            {t("orgPublic.reply", { name: o.name })}
+                          </p>
+                          <p className="mt-1 text-ink">{r.reply}</p>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </section>
         </div>
 

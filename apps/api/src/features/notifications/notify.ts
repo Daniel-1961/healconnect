@@ -88,12 +88,19 @@ export type NotifyEvent =
   | "org_booking_moved"
   // to members
   | "org_session_assigned"
-  | "org_session_unassigned";
+  | "org_session_unassigned"
+  // Organization reviews (stage O6): to the owner and managers
+  | "org_review_received";
 
 // Sent even in quiet hours: about a session happening now, or a client's safety.
 const URGENT: NotifyEvent[] = ["reminder_1h", "session_starting", "hold_expiring", "care_assessment_alert"];
 // Too small for SMS: in-app (and push) only.
-const IN_APP_ONLY: NotifyEvent[] = ["hold_expiring", "review_received", "document_shared"];
+const IN_APP_ONLY: NotifyEvent[] = [
+  "hold_expiring",
+  "review_received",
+  "document_shared",
+  "org_review_received",
+];
 
 export interface NotifyVars {
   at?: Date; // appointment time: formatted in the user's time zone (+ Addis time for the diaspora, FR-26)

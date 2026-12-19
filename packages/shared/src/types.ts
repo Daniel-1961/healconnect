@@ -363,6 +363,8 @@ export interface AdminOrganizationDetail extends Omit<OrganizationDto, "document
     status: ProfessionalStatus;
   };
   documents: (OrgDocumentDto & { mimeType: string; url: string })[];
+  /** Stage O7: paid sessions still to happen (the admin may cancel them when suspending) */
+  upcomingSessions: number;
   history: {
     id: string;
     decision: string;
@@ -436,6 +438,8 @@ export interface OrgSubscriptionDto {
   /** When an overdue invoice pauses the organization. */
   graceEndsAt: string | null;
   invoices: SubscriptionInvoiceDto[];
+  /** Stage O6: the organization's earnings available to pay an invoice, in birr */
+  balanceEtb: number;
 }
 
 export interface AdminInvoiceRow extends SubscriptionInvoiceDto {
@@ -535,12 +539,17 @@ export interface PublicOrgCardDto {
   sessionTypes: string[];
   fromPriceEtb: number | null;
   nextAvailable: string | null;
+  /** Stage O6: clients' rating of the organization (approved reviews) */
+  ratingAvg: number;
+  ratingCount: number;
 }
 /** The organization's public page. */
 export interface PublicOrgDto extends PublicOrgCardDto {
   fees: OrgFeeDto[];
   memberCount: number;
   approvedAt: string | null;
+  reviewSummary: OrgReviewSummaryDto;
+  latestReviews: OrgReviewDto[];
 }
 
 export interface CareAssessmentResultDto {
@@ -577,4 +586,66 @@ export interface OrgCandidateDto {
   current: boolean;
   /** Organization sessions this member has that day */
   sessionsThatDay: number;
+}
+
+// ---------- Organization money and reviews (stage O6) ----------
+
+export interface OrgLedgerLineDto {
+  id: string;
+  type: "SESSION_EARNING" | "PAYOUT" | "ADJUSTMENT" | "REFUND_REVERSAL" | "SUBSCRIPTION";
+  amount: number;
+  currency: string;
+  description: string | null;
+  createdAt: string;
+  /** For session lines: which session (the member's name is shown to the owner) */
+  session: { startsAt: string; sessionType: string; durationMinutes: number; memberName: string } | null;
+}
+export interface OrgPayoutDto {
+  id: string;
+  amount: number;
+  currency: string;
+  method: string;
+  accountNumberMasked: string;
+  status: string;
+  rejectReason: string | null;
+  createdAt: string;
+  paidAt: string | null;
+}
+export interface OrgEarningsDto {
+  balanceEtb: number;
+  minPayoutEtb: number;
+  payoutAccount: {
+    method: string;
+    accountName: string;
+    accountNumberMasked: string;
+    bankName: string | null;
+  } | null;
+  ledger: OrgLedgerLineDto[];
+  hasMore: boolean;
+  payouts: OrgPayoutDto[];
+}
+/** A member's organization sessions on their own earnings page: paid through the organization. */
+export interface ProOrgSessionDto {
+  id: string;
+  startsAt: string;
+  sessionType: string;
+  durationMinutes: number;
+  status: string;
+  organization: string;
+}
+export interface OrgReviewDto {
+  id: string;
+  rating: number;
+  text: string | null;
+  tags: string[];
+  reply: string | null;
+  repliedAt: string | null;
+  createdAt: string;
+  /** Owner and managers only: approved reviews are public, pending ones wait for HealConnect */
+  status?: string;
+}
+export interface OrgReviewSummaryDto {
+  average: number;
+  count: number;
+  tags: Record<string, number>;
 }

@@ -379,6 +379,9 @@ export type OrgBookingInput = z.infer<typeof orgBookingSchema>;
 /** The organization cancels: a reason is required, the client gets a full refund. */
 export const orgCancelSchema = z.object({ reason: z.string().trim().min(3).max(300) });
 export const orgReassignSchema = z.object({ professionalId: z.string().uuid() });
+/** Stage O6: the owner asks for a payout to the organization's account. */
+export const orgPayoutRequestSchema = z.object({ amountEtb: z.number().int().min(MIN_PAYOUT_ETB) });
+export const orgReviewReplySchema = z.object({ reply: z.string().trim().min(2).max(500) });
 
 // ---------- Matching (FR-15) ----------
 export const matchingAnswersSchema = z.object({

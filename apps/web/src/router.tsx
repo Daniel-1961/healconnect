@@ -247,6 +247,18 @@ export const router = createBrowserRouter([
                 ),
               },
               { path: "subscription", element: lazy(() => import("./features/org/OrgSubscriptionPage")) },
+              {
+                path: "earnings",
+                element: lazy(() =>
+                  import("./features/org/OrgMoneyPages").then((m) => ({ default: m.OrgEarningsPage })),
+                ),
+              },
+              {
+                path: "reviews",
+                element: lazy(() =>
+                  import("./features/org/OrgMoneyPages").then((m) => ({ default: m.OrgReviewsPage })),
+                ),
+              },
             ],
           },
           { path: "/book/:slug", element: lazy(() => import("./features/booking/BookingPage")) },

@@ -697,20 +697,8 @@ export async function completeBooking(
       .update(sessions)
       .set({ status: "ENDED", endedAt: sql`coalesce(${sessions.endedAt}, now())` })
       .where(eq(sessions.bookingId, b.id));
-    // Organization sessions are paid to the organization, not the member (credited in stage O6)
-    if (fullFee(b) > 0 && !b.organizationId) {
-      await tx
-        .insert(earningEntries)
-        .values({
-          professionalId: b.professionalId,
-          bookingId: b.id,
-          type: "SESSION_EARNING",
-          amount: professionalShare(fullFee(b), b.commissionPercent),
-          currency: b.currency,
-          description: "Session earning",
-        })
-        .onConflictDoNothing();
-    }
+    if (fullFee(b) > 0)
+      await tx.insert(earningEntries).values(sessionEarning(b, "Session earning")).onConflictDoNothing();
   });
   // A session in an active care plan counts as that plan's next session step. The old "free follow-up"
   // notification is no longer sent: the professional's care plan tells the client what comes next.
@@ -896,20 +884,25 @@ export async function markNoShow(bookingId: string, professionalId: string) {
     await tx.update(bookings).set({ status: "NO_SHOW" }).where(eq(bookings.id, b.id));
     await tx.delete(timeSlots).where(eq(timeSlots.bookingId, b.id));
     // Client missed a paid session: the professional is still paid (no refund under the policy).
-    if (fullFee(b) > 0 && !b.organizationId) {
-      await tx
-        .insert(earningEntries)
-        .values({
-          professionalId: b.professionalId,
-          bookingId: b.id,
-          type: "SESSION_EARNING",
-          amount: professionalShare(fullFee(b), b.commissionPercent),
-          currency: b.currency,
-          description: "Missed session",
-        })
-        .onConflictDoNothing();
-    }
+    if (fullFee(b) > 0)
+      await tx.insert(earningEntries).values(sessionEarning(b, "Missed session")).onConflictDoNothing();
   });
+}
+
+/**
+ * The ledger line for a finished (or missed) paid session: the fee minus the platform commission. An organization
+ * session is paid to the organization (stage O6); the member who gave it earns nothing on HealConnect.
+ */
+function sessionEarning(b: Booking, description: string) {
+  return {
+    professionalId: b.organizationId ? null : b.professionalId,
+    organizationId: b.organizationId ?? null,
+    bookingId: b.id,
+    type: "SESSION_EARNING" as const,
+    amount: professionalShare(fullFee(b), b.commissionPercent),
+    currency: b.currency,
+    description,
+  };
 }
 
 /** Safety net run every 30 seconds by the worker. */

@@ -118,6 +118,11 @@ function StatusPanel({ sub }: { sub: OrgSubscriptionDto }) {
           )}
         </dl>
       )}
+      {sub.balanceEtb > 0 && (
+        <p className="mt-4 text-sm text-ink">
+          {t("orgSub.balanceNote", { amount: f.money(sub.balanceEtb, "ETB") })}
+        </p>
+      )}
       <p className="mt-4 text-xs text-ink-muted">{t("orgSub.commissionNote")}</p>
     </ProPanel>
   );
@@ -145,6 +150,17 @@ function Invoices({ sub }: { sub: OrgSubscriptionDto }) {
     },
     onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
   });
+  const fromBalance = useMutation({
+    mutationFn: (id: string) => api.post(`/org/subscription/invoices/${id}/pay-from-balance`, {}),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: SUB_KEY });
+      void qc.invalidateQueries({ queryKey: orgKeys.area });
+      void qc.invalidateQueries({ queryKey: ["org-earnings"] });
+      toast({ title: t("orgSub.paid"), tone: "success" });
+    },
+    onError: (e) => toast({ title: apiErrorMessage(t, e), tone: "error" }),
+  });
+  const busy = pay.isPending || fromBalance.isPending;
   const period = (i: SubscriptionInvoiceDto) =>
     i.periodStart && i.periodEnd
       ? t("orgSub.period", { from: f.date(i.periodStart), to: f.date(i.periodEnd) })
@@ -176,12 +192,24 @@ function Invoices({ sub }: { sub: OrgSubscriptionDto }) {
                 <Badge tone={i.overdue ? "danger" : INVOICE_TONE[i.status]}>
                   {i.overdue ? t("orgSub.overdue") : t(`orgSub.invoiceStatus.${i.status}`)}
                 </Badge>
+                {i.status === "OPEN" && i.amountEtb > 0 && sub.balanceEtb >= i.amountEtb && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="rounded-full"
+                    loading={fromBalance.isPending && fromBalance.variables === i.id}
+                    disabled={busy}
+                    onClick={() => fromBalance.mutate(i.id)}
+                  >
+                    {t("orgSub.payFromBalance")}
+                  </Button>
+                )}
                 {i.status === "OPEN" && i.amountEtb > 0 && (
                   <Button
                     size="sm"
                     className="rounded-full"
                     loading={pay.isPending && pay.variables === i.id}
-                    disabled={pay.isPending}
+                    disabled={busy}
                     onClick={() => pay.mutate(i.id)}
                   >
                     {t("orgSub.pay", { amount: f.money(i.amountEtb, "ETB") })}

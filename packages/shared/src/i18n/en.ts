@@ -293,7 +293,9 @@ export const en = {
     MEMBER_NOT_FREE: "This member is not free at that time.",
     BOOKING_NOT_CHANGEABLE: "This booking can no longer be changed. Changes close one hour before the start.",
     BOOKING_CHANGED: "This booking changed. Please refresh.",
-    ORG_REVIEWS_SOON: "Rating organization sessions opens soon.",
+    MEMBER_HAS_SESSIONS:
+      "This professional still has upcoming organization sessions. The owner or a manager must give them to another member on the Bookings page first.",
+    NO_PAYOUT_ACCOUNT: "Add the organization's payout account first.",
   },
   statuses: {
     carePlan: {
@@ -452,6 +454,7 @@ export const en = {
     submitConfirmTitle: "Send your organization for review?",
     submitConfirmBody:
       "While our team checks it you cannot change the details or files. We will tell you when it is done.",
+    suggestedDocuments: "HealConnect usually asks for:",
   },
   orgAdmin: {
     decisions: {
@@ -498,6 +501,11 @@ export const en = {
     reactivateTitle: "Reactivate {{name}}?",
     reactivateBody: "The organization is approved again. The owner is told.",
     reasonHint: "The owner sees this message.",
+    upcomingSessions_one: "{{count}} booked session is still to come.",
+    upcomingSessions_other: "{{count}} booked sessions are still to come.",
+    cancelUpcoming: "Cancel them and refund the clients in full. Otherwise they still happen.",
+    cancelledSessions_one: "{{count}} session cancelled and refunded",
+    cancelledSessions_other: "{{count}} sessions cancelled and refunded",
   },
   twoStep: {
     setupTitle: "Turn on two-step login",
@@ -631,7 +639,7 @@ export const en = {
     leave: "Leave",
     leaveTitle: "Leave {{name}}?",
     leaveBody:
-      "The organization is told, and it stops giving you sessions. Sessions you already had stay in your records.",
+      "The organization is told, and it stops giving you sessions. Sessions you already had stay in your records. Your past clients stay the organization's clients; your notes stay with you.",
     inviteCard: "{{name}} invited you to join",
   },
   orgSub: {
@@ -685,6 +693,9 @@ export const en = {
       "The subscription was not paid. Clients cannot find or book the organization until you pay the invoice.",
     pausedBodyManager:
       "The subscription was not paid. Clients cannot find or book the organization until the owner pays.",
+    payFromBalance: "Pay from earnings",
+    balanceNote:
+      "Earnings available: {{amount}}. An invoice is paid from them automatically on its due date when they cover it.",
   },
   subAdmin: {
     state: {
@@ -845,6 +856,9 @@ export const en = {
       "You pick a time, and a licensed member of the organization who is free then takes your session. Your notes stay private to the professional who sees you.",
     length: "Session length",
     noFreeTimes: "No free times in the next 7 days.",
+    reviews: "Reviews",
+    reviewsNote: "From clients after their sessions, checked by HealConnect.",
+    reply: "Reply from {{name}}",
   },
   orgBooking: {
     title: "Book {{name}}",
@@ -896,6 +910,44 @@ export const en = {
     reasonHint: "The client sees this.",
     cancelConfirm: "Cancel and refund",
     cancelled: "Cancelled. The client gets a full refund.",
+  },
+  orgMoney: {
+    ledger: {
+      SESSION_EARNING: "Session",
+      MISSED: "Missed session (paid)",
+      PAYOUT: "Payout request",
+      ADJUSTMENT: "Change by HealConnect",
+      REFUND_REVERSAL: "Refund to a client",
+      SUBSCRIPTION: "Subscription paid from the balance",
+    },
+    nav: "Earnings",
+    title: "Earnings and payouts",
+    subtitle: "What the organization earns from its sessions, after HealConnect's commission.",
+    membersNote: "HealConnect pays the organization. The organization pays its members, outside HealConnect.",
+    account: "Payout account",
+    addAccount: "Add account",
+    changeAccount: "Change",
+    noAccount: "Add the account HealConnect pays the organization into before asking for a payout.",
+    accountHint: "The account must be in the organization's name. Only the last four digits are shown again.",
+    accountName: "Account holder",
+    paidTo: "Paid to {{name}}, {{account}}.",
+    ledgerEmptyBody: "Completed sessions appear here after HealConnect's commission.",
+    sessionLine: "{{type}} · {{date}} · {{name}}",
+    reviewsNav: "Reviews",
+    reviewsTitle: "Reviews",
+    reviewsSubtitle: "Clients rate the organization. HealConnect checks each review before it is public.",
+    noReviews: "No reviews yet",
+    noReviewsBody: "Clients can rate a session after it ends.",
+    pending: "Waiting for HealConnect",
+    yourReply: "Your reply",
+    reply: "Reply",
+    replyHint: "One public reply per review. Never mention the client or their health.",
+    sendReply: "Post reply",
+    replySent: "Reply posted",
+    memberSessionsTitle: "Organization sessions",
+    memberSessionsBody:
+      "These sessions are paid to the organization, which pays you. They are not in your balance.",
+    paidThrough: "Paid through {{name}}",
   },
   find: {
     title: "Find a professional",
@@ -1897,9 +1949,14 @@ export const en = {
     submit: "Send review",
     thanks: "Thank you. Your review will show after a quick check.",
     report: "Report",
+    orgTitle: "How was your session with {{name}}?",
   },
   // Notification templates (FR-16, FR-22). Discreet: never mention mental health, diagnosis or specialty.
   notify: {
+    org_review_received: {
+      title: "New review",
+      body: "A client left the organization a new review.",
+    },
     org_session_unassigned: {
       title: "Session moved to another member",
       body: "{{name}} gave your session on {{date}} at {{time}} to another member.",
@@ -2342,6 +2399,13 @@ export const en = {
     reported: "Reported",
     active: "Active",
     tempPasswordHint: "10+ characters. The agent sets up two-step login at first login.",
+    paidTo: "Paid to",
+    payeeOrganization: "Organization",
+    reviewFor: "For",
+    reviewOrgMember: "Session with {{name}}",
+    orgDocs: "Documents to suggest to organizations",
+    orgDocsHint: "One per line, up to 15. Shown on the application form. Leave empty to show nothing.",
+    orgDocsError: "Up to 15 lines, each 2 to 150 characters.",
   },
   care: {
     client: {

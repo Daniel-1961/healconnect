@@ -307,7 +307,9 @@ export const om: typeof en = {
     BOOKING_NOT_CHANGEABLE:
       "Beellamni kun kana booda jijjiiramuu hin danda'u. Jijjiiramni sa'aatii tokko dura cufama.",
     BOOKING_CHANGED: "Beellamni kun jijjiirameera. Maaloo haaromsi.",
-    ORG_REVIEWS_SOON: "Yeroo marii dhaabbataa madaaluun dhiyootti banama.",
+    MEMBER_HAS_SESSIONS:
+      "Ogeessi kun ammallee marii dhaabbataa dhufu qaba. Abbaan ykn hogganaan dura fuula Beellamaa irratti miseensa biraaf kennuu qaba.",
+    NO_PAYOUT_ACCOUNT: "Dura herrega kaffaltii dhaabbataa dabali.",
   },
   statuses: {
     carePlan: {
@@ -467,6 +469,7 @@ export const om: typeof en = {
     submitConfirmTitle: "Dhaabbata kee ilaalchaaf erguu?",
     submitConfirmBody:
       "Yeroo gareen keenya mirkaneessu odeeffannoo ykn faayilota jijjiiruu hin dandeessu. Yeroo xumurame si beeksifna.",
+    suggestedDocuments: "HealConnect yeroo baay'ee kan gaafatu:",
   },
   orgAdmin: {
     decisions: {
@@ -516,6 +519,11 @@ export const om: typeof en = {
     reactivateTitle: "{{name}} irra deebiin hojii irra oolchuu?",
     reactivateBody: "Dhaabbanni irra deebiin ni raggaafama. Abbaan qabeenyaa ni beeksifama.",
     reasonHint: "Abbaan qabeenyaa ergaa kana ni arga.",
+    upcomingSessions_one: "Mariin qabame {{count}} ammallee hin geenye.",
+    upcomingSessions_other: "Mariiwwan qabaman {{count}} ammallee hin geenye.",
+    cancelUpcoming: "Haqi, maamiltootaaf guutummaatti deebisi. Yoo kana hin taane ni geggeeffamu.",
+    cancelledSessions_one: "Marii {{count}} haqameera, maallaqni deebi'eera",
+    cancelledSessions_other: "Marii {{count}} haqameera, maallaqni deebi'eera",
   },
   twoStep: {
     setupTitle: "Seensa sadarkaa lamaa banuu",
@@ -651,7 +659,7 @@ export const om: typeof en = {
     leave: "Gad dhiisi",
     leaveTitle: "{{name}} gad dhiistaa?",
     leaveBody:
-      "Dhaabbataaf ni himama, marii siif kennuus ni dhaaba. Marii duraan qabde galmee kee keessatti hafa.",
+      "Dhaabbataaf ni himama, marii siif kennuus ni dhaaba. Marii duraan qabde galmee kee keessatti hafa. Maamiltoonni kee duraanii maamiltoota dhaabbataa ta'anii itti fufu; yaadannoon kee si bira tura.",
     inviteCard: "{{name}} akka makamtuuf si affeereera",
   },
   orgSub: {
@@ -707,6 +715,9 @@ export const om: typeof en = {
       "Kaffaltiin ji'aa hin kaffalamne. Hanga nagahee kaffaltutti maamiltoonni dhaabbaticha argachuus ta'e beellamuu hin danda'an.",
     pausedBodyManager:
       "Kaffaltiin ji'aa hin kaffalamne. Hanga abbaan qabeenyaa kaffalutti maamiltoonni dhaabbaticha argachuus ta'e beellamuu hin danda'an.",
+    payFromBalance: "Galii irraa kaffali",
+    balanceNote:
+      "Galii jiru: {{amount}}. Galiin gahaa yoo ta'e, nagahichi guyyaa kaffaltii isaatti ofumaan kaffalama.",
   },
   subAdmin: {
     state: {
@@ -868,6 +879,9 @@ export const om: typeof en = {
       "Yeroo filatta, miseensi dhaabbatichaa hayyama qabu kan yeroo sanatti bilisa ta'e yeroo marii kee fudhata. Yaadanni kee ogeessa si arguuf qofa dhuunfaa ta'ee hafa.",
     length: "Dheerina yeroo marii",
     noFreeTimes: "Guyyoota 7 itti aanan keessatti yeroon bilisaa hin jiru.",
+    reviews: "Yaadota",
+    reviewsNote: "Maamiltoota irraa marii booda, HealConnect sakatta'e.",
+    reply: "Deebii {{name}}",
   },
   orgBooking: {
     title: "{{name}} beellami",
@@ -920,6 +934,46 @@ export const om: typeof en = {
     reasonHint: "Maamilli kana ni arga.",
     cancelConfirm: "Haqi fi maallaqa deebisi",
     cancelled: "Haqameera. Maamilli maallaqa guutuu deebifata.",
+  },
+  orgMoney: {
+    ledger: {
+      SESSION_EARNING: "Marii",
+      MISSED: "Marii darbe (kaffalama)",
+      PAYOUT: "Gaaffii kaffaltii",
+      ADJUSTMENT: "Jijjiirama HealConnect",
+      REFUND_REVERSAL: "Maallaqa maamilaaf deebi'e",
+      SUBSCRIPTION: "Kaffaltii ji'aa haftee irraa",
+    },
+    nav: "Galii",
+    title: "Galii fi kaffaltii",
+    subtitle: "Dhaabbatichi marii isaarraa kan argatu, komishinii HealConnect booda.",
+    membersNote: "HealConnect dhaabbataaf kaffala. Dhaabbatichi miseensota isaa HealConnect alatti kaffala.",
+    account: "Herrega kaffaltii",
+    addAccount: "Herrega dabali",
+    changeAccount: "Jijjiiri",
+    noAccount: "Kaffaltii gaafachuu dura herrega HealConnect dhaabbataaf itti kaffalu dabali.",
+    accountHint:
+      "Herregni maqaa dhaabbataatiin ta'uu qaba. Lakkoofsota afran dhumaa qofatu deebi'ee mul'ata.",
+    accountName: "Abbaa herregaa",
+    paidTo: "Gara {{name}}, {{account}} kaffalama.",
+    ledgerEmptyBody: "Mariin xumurame komishinii booda asitti mul'ata.",
+    sessionLine: "{{type}} · {{date}} · {{name}}",
+    reviewsNav: "Yaadota",
+    reviewsTitle: "Yaadota",
+    reviewsSubtitle:
+      "Maamiltoonni dhaabbata madaalu. HealConnect yaada hunda osoo hin mul'atin dura ni sakatta'a.",
+    noReviews: "Hanga ammaatti yaadni hin jiru",
+    noReviewsBody: "Maamiltoonni mariin erga xumuramee booda madaaluu danda'u.",
+    pending: "HealConnect eeggachaa jira",
+    yourReply: "Deebii keessan",
+    reply: "Deebisi",
+    replyHint: "Yaada tokkoof deebii ifaa tokko. Maamilaa ykn fayyaa isaa gonkumaa hin caqasin.",
+    sendReply: "Deebii maxxansi",
+    replySent: "Deebiin maxxanfameera",
+    memberSessionsTitle: "Marii dhaabbataa",
+    memberSessionsBody:
+      "Mariin kun dhaabbataaf kaffalama; dhaabbatichi siif kaffala. Haftee kee keessa hin jiran.",
+    paidThrough: "Karaa {{name}} kaffalama",
   },
   find: {
     title: "Ogeessa barbaadi",
@@ -1939,8 +1993,13 @@ export const om: typeof en = {
     submit: "Yaada ergi",
     thanks: "Galatoomi. Yaadni kee qorannoo gabaabaa booda ni mul'ata.",
     report: "Gabaasi",
+    orgTitle: "Mariin {{name}} waliin akkam ture?",
   },
   notify: {
+    org_review_received: {
+      title: "Yaada haaraa",
+      body: "Maamilli tokko dhaabbataaf yaada haaraa kenneera.",
+    },
     org_session_unassigned: {
       title: "Yeroon marii miseensa biraaf kennameera",
       body: "{{name}} yeroo marii kee {{date}} sa'aatii {{time}} miseensa biraaf kenneera.",
@@ -2392,6 +2451,14 @@ export const om: typeof en = {
     reported: "Kan gabaafaman",
     active: "Hojii irra",
     tempPasswordHint: "Qubee 10 ol. Hojjetaan yeroo jalqabaa seenu seensa sadarkaa lamaa qopheessa.",
+    paidTo: "Kan kaffalamu",
+    payeeOrganization: "Dhaabbata",
+    reviewFor: "Kan",
+    reviewOrgMember: "Marii {{name}} waliin",
+    orgDocs: "Sanadoota dhaabbataaf yaadaman",
+    orgDocsHint:
+      "Sarara tokkotti tokko, hanga 15. Unka iyyannoo irratti mul'ata. Homtuu akka hin mul'anne duwwaa dhiisi.",
+    orgDocsError: "Hanga sarara 15, tokkoon tokkoon qubee 2 hanga 150.",
   },
   care: {
     client: {

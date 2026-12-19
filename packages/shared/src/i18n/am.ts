@@ -295,7 +295,9 @@ export const am: typeof en = {
     MEMBER_NOT_FREE: "ይህ አባል በዚያ ሰዓት ነፃ አይደለም።",
     BOOKING_NOT_CHANGEABLE: "ይህ ቀጠሮ ከእንግዲህ ሊቀየር አይችልም። ለውጦች ከመጀመሩ አንድ ሰዓት በፊት ይዘጋሉ።",
     BOOKING_CHANGED: "ይህ ቀጠሮ ተቀይሯል። እባክዎ ያድሱ።",
-    ORG_REVIEWS_SOON: "የድርጅት ክፍለ ጊዜዎችን መገምገም በቅርቡ ይከፈታል።",
+    MEMBER_HAS_SESSIONS:
+      "ይህ ባለሙያ ገና የሚመጡ የድርጅት ክፍለ ጊዜዎች አሉት። ባለቤቱ ወይም አስተዳዳሪ በመጀመሪያ በቀጠሮዎች ገጽ ላይ ለሌላ አባል መስጠት አለባቸው።",
+    NO_PAYOUT_ACCOUNT: "መጀመሪያ የድርጅቱን የክፍያ መቀበያ ሂሳብ ያክሉ።",
   },
   statuses: {
     carePlan: {
@@ -452,6 +454,7 @@ export const am: typeof en = {
     saveFirst: "መጀመሪያ ለውጦችዎን ያስቀምጡ።",
     submitConfirmTitle: "ድርጅትዎን ለግምገማ ይላኩ?",
     submitConfirmBody: "ቡድናችን በሚያረጋግጥበት ጊዜ ዝርዝሮቹንም ሆነ ፋይሎቹን መቀየር አይችሉም። ሲጠናቀቅ እናሳውቅዎታለን።",
+    suggestedDocuments: "HealConnect ብዙውን ጊዜ የሚጠይቃቸው፦",
   },
   orgAdmin: {
     decisions: {
@@ -497,6 +500,11 @@ export const am: typeof en = {
     reactivateTitle: "{{name}}ን እንደገና ያንቁ?",
     reactivateBody: "ድርጅቱ እንደገና ይጸድቃል። ባለቤቱ ይነገረዋል።",
     reasonHint: "ባለቤቱ ይህን መልዕክት ያያል።",
+    upcomingSessions_one: "{{count}} የተያዘ ክፍለ ጊዜ ገና ይቀራል።",
+    upcomingSessions_other: "{{count}} የተያዙ ክፍለ ጊዜዎች ገና ይቀራሉ።",
+    cancelUpcoming: "ይሰርዙዋቸው እና ለደንበኞቹ ሙሉ ገንዘባቸውን ይመልሱ። ያለበለዚያ ይካሄዳሉ።",
+    cancelledSessions_one: "{{count}} ክፍለ ጊዜ ተሰርዟል፤ ገንዘቡ ተመልሷል",
+    cancelledSessions_other: "{{count}} ክፍለ ጊዜዎች ተሰርዘዋል፤ ገንዘቡ ተመልሷል",
   },
   twoStep: {
     setupTitle: "ባለሁለት ደረጃ መግቢያን ያብሩ",
@@ -619,7 +627,8 @@ export const am: typeof en = {
     decline: "አትቀበል",
     leave: "ልቀቅ",
     leaveTitle: "{{name}}ን ይለቃሉ?",
-    leaveBody: "ለድርጅቱ ይነገራል፤ ክፍለ ጊዜዎችን መስጠትም ያቆማል። ቀድሞ ያደረጓቸው ክፍለ ጊዜዎች በመዝገብዎ ይቀራሉ።",
+    leaveBody:
+      "ለድርጅቱ ይነገራል፤ ክፍለ ጊዜዎችን መስጠትም ያቆማል። ቀድሞ ያደረጓቸው ክፍለ ጊዜዎች በመዝገብዎ ይቀራሉ። የቀድሞ ደንበኞችዎ የድርጅቱ ደንበኞች ሆነው ይቀጥላሉ፤ ማስታወሻዎችዎ ከእርስዎ ጋር ይቆያሉ።",
     inviteCard: "{{name}} እንዲቀላቀሉ ጋብዘዎታል",
   },
   orgSub: {
@@ -669,6 +678,8 @@ export const am: typeof en = {
     pausedTitle: "ድርጅቱ ታግዷል",
     pausedBodyOwner: "የደንበኝነት ክፍያው አልተከፈለም። ደረሰኙን እስኪከፍሉ ድረስ ደንበኞች ድርጅቱን ማግኘትም ሆነ ቀጠሮ ማስያዝ አይችሉም።",
     pausedBodyManager: "የደንበኝነት ክፍያው አልተከፈለም። ባለቤቱ እስኪከፍል ድረስ ደንበኞች ድርጅቱን ማግኘትም ሆነ ቀጠሮ ማስያዝ አይችሉም።",
+    payFromBalance: "ከገቢ ይክፈሉ",
+    balanceNote: "ያለው ገቢ፦ {{amount}}። ገቢው በቂ ከሆነ ደረሰኙ በመክፈያ ቀኑ በራሱ ይከፈላል።",
   },
   subAdmin: {
     state: {
@@ -821,6 +832,9 @@ export const am: typeof en = {
       "ጊዜ ይመርጣሉ፣ በዚያ ጊዜ ነፃ የሆነ ፈቃድ ያለው የድርጅቱ አባል ክፍለ ጊዜዎን ይወስዳል። ማስታወሻዎችዎ ለሚያይዎት ባለሙያ ብቻ የግል ሆነው ይቆያሉ።",
     length: "የክፍለ ጊዜ ርዝመት",
     noFreeTimes: "በሚቀጥሉት 7 ቀናት ውስጥ ነፃ ጊዜ የለም።",
+    reviews: "አስተያየቶች",
+    reviewsNote: "ከክፍለ ጊዜ በኋላ ከደንበኞች የተሰጡ፣ በHealConnect የተፈተሹ።",
+    reply: "ከ{{name}} የተሰጠ ምላሽ",
   },
   orgBooking: {
     title: "{{name}}ን ቀጠሮ ይያዙ",
@@ -870,6 +884,43 @@ export const am: typeof en = {
     reasonHint: "ደንበኛው ይህን ያያል።",
     cancelConfirm: "ይሰርዙና ገንዘቡን ይመልሱ",
     cancelled: "ተሰርዟል። ደንበኛው ሙሉ ገንዘቡን ይመለስለታል።",
+  },
+  orgMoney: {
+    ledger: {
+      SESSION_EARNING: "ክፍለ ጊዜ",
+      MISSED: "ያመለጠ ክፍለ ጊዜ (የሚከፈል)",
+      PAYOUT: "የክፍያ ጥያቄ",
+      ADJUSTMENT: "በHealConnect የተደረገ ለውጥ",
+      REFUND_REVERSAL: "ለደንበኛ የተመለሰ ገንዘብ",
+      SUBSCRIPTION: "ከቀሪ ሂሳብ የተከፈለ ምዝገባ",
+    },
+    nav: "ገቢ",
+    title: "ገቢ እና ክፍያዎች",
+    subtitle: "ድርጅቱ ከክፍለ ጊዜዎቹ የሚያገኘው፣ የHealConnect ኮሚሽን ከተቀነሰ በኋላ።",
+    membersNote: "HealConnect ለድርጅቱ ይከፍላል። ድርጅቱ አባላቱን ከHealConnect ውጭ ይከፍላል።",
+    account: "የክፍያ መቀበያ ሂሳብ",
+    addAccount: "ሂሳብ ያክሉ",
+    changeAccount: "ይቀይሩ",
+    noAccount: "ክፍያ ከመጠየቅዎ በፊት HealConnect ለድርጅቱ የሚከፍልበትን ሂሳብ ያክሉ።",
+    accountHint: "ሂሳቡ በድርጅቱ ስም መሆን አለበት። ከዚህ በኋላ የሚታዩት የመጨረሻዎቹ አራት አሃዞች ብቻ ናቸው።",
+    accountName: "የሂሳቡ ባለቤት",
+    paidTo: "ወደ {{name}}፣ {{account}} ይከፈላል።",
+    ledgerEmptyBody: "የተጠናቀቁ ክፍለ ጊዜዎች ኮሚሽኑ ከተቀነሰ በኋላ እዚህ ይታያሉ።",
+    sessionLine: "{{type}} · {{date}} · {{name}}",
+    reviewsNav: "አስተያየቶች",
+    reviewsTitle: "አስተያየቶች",
+    reviewsSubtitle: "ደንበኞች ድርጅቱን ይገመግማሉ። እያንዳንዱ አስተያየት ይፋ ከመሆኑ በፊት HealConnect ይፈትሸዋል።",
+    noReviews: "እስካሁን አስተያየት የለም",
+    noReviewsBody: "ደንበኞች ክፍለ ጊዜው ካለቀ በኋላ መገምገም ይችላሉ።",
+    pending: "HealConnectን በመጠባበቅ ላይ",
+    yourReply: "የእርስዎ ምላሽ",
+    reply: "ምላሽ ይስጡ",
+    replyHint: "ለእያንዳንዱ አስተያየት አንድ ይፋዊ ምላሽ። ደንበኛውን ወይም ጤናቸውን በጭራሽ አይጥቀሱ።",
+    sendReply: "ምላሹን ይለጥፉ",
+    replySent: "ምላሹ ተለጥፏል",
+    memberSessionsTitle: "የድርጅት ክፍለ ጊዜዎች",
+    memberSessionsBody: "እነዚህ ክፍለ ጊዜዎች የሚከፈሉት ለድርጅቱ ሲሆን እሱ ይከፍልዎታል። በቀሪ ሂሳብዎ ውስጥ አይገቡም።",
+    paidThrough: "በ{{name}} በኩል የሚከፈል",
   },
   find: {
     title: "ባለሙያ ይፈልጉ",
@@ -1839,8 +1890,13 @@ export const am: typeof en = {
     submit: "አስተያየት ላክ",
     thanks: "እናመሰግናለን። አስተያየትዎ ከአጭር ፍተሻ በኋላ ይታያል።",
     report: "ሪፖርት አድርግ",
+    orgTitle: "ከ{{name}} ጋር የነበረው ክፍለ ጊዜ እንዴት ነበር?",
   },
   notify: {
+    org_review_received: {
+      title: "አዲስ አስተያየት",
+      body: "አንድ ደንበኛ ለድርጅቱ አዲስ አስተያየት ሰጥቷል።",
+    },
     org_session_unassigned: {
       title: "ክፍለ ጊዜው ለሌላ አባል ተሰጥቷል",
       body: "{{name}} በ{{date}} {{time}} የነበረዎትን ክፍለ ጊዜ ለሌላ አባል ሰጥቷል።",
@@ -2229,6 +2285,13 @@ export const am: typeof en = {
     reported: "ሪፖርት የተደረጉ",
     active: "ንቁ",
     tempPasswordHint: "ከ10 ቁምፊ በላይ። ሠራተኛው በመጀመሪያ ሲገባ ባለ ሁለት ደረጃ መግቢያ ያዘጋጃል።",
+    paidTo: "ተከፋይ",
+    payeeOrganization: "ድርጅት",
+    reviewFor: "ለ",
+    reviewOrgMember: "ከ{{name}} ጋር የነበረ ክፍለ ጊዜ",
+    orgDocs: "ለድርጅቶች የሚጠቆሙ ሰነዶች",
+    orgDocsHint: "በአንድ መስመር አንድ፣ እስከ 15። በማመልከቻው ቅጽ ላይ ይታያሉ። ምንም እንዳይታይ ባዶ ይተዉት።",
+    orgDocsError: "እስከ 15 መስመሮች፣ እያንዳንዱ ከ2 እስከ 150 ፊደላት።",
   },
   care: {
     client: {

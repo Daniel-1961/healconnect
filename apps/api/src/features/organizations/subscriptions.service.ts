@@ -10,8 +10,9 @@
 import type { OrgSubscriptionDto, OrgSubscriptionState, SubscriptionInvoiceDto } from "@healconnect/shared";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import { config, publicApiUrl } from "../../config";
-import { db } from "../../db";
+import { db, type Tx } from "../../db";
 import {
+  earningEntries,
   organizations,
   professionals,
   subscriptionInvoices,
@@ -117,6 +118,7 @@ export async function subscriptionDto(org: Org, now = new Date()): Promise<OrgSu
     graceEndsAt:
       overdue && !org.pausedAt ? new Date(overdue.dueAt.getTime() + GRACE_DAYS * DAY).toISOString() : null,
     invoices: invoices.map((i) => invoiceDto(i, now)),
+    balanceEtb: await orgBalanceEtb(org.id),
   };
 }
 
@@ -231,7 +233,7 @@ export async function onOrgApproved(orgId: string) {
 export async function settleInvoice(
   invoiceId: string,
   status: "PAID" | "WAIVED",
-  via: "CHECKOUT" | "ADMIN" | "FREE",
+  via: "CHECKOUT" | "ADMIN" | "FREE" | "BALANCE",
   actorUserId?: string,
   note?: string,
   now = new Date(),
@@ -249,6 +251,21 @@ export async function settleInvoice(
       .where(eq(organizations.id, inv.organizationId))
       .for("update");
     if (!org) return null;
+    // Stage O6: paid from the organization's earnings. Only when the balance covers all of it.
+    if (via === "BALANCE") {
+      await tx.execute(
+        sql`SELECT 1 FROM ${earningEntries} WHERE ${earningEntries.organizationId} = ${org.id} FOR UPDATE`,
+      );
+      if ((await orgBalanceEtb(org.id, tx)) < inv.amountEtb) return null;
+      await tx.insert(earningEntries).values({
+        organizationId: org.id,
+        invoiceId: inv.id,
+        type: "SUBSCRIPTION",
+        amount: -inv.amountEtb,
+        currency: "ETB",
+        description: `Subscription: ${inv.planName}`,
+      });
+    }
     // A first invoice paid after the organization already has a month (should not happen) is treated as a renewal
     const start = inv.periodStart ?? (org.paidUntil && org.paidUntil > now ? org.paidUntil : now);
     const end = inv.periodEnd ?? addMonth(start);
@@ -460,6 +477,8 @@ export async function verifyInvoicePayment(org: Org, reference: string) {
 export async function sweepSubscriptions(now = new Date()) {
   await reconcileSubscriptionPayments(now);
   await createRenewals(now);
+  // Due invoices are paid from the organization's earnings first (stage O6)
+  await payDueFromBalance(now);
   await sendReminders(now);
   await pauseUnpaid(now);
 }
@@ -576,4 +595,31 @@ async function pauseUnpaid(now: Date) {
       .returning();
     if (paused) await tellOwner(paused, "org_subscription_paused");
   }
+}
+
+// ---------- The organization's balance (stage O6) ----------
+
+/** What the organization has earned and not yet been paid out or spent on its subscription, in birr. */
+export async function orgBalanceEtb(organizationId: string, tx: Tx | typeof db = db): Promise<number> {
+  const [row] = await tx
+    .select({ total: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int` })
+    .from(earningEntries)
+    .where(and(eq(earningEntries.organizationId, organizationId), eq(earningEntries.currency, "ETB")));
+  return row?.total ?? 0;
+}
+
+/** Sweep: invoices that are due are paid from the balance when it covers them; otherwise the owner pays. */
+async function payDueFromBalance(now: Date) {
+  const due = await db
+    .select({
+      id: subscriptionInvoices.id,
+      organizationId: subscriptionInvoices.organizationId,
+      amountEtb: subscriptionInvoices.amountEtb,
+    })
+    .from(subscriptionInvoices)
+    .where(and(eq(subscriptionInvoices.status, "OPEN"), lte(subscriptionInvoices.dueAt, now)))
+    .limit(200);
+  for (const inv of due)
+    if ((await orgBalanceEtb(inv.organizationId)) >= inv.amountEtb)
+      await settleInvoice(inv.id, "PAID", "BALANCE", undefined, undefined, now);
 }

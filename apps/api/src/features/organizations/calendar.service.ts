@@ -186,5 +186,7 @@ export async function publicCard(org: Org, now = new Date()): Promise<PublicOrgC
     sessionTypes: [...new Set(fees.map((f) => f.sessionType))],
     fromPriceEtb: fees.length ? Math.min(...fees.map((f) => f.priceEtb)) : null,
     nextAvailable: next ? next.toISOString() : null,
+    ratingAvg: org.ratingAvg,
+    ratingCount: org.ratingCount,
   };
 }

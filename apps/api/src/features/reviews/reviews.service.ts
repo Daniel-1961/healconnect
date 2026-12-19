@@ -1,7 +1,7 @@
 // Reviews and ratings (FR-24, Prompt 16).
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../../db";
-import { bookings, professionals, reviews, sessions } from "../../db/schema";
+import { bookings, organizations, professionals, reviews, sessions } from "../../db/schema";
 import { badRequest, conflict, forbidden } from "../../lib/errors";
 
 export async function createReview(
@@ -18,9 +18,6 @@ export async function createReview(
     throw forbidden("You can only review your own sessions", "NOT_YOUR_SESSION");
   if (row.booking.status !== "COMPLETED")
     throw badRequest("You can rate a session after it is completed", "NOT_COMPLETED");
-  // Organization sessions are rated for the organization (stage O6), never for the member
-  if (row.booking.organizationId)
-    throw badRequest("Rating organization sessions opens soon", "ORG_REVIEWS_SOON");
   try {
     const [r] = await db
       .insert(reviews)
@@ -28,6 +25,8 @@ export async function createReview(
         sessionId: input.sessionId,
         clientId,
         professionalId: row.booking.professionalId,
+        // Organization sessions are rated for the organization (stage O6); the member is kept for moderation
+        organizationId: row.booking.organizationId,
         rating: input.rating,
         text: input.text || null,
         tags: input.tags,
@@ -51,9 +50,31 @@ export async function refreshRating(professionalId: string) {
       count: sql<number>`count(*)::int`,
     })
     .from(reviews)
-    .where(and(eq(reviews.professionalId, professionalId), eq(reviews.status, "APPROVED")));
+    // Organization sessions never count toward the member's own rating
+    .where(
+      and(
+        eq(reviews.professionalId, professionalId),
+        eq(reviews.status, "APPROVED"),
+        isNull(reviews.organizationId),
+      ),
+    );
   await db
     .update(professionals)
     .set({ ratingAvg: Math.round((s?.avg ?? 0) * 10) / 10, ratingCount: s?.count ?? 0 })
     .where(eq(professionals.id, professionalId));
+}
+
+/** Stage O6: the organization's rating, from approved reviews of its sessions. */
+export async function refreshOrgRating(organizationId: string) {
+  const [s] = await db
+    .select({
+      avg: sql<number>`coalesce(avg(${reviews.rating}),0)::float`,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(reviews)
+    .where(and(eq(reviews.organizationId, organizationId), eq(reviews.status, "APPROVED")));
+  await db
+    .update(organizations)
+    .set({ ratingAvg: Math.round((s?.avg ?? 0) * 10) / 10, ratingCount: s?.count ?? 0 })
+    .where(eq(organizations.id, organizationId));
 }

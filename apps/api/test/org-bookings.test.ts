@@ -7,101 +7,16 @@ import {
   bookings,
   earningEntries,
   notifications,
-  organizationMembers,
-  organizationStaff,
   organizations,
   paymentTransactions,
   timeSlots,
-  users,
 } from "../src/db/schema";
 import { completeBooking } from "../src/features/booking/booking.service";
 import { assignDeadlineFor, assignDeadlinePassed } from "../src/features/organizations/org-booking.service";
-import { mockPayments } from "../src/providers/payments";
-import { addisDate, addisInstant, createClient, createProfessional, request, resetDb } from "./helpers";
+import { addisDate, createClient, createProfessional, request, resetDb } from "./helpers";
+import { SLUG, at, book, bookAndPay, liveOrg, pay } from "./org-helpers";
 
 beforeEach(resetDb);
-
-const SLUG = "tena-group";
-const day = () => addisDate(3);
-const at = (time: string, d = day()) => addisInstant(d, time);
-
-/** A live organization: approved, paid, owner with two-step login, members on shift 09:00–13:00 every day. */
-async function liveOrg(memberCount = 2) {
-  const owner = await createProfessional();
-  await db.update(users).set({ twoFactorEnabled: true }).where(eq(users.id, owner.user.id));
-  const [org] = await db
-    .insert(organizations)
-    .values({
-      slug: SLUG,
-      name: "Tena Group",
-      languages: ["am", "en"],
-      ownerProfessionalId: owner.pro.id,
-      status: "APPROVED",
-      approvedAt: new Date(),
-      paidUntil: new Date(Date.now() + 20 * 86400_000),
-    })
-    .returning();
-  await db
-    .insert(organizationStaff)
-    .values({ organizationId: org!.id, userId: owner.user.id, role: "OWNER" });
-  const members = [];
-  for (let i = 0; i < memberCount; i++) {
-    const p = await createProfessional();
-    await db
-      .insert(organizationMembers)
-      .values({
-        organizationId: org!.id,
-        professionalId: p.pro.id,
-        status: "ACTIVE",
-        respondedAt: new Date(),
-      });
-    await request()
-      .put(`/org/calendar/members/${p.pro.id}/shifts`)
-      .set("Authorization", owner.auth)
-      .send({
-        shifts: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startTime: "09:00", endTime: "13:00" })),
-      })
-      .expect(200);
-    members.push(p);
-  }
-  await request()
-    .put("/org/fees")
-    .set("Authorization", owner.auth)
-    .send({ fees: [{ sessionType: "VIDEO", durationMinutes: 50, priceEtb: 900 }] })
-    .expect(200);
-  await request().put("/org/live").set("Authorization", owner.auth).send({ live: true }).expect(200);
-  return { owner, org: org!, members };
-}
-
-function book(auth: string, time = "10:00", extra: Record<string, unknown> = {}) {
-  return request()
-    .post(`/organizations/${SLUG}/bookings`)
-    .set("Authorization", auth)
-    .send({ sessionType: "VIDEO", durationMinutes: 50, startsAt: at(time), ...extra });
-}
-
-async function pay(auth: string, bookingId: string) {
-  const start = await request()
-    .post("/payments/start")
-    .set("Authorization", auth)
-    .send({ bookingId })
-    .expect(200);
-  mockPayments.setOutcome(start.body.reference, "SUCCESSFUL");
-  const { body, signature } = mockPayments.signedWebhook(start.body.reference, "SUCCESSFUL");
-  await request()
-    .post("/payments/webhook/mock")
-    .set("Content-Type", "application/json")
-    .set("x-mock-signature", signature)
-    .send(body)
-    .expect(200);
-}
-
-async function bookAndPay(auth: string, time = "10:00") {
-  const b = await book(auth, time).expect(201);
-  await pay(auth, b.body.id);
-  const [row] = await db.select().from(bookings).where(eq(bookings.id, b.body.id));
-  return row!;
-}
 
 const proBookings = async (auth: string) =>
   (await request().get("/pro/bookings").set("Authorization", auth).expect(200)).body as { id: string }[];
@@ -359,18 +274,18 @@ describe("cancel, move and complete (O5)", () => {
       .expect(409);
   });
 
-  it("a completed organization session credits the member nothing", async () => {
-    const { owner } = await liveOrg(1);
+  it("a completed organization session credits the organization, not the member", async () => {
+    const { owner, org } = await liveOrg(1);
     const c = await createClient();
     const b = await bookAndPay(c.auth, "10:00");
     await request().post(`/org/bookings/${b.id}/confirm`).set("Authorization", owner.auth).expect(200);
     expect(await completeBooking(b.id, { endedEarly: true })).toBe(true);
-    expect(
-      await db
-        .select()
-        .from(earningEntries)
-        .where(and(eq(earningEntries.bookingId, b.id))),
-    ).toEqual([]);
+    const rows = await db
+      .select()
+      .from(earningEntries)
+      .where(and(eq(earningEntries.bookingId, b.id)));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ organizationId: org.id, professionalId: null, type: "SESSION_EARNING" });
     const past = await request().get("/org/bookings?scope=past").set("Authorization", owner.auth).expect(200);
     expect(past.body.map((x: { status: string }) => x.status)).toEqual(["COMPLETED"]);
   });

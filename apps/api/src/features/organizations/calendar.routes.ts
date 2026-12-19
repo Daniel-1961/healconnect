@@ -23,6 +23,7 @@ import {
   organizationShifts,
   organizations,
   professionals,
+  reviews,
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
 import { badRequest, conflict, notFound } from "../../lib/errors";
@@ -278,19 +279,48 @@ orgCalendarRouter.get(
   "/organizations/:slug",
   ah(async (req, res) => {
     const org = await publicOrg(req.params.slug!);
-    const [card, fees, [members]] = await Promise.all([
+    const approved = and(eq(reviews.organizationId, org.id), eq(reviews.status, "APPROVED"));
+    const [card, fees, [members], latest, tagRows] = await Promise.all([
       publicCard(org),
       orgFees(org.id),
       db
         .select({ n: count() })
         .from(organizationMembers)
         .where(and(eq(organizationMembers.organizationId, org.id), eq(organizationMembers.status, "ACTIVE"))),
+      // Stage O6: the organization's reviews. Which member gave the session is never shown.
+      db
+        .select({
+          id: reviews.id,
+          rating: reviews.rating,
+          text: reviews.text,
+          tags: reviews.tags,
+          reply: reviews.reply,
+          repliedAt: reviews.repliedAt,
+          createdAt: reviews.createdAt,
+        })
+        .from(reviews)
+        .where(approved)
+        .orderBy(desc(reviews.createdAt))
+        .limit(5),
+      db.execute<{ tag: string; n: number }>(
+        sql`SELECT unnest(tags) AS tag, count(*)::int AS n FROM ${reviews} WHERE ${reviews.organizationId} = ${org.id} AND ${reviews.status} = 'APPROVED' GROUP BY 1`,
+      ),
     ]);
     const dto: PublicOrgDto = {
       ...card,
       fees,
       memberCount: members?.n ?? 0,
       approvedAt: iso(org.approvedAt),
+      reviewSummary: {
+        average: org.ratingAvg,
+        count: org.ratingCount,
+        tags: Object.fromEntries(tagRows.rows.map((r) => [r.tag, r.n])),
+      },
+      latestReviews: latest.map((r) => ({
+        ...r,
+        repliedAt: iso(r.repliedAt),
+        createdAt: r.createdAt.toISOString(),
+      })),
     };
     res.json(dto);
   }),

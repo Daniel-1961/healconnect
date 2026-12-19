@@ -1,6 +1,6 @@
 // /pro routes: onboarding wizard, documents, submit, dashboard, availability, time off (FR-10, FR-11, FR-21).
 import { hoursOverlap, onboardingSchema, timeOffSchema, weeklyHourSchema } from "@healconnect/shared";
-import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../../db";
@@ -287,7 +287,13 @@ proRouter.get(
           reply: reviews.reply,
         })
         .from(reviews)
-        .where(and(eq(reviews.professionalId, professionalId), eq(reviews.status, "APPROVED")))
+        .where(
+          and(
+            eq(reviews.professionalId, professionalId),
+            eq(reviews.status, "APPROVED"),
+            isNull(reviews.organizationId),
+          ),
+        )
         .orderBy(desc(reviews.createdAt))
         .limit(3),
       loadPro(professionalId),

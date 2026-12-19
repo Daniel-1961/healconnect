@@ -2,6 +2,7 @@
 // (Prompts 7, 8, PRO-06). Times are Addis Ababa time with the Ethiopian clock under them.
 import {
   type BookingDto,
+  type ProOrgSessionDto,
   PAYOUT_METHODS,
   TIMEZONE_ADDIS,
   joinWindow,
@@ -27,7 +28,7 @@ import {
   useToast,
 } from "@healconnect/ui";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarCheck, Receipt, Wallet } from "lucide-react";
+import { Building2, CalendarCheck, Receipt, Wallet } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
@@ -512,6 +513,8 @@ export function ProEarningsPage() {
         </ProPanel>
       </div>
 
+      <OrgSessionsPanel />
+
       <Dialog
         open={open}
         onOpenChange={(o) => {
@@ -617,5 +620,37 @@ export function ProEarningsPage() {
         )}
       </Dialog>
     </div>
+  );
+}
+
+/** Organization sessions are paid to the organization, which pays its members (stage O6). */
+function OrgSessionsPanel() {
+  const { t } = useTranslation();
+  const fmt = useFormat(TIMEZONE_ADDIS);
+  const q = useQuery({
+    queryKey: ["pro-org-sessions"],
+    queryFn: () => api.get<ProOrgSessionDto[]>("/pro/org-sessions"),
+  });
+  if (!q.data?.length) return null;
+  return (
+    <ProPanel title={t("orgMoney.memberSessionsTitle")} icon={Building2}>
+      <p className="text-sm text-ink-muted">{t("orgMoney.memberSessionsBody")}</p>
+      <ul className="mt-3 divide-y divide-line">
+        {q.data.map((s) => (
+          <li key={s.id} className="flex flex-wrap justify-between gap-2 py-2.5 text-sm last:pb-0">
+            <span className="min-w-0">
+              <span className="text-ink">
+                {t(`sessionTypes.${s.sessionType}`)} · {t("orgFees.minutes", { count: s.durationMinutes })}
+              </span>
+              <span className="block text-xs text-ink-muted">{fmt.dateTime(s.startsAt)}</span>
+            </span>
+            <span className="text-xs font-medium text-ink-muted">
+              {t("orgMoney.paidThrough", { name: s.organization })}
+              {s.status === "NO_SHOW" && ` · ${t("pro.ledgerTypes.MISSED")}`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </ProPanel>
   );
 }

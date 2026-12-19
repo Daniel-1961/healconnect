@@ -51,7 +51,7 @@ const PUBLIC = [
   /^\/matching\/questions$/,
   /^\/dev\//, // development helpers, disabled in production
   /^\/org-invites\//, // manager invitation links: the token is the key
-  /^\/organizations(\/[^/]+(\/slots)?)?$/, // list, public page and free times; booking needs a client login
+  /^\/organizations(\/[^/]+(\/(slots|reviews))?)?$/, // list, public page, free times and reviews; booking needs a client login
 ];
 const isPublic = (r: Route) => PUBLIC.some((re) => re.test(r.path));
 const fill = (p: string) =>

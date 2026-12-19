@@ -1,7 +1,17 @@
 // Organizations: review queue and application review with documents side by side. Decisions: approve, ask
 // for more, reject, suspend, reactivate. Each asks first. The subscription (plan, price, invoices) is below.
 import type { AdminOrganizationDetail, AdminOrganizationRow } from "@healconnect/shared";
-import { Alert, Button, Card, ConfirmDialog, Input, Spinner, StatusBadge, useToast } from "@healconnect/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  ConfirmDialog,
+  Input,
+  Spinner,
+  StatusBadge,
+  useToast,
+} from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, FileText } from "lucide-react";
 import * as React from "react";
@@ -147,11 +157,19 @@ export function OrganizationDetailPage() {
   });
   const [doc, setDoc] = React.useState<string | null>(null);
   const [decision, setDecision] = React.useState<Decision | null>(null);
+  // Suspending keeps booked sessions unless the admin chooses to cancel them with a full refund (stage O7)
+  const [cancelUpcoming, setCancelUpcoming] = React.useState(false);
   const act = useMutation({
     mutationFn: ({ d, reason }: { d: Decision; reason?: string }) =>
-      api.post(`/admin/organizations/${id}/${d}`, reason ? { reason } : {}),
-    onSuccess: () => {
+      api.post<{ cancelled?: number }>(`/admin/organizations/${id}/${d}`, {
+        ...(reason ? { reason } : {}),
+        ...(d === "suspend" && cancelUpcoming ? { cancelUpcoming: true } : {}),
+      }),
+    onSuccess: (r) => {
+      if (r?.cancelled)
+        toast({ title: t("orgAdmin.cancelledSessions", { count: r.cancelled }), tone: "success" });
       setDecision(null);
+      setCancelUpcoming(false);
       void qc.invalidateQueries({ queryKey: ["admin-org", id] });
       void qc.invalidateQueries({ queryKey: ["admin-orgs"] });
       toast({ title: t("common.saved"), tone: "success" });
@@ -352,6 +370,7 @@ export function OrganizationDetailPage() {
         onOpenChange={(open) => {
           if (!open && !act.isPending) {
             setDecision(null);
+            setCancelUpcoming(false);
             act.reset();
           }
         }}
@@ -375,7 +394,22 @@ export function OrganizationDetailPage() {
         loading={act.isPending}
         error={act.isError ? errMsg(act.error) : null}
         onConfirm={(reason) => decision && act.mutate({ d: decision, reason: reason || undefined })}
-      />
+      >
+        {decision === "suspend" && (
+          <div className="space-y-1">
+            <p className="text-sm text-ink">
+              {t("orgAdmin.upcomingSessions", { count: o.upcomingSessions })}
+            </p>
+            {o.upcomingSessions > 0 && (
+              <Checkbox
+                checked={cancelUpcoming}
+                onCheckedChange={(v) => setCancelUpcoming(v === true)}
+                label={t("orgAdmin.cancelUpcoming")}
+              />
+            )}
+          </div>
+        )}
+      </ConfirmDialog>
     </div>
   );
 }

@@ -387,8 +387,8 @@ function BookingCard({ b }: { b: BookingDto }) {
         )}
         {b.status === "COMPLETED" && (
           <>
-            {/* Organization sessions are rated for the organization later (stage O6) */}
-            {!b.reviewed && !org && (
+            {/* Organization sessions are rated for the organization, not the member (stage O6) */}
+            {!b.reviewed && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -472,7 +472,11 @@ function BookingCard({ b }: { b: BookingDto }) {
         />
       )}
       {reviewOpen && b.sessionId && (
-        <ReviewDialog sessionId={b.sessionId} onClose={() => setReviewOpen(false)} />
+        <ReviewDialog
+          sessionId={b.sessionId}
+          organizationName={org?.name}
+          onClose={() => setReviewOpen(false)}
+        />
       )}
     </article>
   );

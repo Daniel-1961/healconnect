@@ -11,8 +11,10 @@ import {
   type LucideIcon,
   ReceiptText,
   ShieldCheck,
+  Star,
   Tags,
   Users,
+  Wallet,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink, Outlet, useOutletContext } from "react-router-dom";
@@ -80,10 +82,14 @@ function AreaShell({ area }: { area: OrgAreaDto }) {
     { to: "/org/members", icon: Users, label: t("orgArea.members") },
     { to: "/org/calendar", icon: CalendarClock, label: t("orgCal.nav") },
     { to: "/org/prices", icon: Tags, label: t("orgFees.nav") },
+    { to: "/org/reviews", icon: Star, label: t("orgMoney.reviewsNav") },
     { to: "/org/managers", icon: ShieldCheck, label: t("orgArea.managers") },
     // Money matters are the owner's
     ...(area.role === "OWNER"
-      ? [{ to: "/org/subscription", icon: ReceiptText, label: t("orgSub.nav") }]
+      ? [
+          { to: "/org/earnings", icon: Wallet, label: t("orgMoney.nav") },
+          { to: "/org/subscription", icon: ReceiptText, label: t("orgSub.nav") },
+        ]
       : []),
   ];
   return (
@@ -146,7 +152,7 @@ function AreaShell({ area }: { area: OrgAreaDto }) {
         aria-label={t("orgArea.nav")}
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-soft backdrop-blur lg:hidden"
       >
-        {/* Up to seven tabs: they share the width, and scroll sideways on narrow phones */}
+        {/* Up to nine tabs: they share the width, and scroll sideways on narrow phones */}
         <ul className="mx-auto flex max-w-3xl overflow-x-auto">
           {links.map((l) => (
             <li key={l.to} className="min-w-[68px] flex-1">

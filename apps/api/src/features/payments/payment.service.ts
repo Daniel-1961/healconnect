@@ -424,7 +424,7 @@ async function sendRefund(pay: Payment, req: RefundRequest, automatic: boolean):
       source: automatic ? "SYSTEM" : "ADMIN",
       payload: { amount: amt },
     });
-    // If the professional was already credited, reverse their share proportionally.
+    // If the professional (or organization) was already credited, reverse their share proportionally.
     if (pay.bookingId) {
       const [earned] = await tx
         .select()
@@ -434,7 +434,9 @@ async function sendRefund(pay: Payment, req: RefundRequest, automatic: boolean):
         await tx
           .insert(earningEntries)
           .values({
+            // Taken back from whoever was credited: the professional or (stage O6) the organization
             professionalId: earned.professionalId,
+            organizationId: earned.organizationId,
             bookingId: pay.bookingId,
             type: "REFUND_REVERSAL",
             amount: -Math.round((earned.amount * amt) / pay.amount),

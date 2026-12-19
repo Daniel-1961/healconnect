@@ -18,6 +18,7 @@ import { Router, type NextFunction, type Request, type Response } from "express"
 import { config } from "../../config";
 import { db } from "../../db";
 import {
+  bookings,
   organizationManagerInvites,
   organizationMembers,
   organizationShifts,
@@ -250,7 +251,10 @@ orgPeopleRouter.post(
   }),
 );
 
-/** Cancel an invitation, or remove an active member. Future organization sessions are handled in O5. */
+/**
+ * Cancel an invitation, or remove an active member. A member with upcoming organization sessions cannot be
+ * removed until those sessions are given to other members (stage O7).
+ */
 orgPeopleRouter.delete(
   "/org/members/:id",
   ...requireOrgStaff,
@@ -270,6 +274,7 @@ orgPeopleRouter.delete(
         professionalId: m.m.professionalId,
       });
     } else {
+      await assertNoUpcomingSessions(c.org.id, m.m.professionalId);
       await db
         .update(organizationMembers)
         .set({ status: "REMOVED", endedAt: new Date() })
@@ -500,6 +505,30 @@ orgPeopleRouter.post(
 
 // ---------- A professional's own memberships ----------
 
+/**
+ * Stage O7: a member cannot leave or be removed while the organization still has them on upcoming sessions
+ * (held or confirmed). The owner or a manager gives those sessions to other members first. Past clients stay
+ * the organization's clients, and the member keeps their own session notes.
+ */
+async function assertNoUpcomingSessions(organizationId: string, professionalId: string) {
+  const [row] = await db
+    .select({ n: count() })
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.organizationId, organizationId),
+        eq(bookings.professionalId, professionalId),
+        inArray(bookings.status, ["HELD", "CONFIRMED"]),
+        gt(bookings.endsAt, new Date()),
+      ),
+    );
+  const n = row?.n ?? 0;
+  if (n > 0)
+    throw conflict("This member still has upcoming sessions for the organization", "MEMBER_HAS_SESSIONS", {
+      sessions: n,
+    });
+}
+
 /** A member who leaves or is removed has no shifts any more. */
 async function dropShifts(organizationId: string, professionalId: string) {
   await db
@@ -578,6 +607,7 @@ orgPeopleRouter.post(
     if (action === "accept" && pro.status !== "APPROVED")
       throw badRequest("Your profile must be approved first", "PRO_NOT_APPROVED");
     if (action === "accept") await checkMemberLimit(org, ["ACTIVE"]);
+    if (action === "leave") await assertNoUpcomingSessions(org.id, pid);
     const now = new Date();
     const set =
       action === "accept"

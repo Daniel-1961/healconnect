@@ -10,11 +10,13 @@ import {
   type OrganizationDto,
   type OrgMissing,
 } from "@healconnect/shared";
-import { and, asc, count, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, ilike, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
+import { cancelBooking } from "../booking/booking.service";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../../db";
 import {
+  bookings,
   documents,
   organizationStaff,
   organizationVerificationRecords,
@@ -23,6 +25,7 @@ import {
   users,
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
+import { getSetting } from "../../lib/settings";
 import { encrypt, randomToken } from "../../lib/crypto";
 import { badRequest, conflict, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
@@ -423,10 +426,38 @@ organizationsRouter.get(
         createdAt: d.createdAt.toISOString(),
       })),
       history: history.map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })),
+      upcomingSessions: (await upcomingOrgBookings(o.id)).length,
     };
     res.json(detail);
   }),
 );
+
+/**
+ * Stage O7: which documents the application suggests sending. HealConnect's admins write the list in
+ * Settings; any document is still accepted. Empty until they do.
+ */
+export const ORG_DOCUMENT_SUGGESTIONS = "org_document_suggestions";
+organizationsRouter.get(
+  "/org/document-suggestions",
+  ...requireProfessional,
+  ah(async (_req, res) => {
+    res.json({ items: await getSetting<string[]>(ORG_DOCUMENT_SUGGESTIONS, []) });
+  }),
+);
+
+/** Paid organization sessions that have not started yet. */
+async function upcomingOrgBookings(organizationId: string) {
+  return db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.organizationId, organizationId),
+        eq(bookings.status, "CONFIRMED"),
+        gt(bookings.startsAt, new Date()),
+      ),
+    );
+}
 
 /** Which decisions are allowed from which status. */
 const DECISIONS = {
@@ -451,7 +482,13 @@ organizationsRouter.post(
   "/admin/organizations/:id/:decision(approve|request-info|reject|suspend|reactivate)",
   ...requireAdmin,
   ah(async (req, res) => {
-    const { reason } = parse(z.object({ reason: z.string().trim().max(1000).optional() }), req.body);
+    const { reason, cancelUpcoming } = parse(
+      z.object({
+        reason: z.string().trim().max(1000).optional(),
+        cancelUpcoming: z.boolean().default(false),
+      }),
+      req.body,
+    );
     const decision = req.params.decision as keyof typeof DECISIONS;
     const d = DECISIONS[decision];
     const [o] = await db.select().from(organizations).where(eq(organizations.id, req.params.id!));
@@ -485,8 +522,19 @@ organizationsRouter.post(
       .from(professionals)
       .where(eq(professionals.id, o.ownerProfessionalId));
     if (owner) await notify(owner.userId, d.event, {}, "/pro/organization");
+    // Stage O7: suspended, booked sessions still happen unless the admin cancels them (full refund to clients)
+    let cancelled = 0;
+    if (decision === "suspend" && cancelUpcoming) {
+      for (const b of await upcomingOrgBookings(o.id)) {
+        await cancelBooking(b.id, req.user!.id, "ADMIN", "The organization was suspended").catch(
+          () => undefined,
+        );
+        cancelled++;
+      }
+      await audit(req, "organization.suspend_cancelled_sessions", "organization", o.id, { cancelled });
+    }
     // A plan picked before approval: the first invoice is made now
     if (decision === "approve") await onOrgApproved(o.id);
-    res.json({ ok: true, status: d.status });
+    res.json({ ok: true, status: d.status, cancelled });
   }),
 );

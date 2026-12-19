@@ -580,6 +580,12 @@ function OrgDocuments({ org }: { org: OrganizationDto }) {
   const openSigned = useOpenSigned();
   const editable = EDITABLE.includes(org.status);
   const canAdd = editable || org.status === "APPROVED";
+  // Which documents HealConnect asks for; the admin lists them in Settings (stage O7)
+  const suggestions = useQuery({
+    queryKey: ["org-document-suggestions"],
+    queryFn: () => api.get<{ items: string[] }>("/org/document-suggestions"),
+    staleTime: 10 * 60_000,
+  });
   const [kind, setKind] = React.useState<OrgDocumentKind>("ORG_LICENSE");
   const [busy, setBusy] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
@@ -626,6 +632,16 @@ function OrgDocuments({ org }: { org: OrganizationDto }) {
   return (
     <ProPanel title={t("org.documents")} icon={FileText}>
       <p className="mb-4 text-sm text-ink-muted">{t("org.documentsHint")}</p>
+      {suggestions.data && suggestions.data.items.length > 0 && (
+        <div className="mb-4 border border-line bg-page/70 px-4 py-3 text-sm">
+          <p className="font-medium text-navy">{t("org.suggestedDocuments")}</p>
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-ink">
+            {suggestions.data.items.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {org.documents.length === 0 ? (
         <p className="mb-4 text-sm text-ink-muted">{t("org.noDocuments")}</p>
       ) : (

@@ -1,5 +1,16 @@
 // Settings (commission, call center number, cancellation policy, crisis lines, support agents) and audit log.
-import { Alert, Button, Card, ConfirmDialog, Dialog, Field, Input, Switch, useToast } from "@healconnect/ui";
+import {
+  Alert,
+  Button,
+  Card,
+  ConfirmDialog,
+  Dialog,
+  Field,
+  Input,
+  Switch,
+  Textarea,
+  useToast,
+} from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
 import * as React from "react";
@@ -14,6 +25,8 @@ interface Settings {
   commissionPercent: number;
   callCenterNumber: string;
   cancellationPolicy: { fullRefundHours: number; halfRefundHours: number; maxReschedules: number };
+  /** Shown to professionals applying for an organization; empty until someone lists them (stage O7) */
+  orgDocumentSuggestions: string[];
 }
 interface CrisisLine {
   id: string;
@@ -39,7 +52,9 @@ export function SettingsPage() {
   const toast = useToast();
   const { user } = useAuth();
   const q = useQuery({ queryKey: ["admin-settings"], queryFn: () => api.get<Settings>("/admin/settings") });
-  const [s, setS] = React.useState<(Record<NumKey, string> & { callCenterNumber: string }) | null>(null);
+  const [s, setS] = React.useState<
+    (Record<NumKey, string> & { callCenterNumber: string; orgDocs: string }) | null
+  >(null);
   React.useEffect(() => {
     if (q.data)
       setS({
@@ -48,6 +63,7 @@ export function SettingsPage() {
         fullRefundHours: String(q.data.cancellationPolicy.fullRefundHours),
         halfRefundHours: String(q.data.cancellationPolicy.halfRefundHours),
         maxReschedules: String(q.data.cancellationPolicy.maxReschedules),
+        orgDocs: (q.data.orgDocumentSuggestions ?? []).join("\n"),
       });
   }, [q.data]);
   const errorOf = (k: NumKey) => {
@@ -64,7 +80,15 @@ export function SettingsPage() {
       : undefined;
   };
   const keys: NumKey[] = ["commissionPercent", "fullRefundHours", "halfRefundHours", "maxReschedules"];
-  const invalid = keys.some((k) => errorOf(k));
+  const orgDocs = (s?.orgDocs ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const orgDocsError =
+    orgDocs.length > 15 || orgDocs.some((l) => l.length < 2 || l.length > 150)
+      ? t("admin.orgDocsError")
+      : undefined;
+  const invalid = keys.some((k) => errorOf(k)) || !!orgDocsError;
   const save = useMutation({
     mutationFn: () =>
       api.put("/admin/settings", {
@@ -75,6 +99,7 @@ export function SettingsPage() {
           halfRefundHours: Number(s!.halfRefundHours),
           maxReschedules: Number(s!.maxReschedules),
         },
+        orgDocumentSuggestions: orgDocs,
       }),
     onSuccess: () => toast({ title: t("common.saved"), tone: "success" }),
     onError: (e) => toast({ title: errMsg(e), tone: "error" }),
@@ -110,6 +135,16 @@ export function SettingsPage() {
           {num("fullRefundHours", t("admin.fullRefundHours"))}
           {num("halfRefundHours", t("admin.halfRefundHours"))}
           {num("maxReschedules", t("admin.maxReschedules"))}
+          <div className="sm:col-span-2">
+            <Field label={t("admin.orgDocs")} hint={t("admin.orgDocsHint")} error={orgDocsError}>
+              <Textarea
+                rows={4}
+                disabled={!canEdit}
+                value={s.orgDocs}
+                onChange={(e) => setS({ ...s, orgDocs: e.target.value })}
+              />
+            </Field>
+          </div>
           {canEdit && (
             <div className="flex items-end">
               <Button onClick={() => save.mutate()} loading={save.isPending} disabled={invalid}>

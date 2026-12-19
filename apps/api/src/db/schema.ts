@@ -6,6 +6,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   doublePrecision,
   index,
@@ -152,6 +153,7 @@ export const ledgerTypeEnum = pgEnum("ledger_type", [
   "PAYOUT",
   "ADJUSTMENT",
   "REFUND_REVERSAL",
+  "SUBSCRIPTION", // stage O6: an organization's monthly invoice paid from its balance
 ]);
 export const payoutMethodEnum = pgEnum("payout_method", ["BANK", "TELEBIRR"]);
 export const payoutStatusEnum = pgEnum("payout_status", ["REQUESTED", "APPROVED", "PAID", "REJECTED"]);
@@ -574,6 +576,9 @@ export const organizations = pgTable(
     paidUntil: ts(),
     pausedAt: ts(),
     liveAt: ts(), // when it last went live
+    // Stage O6: clients rate the organization (approved reviews only), like professionals' rating
+    ratingAvg: doublePrecision().notNull().default(0),
+    ratingCount: integer().notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -1075,9 +1080,12 @@ export const reviews = pgTable(
     clientId: uuid()
       .notNull()
       .references(() => clients.id, { onDelete: "cascade" }),
+    // For an organization session: the member who gave it, kept for moderation only and never shown
     professionalId: uuid()
       .notNull()
       .references(() => professionals.id, { onDelete: "cascade" }),
+    // Stage O6: set for organization sessions; the rating then counts for the organization, not the member
+    organizationId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
     rating: integer().notNull(),
     text: text(),
     tags: text()
@@ -1254,43 +1262,57 @@ export const refundRequests = pgTable(
   (t) => [index().on(t.status)],
 );
 
-export const payouts = pgTable("payouts", {
-  id: id(),
-  professionalId: uuid()
-    .notNull()
-    .references(() => professionals.id, { onDelete: "cascade" }),
-  amount: integer().notNull(),
-  currency: currencyEnum().notNull().default("ETB"),
-  method: payoutMethodEnum().notNull(),
-  accountName: text().notNull(),
-  accountNumberMasked: text().notNull(),
-  accountNumberEncrypted: text().notNull(), // encrypted
-  bankName: text(),
-  status: payoutStatusEnum().notNull().default("REQUESTED"),
-  decidedBy: uuid(),
-  decidedAt: ts(),
-  paidAt: ts(),
-  rejectReason: text(),
-  createdAt: createdAt(),
-});
+export const payouts = pgTable(
+  "payouts",
+  {
+    id: id(),
+    // Paid to a professional or (stage O6) to an organization: exactly one of the two
+    professionalId: uuid().references(() => professionals.id, { onDelete: "cascade" }),
+    organizationId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
+    amount: integer().notNull(),
+    currency: currencyEnum().notNull().default("ETB"),
+    method: payoutMethodEnum().notNull(),
+    accountName: text().notNull(),
+    accountNumberMasked: text().notNull(),
+    accountNumberEncrypted: text().notNull(), // encrypted
+    bankName: text(),
+    status: payoutStatusEnum().notNull().default("REQUESTED"),
+    decidedBy: uuid(),
+    decidedAt: ts(),
+    paidAt: ts(),
+    rejectReason: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("payouts_one_payee", sql`num_nonnulls(${t.professionalId}, ${t.organizationId}) = 1`),
+    index().on(t.organizationId),
+  ],
+);
 
-/** Earnings ledger: balance = sum(amount) per professional and currency. */
+/** Earnings ledger: balance = sum(amount) per professional (or organization) and currency. */
 export const earningEntries = pgTable(
   "earning_entries",
   {
     id: id(),
-    professionalId: uuid()
-      .notNull()
-      .references(() => professionals.id, { onDelete: "cascade" }),
+    // A professional's or (stage O6) an organization's ledger: exactly one of the two
+    professionalId: uuid().references(() => professionals.id, { onDelete: "cascade" }),
+    organizationId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
     bookingId: uuid().references(() => bookings.id),
     payoutId: uuid().references(() => payouts.id),
+    invoiceId: uuid().references(() => subscriptionInvoices.id), // SUBSCRIPTION lines
     type: ledgerTypeEnum().notNull(),
     amount: integer().notNull(), // signed
     currency: currencyEnum().notNull(),
     description: text(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex().on(t.bookingId, t.type), index().on(t.professionalId, t.createdAt)],
+  (t) => [
+    uniqueIndex().on(t.bookingId, t.type),
+    index().on(t.professionalId, t.createdAt),
+    index().on(t.organizationId, t.createdAt),
+    uniqueIndex().on(t.invoiceId),
+    check("earning_entries_one_owner", sql`num_nonnulls(${t.professionalId}, ${t.organizationId}) = 1`),
+  ],
 );
 
 /** Every contact unlock is recorded (section 5). */
