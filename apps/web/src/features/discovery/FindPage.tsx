@@ -32,7 +32,6 @@ import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useSeo } from "../../lib/seo";
-import { FindTabs } from "./OrganizationPages";
 import { setCurrencyPref, useCurrency, useProCardProps } from "./useProCard";
 
 const LIST_KEYS = ["type", "sessionType", "language", "specialization"] as const;
@@ -211,10 +210,7 @@ export default function FindPage() {
 
       <div className="min-w-0 px-4 py-5 sm:px-6 lg:px-7 lg:py-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <h1 className="text-xl font-bold text-navy sm:text-2xl">{t("find.title")}</h1>
-            <FindTabs />
-          </div>
+          <h1 className="text-xl font-bold text-navy sm:text-2xl">{t("find.title")}</h1>
           <SearchBar
             variant="pill"
             value={q}

@@ -295,6 +295,7 @@ function AppLayoutInner() {
     : [
         { to: "/", label: t("nav.home") },
         { to: "/find", label: t("nav.find") },
+        { to: "/organizations", label: t("orgPublic.listTitle") },
         { to: "/match", label: t("nav.getMatched") },
         { to: "/how-it-works", label: t("nav.howItWorks") },
         { to: "/self-help", label: t("nav.selfHelp") },
