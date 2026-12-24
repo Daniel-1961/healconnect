@@ -995,6 +995,10 @@ export const en = {
     confirm: "Send {{amount}}",
     feeLine: "Fee {{fee}} ({{percent}}%) · received {{received}}",
     failed: "The transfer did not go through: {{reason}}. The money is back in your balance.",
+    splitLine: "Session fee {{fee}} − HealConnect commission ({{percent}}%) {{commission}}",
+    splitBack:
+      "Refund: session fee {{fee}} − HealConnect commission ({{percent}}%) {{commission}} taken back",
+    splitPackage: "part of a prepaid package",
   },
   find: {
     title: "Find a professional",
@@ -2389,6 +2393,8 @@ export const en = {
       crisisTickets: "Crisis tickets",
       chartBookings: "Bookings per day",
       chartRevenue: "Revenue per day (ETB)",
+      commission: "HealConnect commission (30 days)",
+      commissionHint: "From sessions given; {{amount}} credited to professionals and organizations",
     },
     approve: "Approve",
     reject: "Reject",
@@ -2483,6 +2489,11 @@ export const en = {
       "Switch on only after Chapa has enabled transfers for HealConnect and the Chapa balance is funded. Off: admins send every payout by hand and mark it paid.",
     payoutAutoSummary:
       "Payouts up to {{amount}} birr a day per payee are sent at once, if their account has not changed in the last 48 hours.",
+    split: "Split",
+    splitPackage: "Package: split per session when given",
+    splitCommission: "Commission ({{percent}}%): {{amount}}",
+    splitProfessional: "Professional: {{amount}}",
+    splitOrganization: "Organization: {{amount}}",
   },
   care: {
     client: {

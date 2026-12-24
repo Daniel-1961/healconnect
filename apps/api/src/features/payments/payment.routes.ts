@@ -14,6 +14,7 @@ import { bookings, earningEntries, payouts, professionals } from "../../db/schem
 import {
   accountColumns,
   approveTransfer,
+  ledgerSplit,
   payeeBalance,
   payoutBanks,
   payoutColumns,
@@ -171,6 +172,11 @@ paymentRouter.get(
           type: earningEntries.type,
           amount: earningEntries.amount,
           currency: earningEntries.currency,
+          // Session lines: fee - HealConnect's commission = this amount
+          grossAmount: earningEntries.grossAmount,
+          commissionAmount: earningEntries.commissionAmount,
+          commissionPercent: bookings.commissionPercent,
+          packageSession: sql<boolean>`${bookings.packageValue} > 0`,
           description: earningEntries.description,
           createdAt: earningEntries.createdAt,
           bookingId: earningEntries.bookingId,
@@ -198,7 +204,12 @@ paymentRouter.get(
       minPayoutEtb: MIN_PAYOUT_ETB,
       terms: await payoutTerms(),
       payoutAccount: publicAccount(savedAccount(pro!)),
-      ledger: ledger.slice(0, LEDGER_PAGE),
+      ledger: ledger
+        .slice(0, LEDGER_PAGE)
+        .map(({ grossAmount, commissionAmount, commissionPercent, packageSession, ...l }) => ({
+          ...l,
+          split: ledgerSplit({ grossAmount, commissionAmount, commissionPercent, packageSession }),
+        })),
       hasMore: ledger.length > LEDGER_PAGE,
       payouts: history,
     });

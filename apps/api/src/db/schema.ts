@@ -916,6 +916,12 @@ export const bookings = pgTable(
     // Full fee = price (paid by the client) + sponsorAmount + discountAmount. Earnings use the full fee.
     sponsorAmount: integer().notNull().default(0),
     discountAmount: integer().notNull().default(0),
+    // A package session: its part of the package price, paid in advance (price stays 0 for the client).
+    packageValue: integer().notNull().default(0),
+    // The split of the full fee, fixed when the booking is made: HealConnect's commission and what the
+    // professional (or organization) is credited when the session is given.
+    commissionAmount: integer().notNull().default(0),
+    payeeAmount: integer().notNull().default(0),
     createdByAgentId: uuid(),
     // Stage O5: booked with an organization. professionalId is the member held for (or confirmed to) the time.
     organizationId: uuid().references(() => organizations.id),
@@ -1329,6 +1335,10 @@ export const earningEntries = pgTable(
     type: ledgerTypeEnum().notNull(),
     amount: integer().notNull(), // signed
     currency: currencyEnum().notNull(),
+    // Session lines (and their refund reversals): the session fee and HealConnect's commission on it.
+    // amount = grossAmount - commissionAmount.
+    grossAmount: integer(),
+    commissionAmount: integer(),
     description: text(),
     createdAt: createdAt(),
   },

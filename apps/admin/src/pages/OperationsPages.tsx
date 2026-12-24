@@ -41,6 +41,12 @@ interface PaymentRow {
   refundedAmount: number;
   createdAt: string;
   clientNickname: string;
+  bookingId: string | null;
+  isPackage: boolean;
+  commissionPercent: number | null;
+  commissionAmount: number | null;
+  payeeAmount: number | null;
+  payeeIsOrganization: boolean;
 }
 
 export function PaymentsPage() {
@@ -207,6 +213,30 @@ function Transactions() {
             header: t("admin.amount"),
             render: (r) =>
               `${money(r.amount, r.currency)}${r.refundedAmount ? ` (−${r.refundedAmount})` : ""}`,
+          },
+          {
+            key: "split",
+            header: t("admin.split"),
+            render: (r) =>
+              r.isPackage ? (
+                <span className="text-xs text-ink-muted">{t("admin.splitPackage")}</span>
+              ) : r.bookingId && r.commissionAmount !== null && r.payeeAmount !== null ? (
+                <span className="text-xs">
+                  <span className="block">
+                    {t("admin.splitCommission", {
+                      percent: r.commissionPercent ?? 0,
+                      amount: money(r.commissionAmount, r.currency),
+                    })}
+                  </span>
+                  <span className="block text-ink-muted">
+                    {t(r.payeeIsOrganization ? "admin.splitOrganization" : "admin.splitProfessional", {
+                      amount: money(r.payeeAmount, r.currency),
+                    })}
+                  </span>
+                </span>
+              ) : (
+                "—"
+              ),
           },
           {
             key: "method",

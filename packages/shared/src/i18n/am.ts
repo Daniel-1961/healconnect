@@ -965,6 +965,9 @@ export const am: typeof en = {
     confirm: "{{amount}} ይላኩ",
     feeLine: "ክፍያ {{fee}} ({{percent}}%) · የደረሰ {{received}}",
     failed: "ማስተላለፉ አልተሳካም፦ {{reason}}። ገንዘቡ ወደ ቀሪ ሂሳብዎ ተመልሷል።",
+    splitLine: "የክፍለ ጊዜ ክፍያ {{fee}} − የHealConnect ኮሚሽን ({{percent}}%) {{commission}}",
+    splitBack: "ተመላሽ፦ የክፍለ ጊዜ ክፍያ {{fee}} − የHealConnect ኮሚሽን ({{percent}}%) {{commission}} ተመልሷል",
+    splitPackage: "አስቀድሞ የተከፈለ ጥቅል አካል",
   },
   find: {
     title: "ባለሙያ ይፈልጉ",
@@ -2272,6 +2275,8 @@ export const am: typeof en = {
       crisisTickets: "የአደጋ ጊዜ ጥያቄዎች",
       chartBookings: "ቀጠሮዎች በቀን",
       chartRevenue: "ገቢ በቀን (ብር)",
+      commission: "የHealConnect ኮሚሽን (30 ቀናት)",
+      commissionHint: "ከተሰጡ ክፍለ ጊዜዎች፤ {{amount}} ለባለሙያዎችና ለድርጅቶች ገቢ ሆኗል",
     },
     approve: "አጽድቅ",
     reject: "ውድቅ አድርግ",
@@ -2362,6 +2367,11 @@ export const am: typeof en = {
       "Chapa ለHealConnect ማስተላለፍን ካነቃ እና የChapa ቀሪ ሂሳብ ከተሞላ በኋላ ብቻ ያብሩ። ሲጠፋ፦ አስተዳዳሪዎች ሁሉንም ክፍያ በእጅ ልከው እንደተከፈለ ምልክት ያደርጋሉ።",
     payoutAutoSummary:
       "በቀን ለእያንዳንዱ ተከፋይ እስከ {{amount}} ብር የሚደርሱ ክፍያዎች፣ ሂሳባቸው ባለፉት 48 ሰዓታት ካልተቀየረ ወዲያውኑ ይላካሉ።",
+    split: "ክፍፍል",
+    splitPackage: "ጥቅል፦ እያንዳንዱ ክፍለ ጊዜ ሲሰጥ ይከፈላል",
+    splitCommission: "ኮሚሽን ({{percent}}%)፦ {{amount}}",
+    splitProfessional: "ባለሙያ፦ {{amount}}",
+    splitOrganization: "ድርጅት፦ {{amount}}",
   },
   care: {
     client: {

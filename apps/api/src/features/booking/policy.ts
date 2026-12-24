@@ -40,7 +40,13 @@ export function canReschedule(
   );
 }
 
+/** HealConnect's commission and the professional's (or organization's) share of a fee. They add up to the fee. */
+export function feeSplit(fee: number, commissionPercent: number) {
+  const commission = Math.round((fee * commissionPercent) / 100);
+  return { commission, payee: fee - commission };
+}
+
 /** Professional's share after platform commission. */
 export function professionalShare(price: number, commissionPercent: number): number {
-  return price - Math.round((price * commissionPercent) / 100);
+  return feeSplit(price, commissionPercent).payee;
 }

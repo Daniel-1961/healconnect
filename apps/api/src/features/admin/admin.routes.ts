@@ -75,6 +75,7 @@ adminRouter.get(
       tickets,
       crisisTickets,
       daily,
+      split,
     ] = await Promise.all([
       db.select({ n: count() }).from(professionals),
       db
@@ -158,7 +159,23 @@ adminRouter.get(
           (SELECT count(*)::int FROM ${bookings} b WHERE (b.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date = d::date AND b.status IN ('CONFIRMED','COMPLETED','PENDING_ACCEPT')) AS bookings,
           (SELECT coalesce(sum(p.amount - p.refunded_amount),0)::int FROM ${paymentTransactions} p WHERE (p.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date = d::date AND p.status IN ('SUCCESSFUL','PARTIALLY_REFUNDED') AND p.currency = 'ETB') AS revenue
         FROM generate_series((now() AT TIME ZONE 'Africa/Addis_Ababa')::date - 13, (now() AT TIME ZONE 'Africa/Addis_Ababa')::date, '1 day') d`),
+      // Sessions given in the last 30 days (refunds taken off): HealConnect's commission and what was credited
+      db
+        .select({
+          currency: earningEntries.currency,
+          commission: sql<number>`coalesce(sum(${earningEntries.commissionAmount}),0)::int`,
+          credited: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int`,
+        })
+        .from(earningEntries)
+        .where(
+          and(
+            inArray(earningEntries.type, ["SESSION_EARNING", "REFUND_REVERSAL"]),
+            gte(earningEntries.createdAt, monthStart),
+          ),
+        )
+        .groupBy(earningEntries.currency),
     ]);
+    const splitOf = (c: "ETB" | "USD") => split.find((r) => r.currency === c);
     res.json({
       professionals: {
         total: n(pros),
@@ -172,6 +189,8 @@ adminRouter.get(
         ETB: revenue.find((r) => r.currency === "ETB")?.total ?? 0,
         USD: revenue.find((r) => r.currency === "USD")?.total ?? 0,
       },
+      commission30d: { ETB: splitOf("ETB")?.commission ?? 0, USD: splitOf("USD")?.commission ?? 0 },
+      credited30d: { ETB: splitOf("ETB")?.credited ?? 0, USD: splitOf("USD")?.credited ?? 0 },
       failedOrPendingPayments7d: n(failed),
       newClients7d: n(newClients),
       openTickets: n(tickets),
@@ -459,6 +478,12 @@ const paymentCols = {
   bookingId: paymentTransactions.bookingId,
   createdAt: paymentTransactions.createdAt,
   clientNickname: clients.nickname,
+  // The split of the session fee (fixed at booking). Package payments are split per session when given.
+  isPackage: sql<boolean>`${paymentTransactions.clientPackageId} is not null`,
+  commissionPercent: bookings.commissionPercent,
+  commissionAmount: bookings.commissionAmount,
+  payeeAmount: bookings.payeeAmount,
+  payeeIsOrganization: sql<boolean>`${bookings.organizationId} is not null`,
 };
 
 adminRouter.get(
@@ -470,6 +495,7 @@ adminRouter.get(
       .select(paymentCols)
       .from(paymentTransactions)
       .innerJoin(clients, eq(clients.id, paymentTransactions.clientId))
+      .leftJoin(bookings, eq(bookings.id, paymentTransactions.bookingId))
       .where(where)
       .orderBy(desc(paymentTransactions.createdAt))
       .limit(f.pageSize)
@@ -490,6 +516,7 @@ adminRouter.get(
       .select(paymentCols)
       .from(paymentTransactions)
       .innerJoin(clients, eq(clients.id, paymentTransactions.clientId))
+      .leftJoin(bookings, eq(bookings.id, paymentTransactions.bookingId))
       .where(paymentWhere(f))
       .orderBy(desc(paymentTransactions.createdAt))
       .limit(50_000);
@@ -506,9 +533,32 @@ adminRouter.get(
       "currency",
       "provider",
       "method",
+      "commission_percent",
+      "commission",
+      "payee_share",
+      "payee",
     ];
     const lines = rows.map((r) =>
-      [r.reference, r.createdAt, r.status, r.amount, r.refundedAmount, r.currency, r.provider, r.method]
+      [
+        r.reference,
+        r.createdAt,
+        r.status,
+        r.amount,
+        r.refundedAmount,
+        r.currency,
+        r.provider,
+        r.method,
+        r.isPackage ? "" : (r.commissionPercent ?? ""),
+        r.isPackage ? "" : (r.commissionAmount ?? ""),
+        r.isPackage ? "" : (r.payeeAmount ?? ""),
+        r.isPackage
+          ? "package (split per session)"
+          : r.bookingId
+            ? r.payeeIsOrganization
+              ? "organization"
+              : "professional"
+            : "",
+      ]
         .map(esc)
         .join(","),
     );

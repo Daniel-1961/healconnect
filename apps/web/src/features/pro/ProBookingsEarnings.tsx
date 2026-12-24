@@ -2,6 +2,7 @@
 // (Prompts 7, 8, PRO-06). Times are Addis Ababa time with the Ethiopian clock under them.
 import {
   type BookingDto,
+  type LedgerSplitDto,
   type PayoutAccountDto,
   type PayoutDto,
   type PayoutTermsDto,
@@ -36,6 +37,7 @@ import {
   AccountSummary,
   PayoutDialog,
   PayoutHistory,
+  SplitNote,
   WithdrawSummary,
 } from "../payouts/PayoutParts";
 import { PhoneSessionPanel, inPhoneWindow } from "../session/PhoneSessionPanel";
@@ -310,6 +312,7 @@ interface LedgerLine {
   bookingId: string | null;
   sessionStartsAt: string | null;
   sessionType: string | null;
+  split: LedgerSplitDto | null;
 }
 interface Earnings {
   balance: { ETB: number; USD: number };
@@ -431,6 +434,7 @@ export function ProEarningsPage() {
                   <li key={e.id} className="flex justify-between gap-3 py-2.5 text-sm first:pt-0 last:pb-0">
                     <span className="min-w-0">
                       <span className="text-ink">{lineLabel(e)}</span>
+                      <SplitNote split={e.split} currency={e.currency} />
                       <span className="block text-xs text-ink-muted">{fmt.date(e.createdAt)}</span>
                     </span>
                     <span

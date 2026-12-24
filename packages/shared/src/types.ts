@@ -590,6 +590,14 @@ export interface OrgCandidateDto {
 
 // ---------- Organization money and reviews (stage O6) ----------
 
+/** A session line's split: the session fee, HealConnect's commission on it, and (the line's amount) the share. */
+export interface LedgerSplitDto {
+  fee: number;
+  commission: number;
+  commissionPercent: number;
+  /** A session from a prepaid package: the fee is its part of the package price */
+  packageSession: boolean;
+}
 export interface OrgLedgerLineDto {
   id: string;
   type: "SESSION_EARNING" | "PAYOUT" | "ADJUSTMENT" | "REFUND_REVERSAL" | "SUBSCRIPTION";
@@ -599,6 +607,7 @@ export interface OrgLedgerLineDto {
   createdAt: string;
   /** For session lines: which session (the member's name is shown to the owner) */
   session: { startsAt: string; sessionType: string; durationMinutes: number; memberName: string } | null;
+  split: LedgerSplitDto | null;
 }
 // ---------- Payouts (professionals and organizations) ----------
 

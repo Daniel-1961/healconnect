@@ -23,6 +23,7 @@ import {
   AccountSummary,
   PayoutDialog,
   PayoutHistory,
+  SplitNote,
   WithdrawSummary,
 } from "../payouts/PayoutParts";
 import { useOrgContext } from "./OrgLayout";
@@ -185,6 +186,7 @@ function LedgerLine({ e }: { e: OrgLedgerLineDto }) {
             })}
           </span>
         )}
+        <SplitNote split={e.split} currency={e.currency} />
         <span className="block text-xs text-ink-muted">{fmt.date(e.createdAt)}</span>
       </span>
       <span

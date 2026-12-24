@@ -430,6 +430,12 @@ async function sendRefund(pay: Payment, req: RefundRequest, automatic: boolean):
       source: automatic ? "SYSTEM" : "ADMIN",
       payload: { amount: amt },
     });
+    // A fully refunded package cannot be used for more sessions (sessions already given stay paid)
+    if (pay.clientPackageId && to === "REFUNDED")
+      await tx
+        .update(clientPackages)
+        .set({ sessionsRemaining: 0 })
+        .where(eq(clientPackages.id, pay.clientPackageId));
     // If the professional (or organization) was already credited, reverse their share proportionally.
     if (pay.bookingId) {
       const [earned] = await tx
@@ -437,6 +443,10 @@ async function sendRefund(pay: Payment, req: RefundRequest, automatic: boolean):
         .from(earningEntries)
         .where(and(eq(earningEntries.bookingId, pay.bookingId), eq(earningEntries.type, "SESSION_EARNING")));
       if (earned) {
+        // The refunded part of the payment is taken back from the share, and from the commission on it
+        const part = (n: number) => Math.round((n * amt) / pay.amount);
+        const back = part(earned.amount);
+        const grossBack = earned.grossAmount === null ? null : part(earned.grossAmount);
         await tx
           .insert(earningEntries)
           .values({
@@ -445,7 +455,9 @@ async function sendRefund(pay: Payment, req: RefundRequest, automatic: boolean):
             organizationId: earned.organizationId,
             bookingId: pay.bookingId,
             type: "REFUND_REVERSAL",
-            amount: -Math.round((earned.amount * amt) / pay.amount),
+            amount: -back,
+            grossAmount: grossBack === null ? null : -grossBack,
+            commissionAmount: grossBack === null ? null : -(grossBack - back),
             currency: earned.currency,
             description: "Refund",
           })

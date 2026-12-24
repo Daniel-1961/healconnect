@@ -92,6 +92,13 @@
       "when": 1798113939643,
       "tag": "0012_payout_transfers",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798120178246,
+      "tag": "0013_commission_split",
+      "breakpoints": true
     }
   ]
 }

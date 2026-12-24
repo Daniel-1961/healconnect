@@ -1,6 +1,7 @@
 // Payouts, shared by the professional's and the organization's earnings pages: the saved account (bank or
 // wallet from Chapa's list), the payout dialog with the transfer fee spelled out, and the payout history.
 import {
+  type LedgerSplitDto,
   type PayoutAccountDto,
   type PayoutBankDto,
   type PayoutDto,
@@ -402,5 +403,23 @@ export function PayoutHistory({ payouts }: { payouts: PayoutDto[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** "Session fee 1,000 − HealConnect commission (15%) 150" under a session line; the line's amount is the share. */
+export function SplitNote({ split, currency }: { split: LedgerSplitDto | null; currency: string }) {
+  const { t } = useTranslation();
+  const fmt = useFormat(TIMEZONE_ADDIS);
+  if (!split) return null;
+  const neg = split.fee < 0; // a refund reversal: the same split, taken back
+  return (
+    <span className="block text-xs text-ink-muted">
+      {t(neg ? "payouts.splitBack" : "payouts.splitLine", {
+        fee: fmt.money(Math.abs(split.fee), currency),
+        percent: split.commissionPercent,
+        commission: fmt.money(Math.abs(split.commission), currency),
+      })}
+      {split.packageSession && ` · ${t("payouts.splitPackage")}`}
+    </span>
   );
 }

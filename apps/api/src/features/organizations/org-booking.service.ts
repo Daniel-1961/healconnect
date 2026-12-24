@@ -4,6 +4,7 @@
 // that day). The hold takes that member's time slot, so the time cannot be sold twice and the member cannot be
 // double-booked. Until the owner or a manager confirms it (or the deadline passes), the assignment is
 // PROVISIONAL: the member does not see the booking and the client is not told who it is.
+import { feeSplit } from "../booking/policy";
 import {
   ORG_ASSIGN_BEFORE_MINUTES,
   ORG_ASSIGN_HOURS,
@@ -257,6 +258,8 @@ export async function createOrgBooking(
             price: fee.priceEtb,
             currency: "ETB",
             commissionPercent: commission,
+            commissionAmount: feeSplit(fee.priceEtb, commission).commission,
+            payeeAmount: feeSplit(fee.priceEtb, commission).payee,
             holdExpiresAt,
             shareRealName: input.shareRealName,
             clientNote: encryptText(input.clientNote),
@@ -324,14 +327,12 @@ export async function reclaimOrgSlot(tx: Tx, b: Booking): Promise<string | null>
   for (const m of order) {
     try {
       await tx.transaction(async (sp) => {
-        await sp
-          .insert(timeSlots)
-          .values({
-            professionalId: m.professionalId,
-            startsAt: b.startsAt,
-            endsAt: b.endsAt,
-            bookingId: b.id,
-          });
+        await sp.insert(timeSlots).values({
+          professionalId: m.professionalId,
+          startsAt: b.startsAt,
+          endsAt: b.endsAt,
+          bookingId: b.id,
+        });
       });
       return m.professionalId;
     } catch (err) {

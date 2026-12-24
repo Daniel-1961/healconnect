@@ -36,7 +36,7 @@ import { notify } from "../notifications/notify";
 import { sessionCompletedForCarePlan } from "../careplans/careplans.service";
 import { loadScheduleData } from "../scheduling/schedule-data";
 import { addDays, addisDateOf, isValidSlot } from "../scheduling/slots";
-import { type CancelledBy, canReschedule, professionalShare, refundAmount, refundPercent } from "./policy";
+import { type CancelledBy, canReschedule, feeSplit, refundAmount, refundPercent } from "./policy";
 import { processRefund, reconcileBookingPayments } from "../payments/payment.service";
 import { fullFee, normalizeCode, priceFunding, releaseFunding, reserveFunding } from "../sponsors/funding";
 import {
@@ -258,6 +258,8 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
   let kind: Booking["kind"] = "STANDARD";
   let followUpOfId: string | null = null;
   let clientPackageId: string | null = null;
+  let packageValue = 0;
+  let packageCurrency: "ETB" | "USD" | null = null;
   if (input.isFollowUp) {
     const prev = await followUpEligible(clientId, pro.id, pro.freeFollowUpDays);
     if (!prev)
@@ -278,6 +280,11 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
     price = 0;
     kind = "PACKAGE";
     clientPackageId = cp.cp.id;
+    // The client paid for the whole package up front: this session carries its part of that payment,
+    // so the professional is credited for it like a paid session.
+    const prepaid = await packageSessionValue(cp.cp.id, cp.pkg.sessionCount, cp.cp.sessionsRemaining);
+    packageValue = prepaid.value;
+    packageCurrency = prepaid.currency;
   }
   // CON-06: a missing price (0) never means "free". Free sessions are only follow-ups, packages and sponsorships.
   if (kind === "STANDARD" && price <= 0)
@@ -335,6 +342,8 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
   const endsAt = new Date(startsAt.getTime() + input.durationMinutes * 60_000);
   const commission = await getCommissionPercent();
   const free = price === 0;
+  const currency = packageCurrency ?? input.currency; // a package session is in the package's currency
+  const split = feeSplit(price + funding.sponsorAmount + funding.discountAmount + packageValue, commission);
 
   try {
     const booking = await db.transaction(async (tx) => {
@@ -351,8 +360,11 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
           endsAt,
           status: "HELD",
           price,
-          currency: input.currency,
+          currency,
           commissionPercent: commission,
+          packageValue,
+          commissionAmount: split.commission,
+          payeeAmount: split.payee,
           holdExpiresAt: free ? null : new Date(Date.now() + SLOT_HOLD_MINUTES * 60_000),
           shareRealName: input.shareRealName,
           clientNote: encryptText(input.clientNote), // may hold health details: encrypted at rest
@@ -894,15 +906,46 @@ export async function markNoShow(bookingId: string, professionalId: string) {
  * session is paid to the organization (stage O6); the member who gave it earns nothing on HealConnect.
  */
 function sessionEarning(b: Booking, description: string) {
+  const gross = fullFee(b);
+  const { commission, payee } = feeSplit(gross, b.commissionPercent);
   return {
     professionalId: b.organizationId ? null : b.professionalId,
     organizationId: b.organizationId ?? null,
     bookingId: b.id,
     type: "SESSION_EARNING" as const,
-    amount: professionalShare(fullFee(b), b.commissionPercent),
+    amount: payee,
+    grossAmount: gross,
+    commissionAmount: commission,
     currency: b.currency,
     description,
   };
+}
+
+/**
+ * One session's part of a paid package. The price is shared evenly; the last session also takes what the
+ * division leaves (1,000 for 3 sessions: 333 + 333 + 334), so the sessions add up to what the client paid.
+ */
+async function packageSessionValue(clientPackageId: string, sessionCount: number, sessionsRemaining: number) {
+  const [pay] = await db
+    .select({
+      amount: paymentTransactions.amount,
+      refunded: paymentTransactions.refundedAmount,
+      currency: paymentTransactions.currency,
+    })
+    .from(paymentTransactions)
+    .where(
+      and(
+        eq(paymentTransactions.clientPackageId, clientPackageId),
+        inArray(paymentTransactions.status, ["SUCCESSFUL", "PARTIALLY_REFUNDED"]),
+      ),
+    )
+    .orderBy(desc(paymentTransactions.createdAt))
+    .limit(1);
+  if (!pay || sessionCount <= 0) return { value: 0, currency: null };
+  const paid = Math.max(0, pay.amount - pay.refunded);
+  const each = Math.floor(paid / sessionCount);
+  const value = sessionsRemaining <= 1 ? paid - each * (sessionCount - 1) : each;
+  return { value: Math.max(0, value), currency: pay.currency };
 }
 
 /** Safety net run every 30 seconds by the worker. */

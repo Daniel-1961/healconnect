@@ -17,6 +17,8 @@ interface Stats {
   };
   bookings: { today: number; week: number; completedSessions: number };
   revenue30d: { ETB: number; USD: number };
+  commission30d: { ETB: number; USD: number };
+  credited30d: { ETB: number; USD: number };
   failedOrPendingPayments7d: number;
   newClients7d: number;
   openTickets: number;
@@ -50,7 +52,7 @@ export default function DashboardPage() {
       />
     );
   const s = q.data;
-  const cards: { label: string; value: string | number; to?: string; tone?: "warn" }[] = [
+  const cards: { label: string; value: string | number; hint?: string; to?: string; tone?: "warn" }[] = [
     { label: t("admin.stats.totalPros"), value: s.professionals.total, to: "/professionals" },
     { label: t("admin.stats.activePros"), value: s.professionals.active },
     {
@@ -68,6 +70,13 @@ export default function DashboardPage() {
       label: t("admin.stats.revenue"),
       value: `${fmtMoney(s.revenue30d.ETB, "ETB")}${s.revenue30d.USD ? ` + ${fmtMoney(s.revenue30d.USD, "USD")}` : ""}`,
       to: "/payments",
+    },
+    {
+      label: t("admin.stats.commission"),
+      value: `${fmtMoney(s.commission30d.ETB, "ETB")}${s.commission30d.USD ? ` + ${fmtMoney(s.commission30d.USD, "USD")}` : ""}`,
+      hint: t("admin.stats.commissionHint", {
+        amount: `${fmtMoney(s.credited30d.ETB, "ETB")}${s.credited30d.USD ? ` + ${fmtMoney(s.credited30d.USD, "USD")}` : ""}`,
+      }),
     },
     {
       label: t("admin.stats.failedPayments"),
@@ -95,6 +104,7 @@ export default function DashboardPage() {
             <Card className={`h-full p-4 ${c.tone === "warn" ? "border-warning/40" : ""}`}>
               <p className="text-sm text-ink-muted">{c.label}</p>
               <p className="mt-1 text-2xl font-bold text-navy">{c.value}</p>
+              {c.hint && <p className="mt-1 text-xs text-ink-muted">{c.hint}</p>}
             </Card>
           );
           return c.to ? (

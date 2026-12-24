@@ -158,7 +158,7 @@ describe("payments admin and payouts", () => {
       .expect(200);
     expect(csv.headers["content-type"]).toMatch(/text\/csv/);
     expect(csv.text.split("\n")[0]).toBe(
-      "reference,created_at,status,amount,refunded,currency,provider,method",
+      "reference,created_at,status,amount,refunded,currency,provider,method,commission_percent,commission,payee_share,payee",
     );
 
     const { pro, auth } = await createProfessional();

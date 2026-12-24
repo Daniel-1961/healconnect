@@ -481,3 +481,19 @@ export async function approveTransfer(body: unknown, now = new Date()) {
   logger.info({ payoutId: p.id }, "chapa transfer approved");
   return { approved: true as const, payoutId: p.id };
 }
+
+/** A session line's split for the earnings page (null for payouts, adjustments and old lines). */
+export const ledgerSplit = (l: {
+  grossAmount: number | null;
+  commissionAmount: number | null;
+  commissionPercent: number | null;
+  packageSession: boolean | null;
+}) =>
+  l.grossAmount === null || l.commissionAmount === null
+    ? null
+    : {
+        fee: l.grossAmount,
+        commission: l.commissionAmount,
+        commissionPercent: l.commissionPercent ?? 0,
+        packageSession: !!l.packageSession,
+      };

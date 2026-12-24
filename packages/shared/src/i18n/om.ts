@@ -1021,6 +1021,10 @@ export const om: typeof en = {
     confirm: "{{amount}} ergi",
     feeLine: "Kaffaltii {{fee}} ({{percent}}%) · kan ga'e {{received}}",
     failed: "Dabarsi hin milkoofne: {{reason}}. Maallaqni gara haftee keetti deebi'eera.",
+    splitLine: "Kaffaltii sagantaa {{fee}} − komishinii HealConnect ({{percent}}%) {{commission}}",
+    splitBack:
+      "Deebii: kaffaltii sagantaa {{fee}} − komishinii HealConnect ({{percent}}%) {{commission}} deebi'eera",
+    splitPackage: "kutaa paakeejii dursee kaffalame",
   },
   find: {
     title: "Ogeessa barbaadi",
@@ -2441,6 +2445,8 @@ export const om: typeof en = {
       crisisTickets: "Gaaffii balaa tasaa",
       chartBookings: "Beellama guyyaatti",
       chartRevenue: "Galii guyyaatti (Birrii)",
+      commission: "Komishinii HealConnect (guyyaa 30)",
+      commissionHint: "Sagantaalee kennaman irraa; {{amount}} ogeeyyii fi dhaabbilee galmeeffameera",
     },
     approve: "Mirkaneessi",
     reject: "Didi",
@@ -2537,6 +2543,11 @@ export const om: typeof en = {
       "Erga Chapa HealConnectif dabarsa banee fi hafteen Chapa guutamee booda qofa banadhu. Yoo cufame: bulchitoonni kaffaltii hunda harkaan ergu, kaffalameera jedhanii mallatteessu.",
     payoutAutoSummary:
       "Kaffaltiin guyyaatti kaffalamaa tokkoof hanga birr {{amount}}, yoo herregni isaanii sa'aatii 48 darban keessatti hin jijjiiramin battalumatti ergama.",
+    split: "Qoodinsa",
+    splitPackage: "Paakeejii: sagantaan tokkoon tokkoon yeroo kennamu qoodama",
+    splitCommission: "Komishinii ({{percent}}%): {{amount}}",
+    splitProfessional: "Ogeessa: {{amount}}",
+    splitOrganization: "Dhaabbata: {{amount}}",
   },
   care: {
     client: {

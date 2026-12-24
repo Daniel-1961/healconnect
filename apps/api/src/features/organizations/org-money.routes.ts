@@ -25,6 +25,7 @@ import {
   payeeBalance,
   payoutColumns,
   payoutTerms,
+  ledgerSplit,
   publicAccount,
   requestPayout,
   savedAccount,
@@ -53,6 +54,11 @@ orgMoneyRouter.get(
           type: earningEntries.type,
           amount: earningEntries.amount,
           currency: earningEntries.currency,
+          // Session lines: fee - HealConnect's commission = this amount
+          grossAmount: earningEntries.grossAmount,
+          commissionAmount: earningEntries.commissionAmount,
+          commissionPercent: bookings.commissionPercent,
+          packageSession: sql<boolean>`${bookings.packageValue} > 0`,
           description: earningEntries.description,
           createdAt: earningEntries.createdAt,
           startsAt: bookings.startsAt,
@@ -88,6 +94,7 @@ orgMoneyRouter.get(
         amount: l.amount,
         currency: l.currency,
         description: l.description,
+        split: ledgerSplit(l),
         createdAt: l.createdAt.toISOString(),
         session:
           l.startsAt && l.sessionType && l.durationMinutes
