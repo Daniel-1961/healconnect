@@ -129,9 +129,9 @@ function BookingList({ scope }: { scope: "upcoming" | "past" }) {
       </div>
     );
   return (
-    <ul className="grid items-stretch gap-5 lg:grid-cols-2">
+    <ul className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
       {q.data.map((b) => (
-        <li key={b.id} className="flex">
+        <li key={b.id} className="flex min-w-0">
           <BookingCard b={b} />
         </li>
       ))}

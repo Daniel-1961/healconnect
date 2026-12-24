@@ -508,7 +508,7 @@ function RxList() {
       </div>
     );
   return (
-    <ul className="grid items-stretch gap-5 lg:grid-cols-2">
+    <ul className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
       {q.data.map((rx) => {
         const cancelled = rx.status === "CANCELLED";
         return (
