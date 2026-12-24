@@ -30,8 +30,9 @@ export interface Funding {
 }
 
 /** Full fee of a booking: what the client paid plus what a sponsor or a discount covered. */
-export const fullFee = (b: Pick<Booking, "price" | "sponsorAmount" | "discountAmount">) =>
-  b.price + b.sponsorAmount + b.discountAmount;
+/** The session's whole fee: what the client pays now, plus the sponsor's part, a discount, or a prepaid package. */
+export const fullFee = (b: Pick<Booking, "price" | "sponsorAmount" | "discountAmount" | "packageValue">) =>
+  b.price + b.sponsorAmount + b.discountAmount + b.packageValue;
 
 export const normalizeCode = (code: string) => code.trim().toUpperCase();
 

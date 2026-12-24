@@ -16,7 +16,9 @@ let passwordHash: string | null = null;
 const pw = async () => (passwordHash ??= await hashPassword(PASSWORD));
 
 export async function resetDb() {
-  const tables = await db.execute<{ tablename: string }>(sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public'`);
+  const tables = await db.execute<{ tablename: string }>(
+    sql`SELECT tablename FROM pg_tables WHERE schemaname = 'public'`,
+  );
   const names = tables.rows.map((r) => `"${r.tablename}"`).join(", ");
   if (names) await db.execute(sql.raw(`TRUNCATE ${names} RESTART IDENTITY CASCADE`));
   await db.insert(s.languages).values([
@@ -44,11 +46,21 @@ export async function createClient(opts: { timezone?: string; fullName?: string 
   const n = next();
   const [user] = await db
     .insert(s.users)
-    .values({ role: "CLIENT", email: `c${n}@test.et`, phone: `+2519300${String(n).padStart(5, "0")}`, passwordHash: await pw() })
+    .values({
+      role: "CLIENT",
+      email: `c${n}@test.et`,
+      phone: `+2519300${String(n).padStart(5, "0")}`,
+      passwordHash: await pw(),
+    })
     .returning();
   const [client] = await db
     .insert(s.clients)
-    .values({ userId: user!.id, nickname: `Nick${n}`, fullName: opts.fullName ?? `Real Name ${n}`, timezone: opts.timezone ?? "Africa/Addis_Ababa" })
+    .values({
+      userId: user!.id,
+      nickname: `Nick${n}`,
+      fullName: opts.fullName ?? `Real Name ${n}`,
+      timezone: opts.timezone ?? "Africa/Addis_Ababa",
+    })
     .returning();
   const token = signAccessToken({ sub: user!.id, role: "CLIENT", cid: client!.id });
   return { user: user!, client: client!, token, auth: `Bearer ${token}` };
@@ -72,7 +84,12 @@ export async function createProfessional(
   const n = next();
   const [user] = await db
     .insert(s.users)
-    .values({ role: "PROFESSIONAL", email: `p${n}@test.et`, phone: `+2519400${String(n).padStart(5, "0")}`, passwordHash: await pw() })
+    .values({
+      role: "PROFESSIONAL",
+      email: `p${n}@test.et`,
+      phone: `+2519400${String(n).padStart(5, "0")}`,
+      passwordHash: await pw(),
+    })
     .returning();
   const [pro] = await db
     .insert(s.professionals)
@@ -107,27 +124,54 @@ export async function createProfessional(
   const [start, end] = opts.hours ?? ["09:00", "17:00"];
   await db
     .insert(s.availability)
-    .values((opts.weekdays ?? [0, 1, 2, 3, 4, 5, 6]).map((weekday) => ({ professionalId: pro!.id, weekday, startTime: start, endTime: end })));
-  await db.insert(s.professionalLanguages).values((opts.languages ?? ["am", "en"]).map((languageCode) => ({ professionalId: pro!.id, languageCode })));
+    .values(
+      (opts.weekdays ?? [0, 1, 2, 3, 4, 5, 6]).map((weekday) => ({
+        professionalId: pro!.id,
+        weekday,
+        startTime: start,
+        endTime: end,
+      })),
+    );
+  await db
+    .insert(s.professionalLanguages)
+    .values(
+      (opts.languages ?? ["am", "en"]).map((languageCode) => ({ professionalId: pro!.id, languageCode })),
+    );
   const specs = await db.select().from(s.specializations);
   const wanted = opts.specs ?? ["anxiety"];
   await db
     .insert(s.professionalSpecializations)
-    .values(specs.filter((x) => wanted.includes(x.slug)).map((x) => ({ professionalId: pro!.id, specializationId: x.id })));
+    .values(
+      specs
+        .filter((x) => wanted.includes(x.slug))
+        .map((x) => ({ professionalId: pro!.id, specializationId: x.id })),
+    );
   const token = signAccessToken({ sub: user!.id, role: "PROFESSIONAL", pid: pro!.id });
   return { user: user!, pro: pro!, token, auth: `Bearer ${token}` };
 }
 
-export async function createStaff(role: "ADMIN" | "SUPER_ADMIN" | "SUPPORT_AGENT" = "ADMIN", twoFactor = true) {
+export async function createStaff(
+  role: "ADMIN" | "SUPER_ADMIN" | "SUPPORT_AGENT" = "ADMIN",
+  twoFactor = true,
+) {
   const n = next();
   const secret = authenticator.generateSecret();
   const [user] = await db
     .insert(s.users)
-    .values({ role, email: `staff${n}@test.et`, passwordHash: await pw(), twoFactorEnabled: twoFactor, twoFactorSecretEncrypted: twoFactor ? encrypt(secret) : null })
+    .values({
+      role,
+      email: `staff${n}@test.et`,
+      passwordHash: await pw(),
+      twoFactorEnabled: twoFactor,
+      twoFactorSecretEncrypted: twoFactor ? encrypt(secret) : null,
+    })
     .returning();
   let agentId: string | undefined;
   if (role === "SUPPORT_AGENT") {
-    const [a] = await db.insert(s.supportAgents).values({ userId: user!.id, displayName: `Agent ${n}` }).returning();
+    const [a] = await db
+      .insert(s.supportAgents)
+      .values({ userId: user!.id, displayName: `Agent ${n}` })
+      .returning();
     agentId = a!.id;
   }
   const token = signAccessToken({ sub: user!.id, role, aid: agentId });
@@ -142,4 +186,17 @@ export function addisDate(daysAhead: number): string {
 /** ISO instant for a given Addis date and local time. */
 export function addisInstant(date: string, time: string): string {
   return new Date(`${date}T${time}:00+03:00`).toISOString();
+}
+
+/** Save a payout account (mock bank list: 855 telebirr, 656 CBE). */
+export async function setPayoutAccount(
+  auth: string,
+  account: { bankCode?: string; accountName?: string; accountNumber?: string } = {},
+  path = "/pro/payout-account",
+) {
+  await supertest(app)
+    .put(path)
+    .set("Authorization", auth)
+    .send({ bankCode: "656", accountName: "X Y", accountNumber: "1000123456789", ...account })
+    .expect(200);
 }

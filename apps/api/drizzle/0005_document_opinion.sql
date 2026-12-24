@@ -1,0 +1,1 @@
+ALTER TABLE "document_permissions" ADD COLUMN "opinion_requested" boolean DEFAULT false NOT NULL;

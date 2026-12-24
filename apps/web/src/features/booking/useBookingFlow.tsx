@@ -85,7 +85,6 @@ export function useBookingFlow({
   const [forWhom, setForWhom] = React.useState("me");
   const [shareName, setShareName] = React.useState(!!user?.client?.shareRealNameByDefault);
   const [note, setNote] = React.useState("");
-  const [secondOpinion, setSecondOpinion] = React.useState(false);
   const [sponsorshipId, setSponsorshipId] = React.useState("");
   const [codeInput, setCodeInput] = React.useState("");
   const [applied, setApplied] = React.useState<{ code: string; discount: number } | null>(null);
@@ -149,7 +148,7 @@ export function useBookingFlow({
   const durations = fees.filter((f) => f.sessionType === sessionType).map((f) => f.durationMinutes);
   const fee = p?.fees.find((f) => f.sessionType === sessionType && f.durationMinutes === duration);
   const basePrice = followUp ? 0 : fee ? (currency === "USD" ? fee.priceUsd : fee.priceEtb) : 0;
-  const canUseSpecial = !followUp && !facility && !secondOpinion && basePrice > 0;
+  const canUseSpecial = !followUp && !facility && basePrice > 0;
   const eligible = (sponsorships.data ?? []).filter(
     (x) =>
       x.status === "APPROVED" &&
@@ -197,7 +196,6 @@ export function useBookingFlow({
         shareRealName: shareName,
         isFollowUp: followUp,
         clientNote: note || undefined,
-        secondOpinion: !followUp && !facility && secondOpinion,
         facilityId: facility?.id,
         sponsorshipId: sponsorship?.id,
         discountCode: discount > 0 ? applied?.code : undefined,
@@ -255,8 +253,6 @@ export function useBookingFlow({
     setShareName,
     note,
     setNote,
-    secondOpinion,
-    setSecondOpinion,
     sponsorshipId,
     setSponsorshipId,
     codeInput,
@@ -302,8 +298,8 @@ export function BookingDetailsFields({
   const { p, facility, user, family, eligible, canUseSpecial, sponsorship } = flow;
   if (!p || !user) return null;
 
-  const hasExtras =
-    (canUseSpecial && !sponsorship) || (!followUp && !facility && !sponsorship && flow.discount === 0);
+  // Second opinions are asked for from My documents now, not here
+  const hasExtras = canUseSpecial && !sponsorship;
 
   return (
     <div className="space-y-4">
@@ -374,10 +370,7 @@ export function BookingDetailsFields({
       )}
 
       {hasExtras && (
-        <details
-          className="border border-line bg-page/40 px-4 py-3 text-sm"
-          open={!!flow.applied || flow.secondOpinion}
-        >
+        <details className="border border-line bg-page/40 px-4 py-3 text-sm" open={!!flow.applied}>
           <summary className="cursor-pointer select-none font-semibold text-navy hover:text-teal">
             {t("sponsor.code")}
           </summary>
@@ -405,17 +398,6 @@ export function BookingDetailsFields({
                   </Button>
                 </div>
               </Field>
-            )}
-
-            {!followUp && !facility && !sponsorship && flow.discount === 0 && (
-              <div>
-                <Checkbox
-                  checked={flow.secondOpinion}
-                  onCheckedChange={(v) => flow.setSecondOpinion(v === true)}
-                  label={t("docs.secondOpinion")}
-                />
-                <p className="ms-8 text-xs text-ink-muted">{t("docs.secondOpinionHint")}</p>
-              </div>
             )}
           </div>
         </details>

@@ -167,5 +167,6 @@ export function AuthModalFrame({
 export function postLoginPath(role: string, from?: string | null): string {
   if (from && from.startsWith("/") && !from.startsWith("//")) return from;
   if (role === "PROFESSIONAL") return "/pro";
+  if (role === "ORG_MANAGER") return "/org";
   return "/bookings";
 }

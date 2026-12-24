@@ -12,6 +12,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
     "db:seed": "tsx --env-file=.env src/db/seed.ts",
+    "db:seed:orgs": "tsx --env-file=.env src/db/seed-orgs.ts",
     "db:reset": "tsx --env-file=.env src/db/reset.ts",
     "db:studio": "drizzle-kit studio",
     "test:coverage": "vitest run --coverage",

@@ -31,8 +31,10 @@ export const STATUS_TONES = {
   payout: {
     REQUESTED: "warning",
     APPROVED: "teal",
+    PROCESSING: "teal",
     PAID: "success",
     REJECTED: "danger",
+    FAILED: "danger",
   },
   professional: {
     DRAFT: "neutral",

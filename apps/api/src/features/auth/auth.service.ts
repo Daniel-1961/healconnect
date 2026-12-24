@@ -4,12 +4,15 @@ import bcrypt from "bcryptjs";
 import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
 import type { Response } from "express";
 import { authenticator } from "otplib";
+import QRCode from "qrcode";
 import type { MeDto, Role, UiLocale } from "@healconnect/shared";
 import { config, isProd } from "../../config";
 import { db } from "../../db";
 import {
   clients,
   notificationPreferences,
+  organizationStaff,
+  organizations,
   otpCodes,
   professionals,
   refreshTokens,
@@ -297,9 +300,12 @@ export function clearRefreshCookie(res: Response) {
 // ---------- 2FA (TOTP) ----------
 authenticator.options = { window: 1 };
 
-export function newTotpSecret(email: string) {
+/** A new TOTP secret, its otpauth link and the link as a QR image (data URL) for apps that scan it. */
+export async function newTotpSecret(email: string) {
   const secret = authenticator.generateSecret();
-  return { secret, otpauthUrl: authenticator.keyuri(email, "HealConnect", secret) };
+  const otpauthUrl = authenticator.keyuri(email, "HealConnect", secret);
+  const qr = await QRCode.toDataURL(otpauthUrl, { margin: 1, width: 200 });
+  return { secret, otpauthUrl, qr };
 }
 export function checkTotp(encryptedSecret: string | null, token: string): boolean {
   if (!encryptedSecret) return false;
@@ -334,6 +340,17 @@ export async function getMe(userId: string): Promise<MeDto> {
     with: { client: true, professional: { columns: { id: true, status: true, fullName: true, slug: true } } },
   });
   if (!u) throw unauthorized();
+  const [org] = await db
+    .select({
+      id: organizations.id,
+      name: organizations.name,
+      status: organizations.status,
+      role: organizationStaff.role,
+    })
+    .from(organizationStaff)
+    .innerJoin(organizations, eq(organizations.id, organizationStaff.organizationId))
+    .where(eq(organizationStaff.userId, u.id))
+    .limit(1);
   return {
     id: u.id,
     role: u.role as Role,
@@ -353,9 +370,16 @@ export async function getMe(userId: string): Promise<MeDto> {
         }
       : null,
     professional: u.professional ?? null,
+    organization: org ?? null,
   };
 }
 
 /** Staff log in with email and mandatory two-step check. Facility admins see bookings, so they count as staff. */
 export const isStaffRole = (r: Role) =>
   r === "ADMIN" || r === "SUPER_ADMIN" || r === "SUPPORT_AGENT" || r === "FACILITY_ADMIN" || r === "SPONSOR";
+
+/**
+ * Accounts that must use two-step login and may only log in with email: staff, and organization managers
+ * (they handle an organization's bookings and money). Managers use the website, not the admin console.
+ */
+export const needsTwoFactor = (r: Role) => isStaffRole(r) || r === "ORG_MANAGER";

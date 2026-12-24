@@ -27,22 +27,34 @@ export function useSlotDays(
   professionalId: string | undefined,
   durationMinutes: number,
   facilityId?: string,
+  /** Stage O5: an organization's free times instead of one professional's */
+  orgSlug?: string,
 ) {
   const { t, i18n } = useTranslation();
   const today = new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
   const q = useInfiniteQuery({
-    queryKey: ["slots", professionalId, durationMinutes, facilityId, i18n.language, today],
+    queryKey: [
+      "slots",
+      orgSlug ? `org:${orgSlug}` : professionalId,
+      durationMinutes,
+      facilityId,
+      i18n.language,
+      today,
+    ],
     queryFn: ({ pageParam }) =>
-      api.get<{ days: SlotDayDto[] }>(`/professionals/${professionalId}/slots`, {
-        from: addDaysIso(today, pageParam),
-        days: PAGE_DAYS,
-        durationMinutes,
-        facilityId,
-      }),
+      api.get<{ days: SlotDayDto[] }>(
+        orgSlug ? `/organizations/${orgSlug}/slots` : `/professionals/${professionalId}/slots`,
+        {
+          from: addDaysIso(today, pageParam),
+          days: PAGE_DAYS,
+          durationMinutes,
+          ...(orgSlug ? {} : { facilityId }),
+        },
+      ),
     initialPageParam: 0,
     getNextPageParam: (_last, pages) =>
       pages.length * PAGE_DAYS < MAX_DAYS ? pages.length * PAGE_DAYS : undefined,
-    enabled: !!professionalId,
+    enabled: !!(orgSlug || professionalId),
     staleTime: 20_000,
   });
   const f = useFormat();

@@ -4,6 +4,7 @@ import { createBrowserRouter, Navigate, Outlet, ScrollRestoration } from "react-
 import { CrisisProvider } from "./components/crisis-context";
 import { AppLayout } from "./components/layout/AppLayout";
 import { RequireAuth } from "./features/auth/RequireAuth";
+import { OrgLayout } from "./features/org/OrgLayout";
 import { ProLayout } from "./features/pro/ProLayout";
 import i18n from "./i18n";
 import { NotFoundPage } from "./pages/NotFoundPage";
@@ -56,6 +57,28 @@ export const router = createBrowserRouter([
           { path: "/", element: lazy(() => import("./pages/HomePage")) },
           { path: "/find", element: lazy(() => import("./features/discovery/FindPage")) },
           { path: "/professionals/:slug", element: lazy(() => import("./features/discovery/ProfilePage")) },
+          {
+            path: "/organizations",
+            element: lazy(() =>
+              import("./features/discovery/OrganizationPages").then((m) => ({
+                default: m.OrganizationsPage,
+              })),
+            ),
+          },
+          {
+            path: "/organizations/:slug/book",
+            element: (
+              <RequireAuth roles={["CLIENT"]}>
+                {lazy(() => import("./features/booking/OrgBookingPage"))}
+              </RequireAuth>
+            ),
+          },
+          {
+            path: "/organizations/:slug",
+            element: lazy(() =>
+              import("./features/discovery/OrganizationPages").then((m) => ({ default: m.OrganizationPage })),
+            ),
+          },
           { path: "/sponsored", element: lazy(() => import("./features/sponsored/SponsoredPage")) },
           {
             path: "/self-help",
@@ -141,6 +164,7 @@ export const router = createBrowserRouter([
                 ),
               },
               { path: "bookings/:id", element: lazy(() => import("./features/pro/ProBookingPage")) },
+              { path: "organization", element: lazy(() => import("./features/pro/ProOrganizationPage")) },
               {
                 path: "earnings",
                 element: lazy(() =>
@@ -179,6 +203,62 @@ export const router = createBrowserRouter([
               },
               // Old address, kept for bookmarks and sent messages
               { path: "calendar", element: <Navigate to="/pro/availability" replace /> },
+            ],
+          },
+          // Organization area for the owner and managers; /org/join is the managers' invitation link
+          { path: "/org/join", element: lazy(() => import("./features/org/OrgJoinPage")) },
+          {
+            path: "/org",
+            element: (
+              <RequireAuth roles={["PROFESSIONAL", "ORG_MANAGER"]}>
+                <OrgLayout />
+              </RequireAuth>
+            ),
+            children: [
+              {
+                index: true,
+                element: lazy(() =>
+                  import("./features/org/OrgPages").then((m) => ({ default: m.OrgOverviewPage })),
+                ),
+              },
+              {
+                path: "members",
+                element: lazy(() =>
+                  import("./features/org/OrgPages").then((m) => ({ default: m.OrgMembersPage })),
+                ),
+              },
+              {
+                path: "managers",
+                element: lazy(() =>
+                  import("./features/org/OrgPages").then((m) => ({ default: m.OrgManagersPage })),
+                ),
+              },
+              { path: "bookings", element: lazy(() => import("./features/org/OrgBookingsPage")) },
+              {
+                path: "calendar",
+                element: lazy(() =>
+                  import("./features/org/OrgCalendarPages").then((m) => ({ default: m.OrgCalendarPage })),
+                ),
+              },
+              {
+                path: "prices",
+                element: lazy(() =>
+                  import("./features/org/OrgCalendarPages").then((m) => ({ default: m.OrgPricesPage })),
+                ),
+              },
+              { path: "subscription", element: lazy(() => import("./features/org/OrgSubscriptionPage")) },
+              {
+                path: "earnings",
+                element: lazy(() =>
+                  import("./features/org/OrgMoneyPages").then((m) => ({ default: m.OrgEarningsPage })),
+                ),
+              },
+              {
+                path: "reviews",
+                element: lazy(() =>
+                  import("./features/org/OrgMoneyPages").then((m) => ({ default: m.OrgReviewsPage })),
+                ),
+              },
             ],
           },
           { path: "/book/:slug", element: lazy(() => import("./features/booking/BookingPage")) },

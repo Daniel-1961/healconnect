@@ -13,6 +13,7 @@ import {
   professionals,
 } from "../../db/schema";
 import { audit } from "../../lib/audit";
+import { notify } from "../notifications/notify";
 import { badRequest, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
 import {
@@ -24,6 +25,7 @@ import {
 } from "../../middleware/auth";
 import { getStorage, signedFileUrl } from "../../providers/storage";
 import { storeUpload, uploadSingle } from "./upload";
+import { visibleToMember } from "../organizations/org-booking.service";
 
 export const documentsRouter = Router();
 
@@ -74,6 +76,7 @@ documentsRouter.get(
             professionalId: documentPermissions.professionalId,
             fullName: professionals.fullName,
             title: professionals.title,
+            opinionRequested: documentPermissions.opinionRequested,
           })
           .from(documentPermissions)
           .innerJoin(professionals, eq(professionals.id, documentPermissions.professionalId))
@@ -96,6 +99,8 @@ documentsRouter.get(
         and(
           eq(bookings.clientId, clientId),
           inArray(bookings.status, ["PENDING_ACCEPT", "CONFIRMED", "COMPLETED"]),
+          // Stage O5: an organization's member is only named once the organization confirms them
+          visibleToMember,
         ),
       );
     // ?with=<id>: an international partner professional the client wants a second opinion from
@@ -117,7 +122,11 @@ documentsRouter.get(
         createdAt: d.createdAt,
         sharedWith: perms
           .filter((p) => p.documentId === d.id)
-          .map((p) => ({ id: p.professionalId, name: [p.title, p.fullName].filter(Boolean).join(" ") })),
+          .map((p) => ({
+            id: p.professionalId,
+            name: [p.title, p.fullName].filter(Boolean).join(" "),
+            opinionRequested: p.opinionRequested,
+          })),
       })),
       professionals: pros.map((p) => ({ id: p.id, name: [p.title, p.fullName].filter(Boolean).join(" ") })),
     });
@@ -152,33 +161,70 @@ async function ownDoc(clientId: string, id: string) {
   return d;
 }
 
+/**
+ * Share a document with a professional the client has booked. `opinion: true` also asks for their opinion on
+ * it (second opinion, FR-19; this replaced the checkbox in the booking form). The professional is told when a
+ * document is newly shared or an opinion is newly asked for, with a link to their booking with this client.
+ */
 documentsRouter.put(
   "/documents/:id/share/:professionalId",
   requireClient,
   ah(async (req, res) => {
     const clientId = clientIdOf(req);
+    const professionalId = req.params.professionalId!;
+    const { opinion } = parse(z.object({ opinion: z.boolean().optional() }), req.body ?? {});
     const d = await ownDoc(clientId, req.params.id!);
-    const [booked] = await db
-      .select({ id: bookings.id })
+    const now = new Date();
+    const booked = await db
+      .select({ id: bookings.id, startsAt: bookings.startsAt, status: bookings.status })
       .from(bookings)
       .where(
         and(
           eq(bookings.clientId, clientId),
-          eq(bookings.professionalId, req.params.professionalId!),
+          eq(bookings.professionalId, professionalId),
           inArray(bookings.status, ["PENDING_ACCEPT", "CONFIRMED", "COMPLETED"]),
+          visibleToMember,
         ),
       )
-      .limit(1);
-    if (!booked && !(await isInternationalPartner(req.params.professionalId!)))
+      .orderBy(desc(bookings.startsAt));
+    if (!booked.length && !(await isInternationalPartner(professionalId)))
       throw badRequest("You can share documents with professionals you have booked", "NOT_BOOKED");
+
+    const [before] = await db
+      .select()
+      .from(documentPermissions)
+      .where(
+        and(eq(documentPermissions.documentId, d.id), eq(documentPermissions.professionalId, professionalId)),
+      );
+    const wasShared = !!before && !before.revokedAt;
+    // Asking once is kept until the document is unshared; sharing again without asking does not undo it
+    const opinionRequested = opinion ?? (wasShared ? before.opinionRequested : false);
     await db
       .insert(documentPermissions)
-      .values({ documentId: d.id, professionalId: req.params.professionalId! })
+      .values({ documentId: d.id, professionalId, opinionRequested })
       .onConflictDoUpdate({
         target: [documentPermissions.documentId, documentPermissions.professionalId],
-        set: { revokedAt: null, grantedAt: new Date() },
+        set: { revokedAt: null, grantedAt: wasShared ? before.grantedAt : now, opinionRequested },
       });
-    await audit(req, "document.share", "document", d.id, { professionalId: req.params.professionalId });
+    await audit(req, "document.share", "document", d.id, { professionalId, opinionRequested });
+
+    const newlyAsked = opinionRequested && !(wasShared && before.opinionRequested);
+    if (!wasShared || newlyAsked) {
+      // Link to the next session with this client, or else the most recent one
+      const upcoming = booked.filter((b) => b.status !== "COMPLETED" && b.startsAt > now);
+      const target = upcoming[upcoming.length - 1] ?? booked[0];
+      const [pro] = await db
+        .select({ userId: professionals.userId })
+        .from(professionals)
+        .where(eq(professionals.id, professionalId));
+      if (pro)
+        await notify(
+          pro.userId,
+          newlyAsked ? "opinion_requested" : "document_shared",
+          {},
+          target ? `/pro/bookings/${target.id}` : "/pro/bookings",
+        );
+    }
     res.status(204).end();
   }),
 );
@@ -190,7 +236,7 @@ documentsRouter.delete(
     const d = await ownDoc(clientIdOf(req), req.params.id!);
     await db
       .update(documentPermissions)
-      .set({ revokedAt: new Date() })
+      .set({ revokedAt: new Date(), opinionRequested: false })
       .where(
         and(
           eq(documentPermissions.documentId, d.id),
@@ -262,6 +308,8 @@ documentsRouter.get(
         kind: documents.kind,
         fileName: documents.fileName,
         createdAt: documents.createdAt,
+        sharedAt: documentPermissions.grantedAt,
+        opinionRequested: documentPermissions.opinionRequested,
       })
       .from(documentPermissions)
       .innerJoin(documents, eq(documents.id, documentPermissions.documentId))

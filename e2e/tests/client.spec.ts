@@ -67,7 +67,8 @@ test("book a session and pay with the mock provider", async ({ page }) => {
 test("cancel a session more than 24 hours ahead and get a full refund", async ({ page }) => {
   await loginWithEmail(page, "client1@example.com");
   await page.goto("/bookings");
-  await page.getByRole("button", { name: "Cancel" }).first().click();
+  // The seed gives client1 a demo session 20 minutes from now (listed first) and one 2 days ahead (last)
+  await page.getByRole("button", { name: "Cancel" }).last().click();
   const dialog = page.getByRole("dialog");
   // More than 24 hours before the session: 100% back (SRS refund policy)
   await expect(dialog.getByText("You will get 100% back.")).toBeVisible();

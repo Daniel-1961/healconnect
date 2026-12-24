@@ -41,6 +41,12 @@ interface PaymentRow {
   refundedAmount: number;
   createdAt: string;
   clientNickname: string;
+  bookingId: string | null;
+  isPackage: boolean;
+  commissionPercent: number | null;
+  commissionAmount: number | null;
+  payeeAmount: number | null;
+  payeeIsOrganization: boolean;
 }
 
 export function PaymentsPage() {
@@ -207,6 +213,30 @@ function Transactions() {
             header: t("admin.amount"),
             render: (r) =>
               `${money(r.amount, r.currency)}${r.refundedAmount ? ` (−${r.refundedAmount})` : ""}`,
+          },
+          {
+            key: "split",
+            header: t("admin.split"),
+            render: (r) =>
+              r.isPackage ? (
+                <span className="text-xs text-ink-muted">{t("admin.splitPackage")}</span>
+              ) : r.bookingId && r.commissionAmount !== null && r.payeeAmount !== null ? (
+                <span className="text-xs">
+                  <span className="block">
+                    {t("admin.splitCommission", {
+                      percent: r.commissionPercent ?? 0,
+                      amount: money(r.commissionAmount, r.currency),
+                    })}
+                  </span>
+                  <span className="block text-ink-muted">
+                    {t(r.payeeIsOrganization ? "admin.splitOrganization" : "admin.splitProfessional", {
+                      amount: money(r.payeeAmount, r.currency),
+                    })}
+                  </span>
+                </span>
+              ) : (
+                "—"
+              ),
           },
           {
             key: "method",
@@ -386,12 +416,32 @@ function Payouts() {
           status: string;
           createdAt: string;
           professional: string;
+          payeeKind: "PROFESSIONAL" | "ORGANIZATION";
+          feeAmount: number;
+          feePercent: number;
+          automatic: boolean;
+          failureReason: string | null;
+          /** A bank from Chapa's list: can be sent through Chapa */
+          fromList: boolean;
         }[]
       >("/admin/payouts", { status: status || undefined }),
   });
   // Marking as paid needs the bank transfer reference; rejecting needs a reason the professional sees (ADM-04)
   const [pending, setPending] = React.useState<{ id: string; action: "mark-paid" | "reject" } | null>(null);
-  const [approving, setApproving] = React.useState<{ id: string; amount: string; name: string } | null>(null);
+  // With Chapa transfers on, approving sends the money at once
+  const settings = useQuery({
+    queryKey: ["admin-settings"],
+    queryFn: () => api.get<{ payouts: { transfersEnabled: boolean } }>("/admin/settings"),
+  });
+  const transfersOn = !!settings.data?.payouts.transfersEnabled;
+  const [approving, setApproving] = React.useState<{
+    id: string;
+    amount: string;
+    receive: string;
+    fee: string;
+    name: string;
+    sends: boolean;
+  } | null>(null);
   const [text, setText] = React.useState("");
   const act = useMutation({
     mutationFn: ({
@@ -404,11 +454,22 @@ function Payouts() {
       action: string;
       reason?: string;
       transferReference?: string;
-    }) => api.post(`/admin/payouts/${id}/${action}`, { reason, transferReference }),
-    onSuccess: () => {
+    }) =>
+      api.post<{ sent?: boolean; status?: string; failureReason?: string | null }>(
+        `/admin/payouts/${id}/${action}`,
+        { reason, transferReference },
+      ),
+    onSuccess: (r) => {
       setPending(null);
       setApproving(null);
-      toast({ title: t("common.saved"), tone: "success" });
+      if (r?.sent && r.status === "FAILED")
+        toast({ title: t("admin.payoutSendFailed", { reason: r.failureReason ?? "" }), tone: "error" });
+      else if (r?.sent)
+        toast({
+          title: r.status === "PAID" ? t("admin.payoutSentPaid") : t("admin.payoutSentProcessing"),
+          tone: "success",
+        });
+      else toast({ title: t("common.saved"), tone: "success" });
       void qc.invalidateQueries({ queryKey: ["admin-payouts"] });
     },
     onError: (e) => toast({ title: errMsg(e), tone: "error" }),
@@ -431,7 +492,7 @@ function Payouts() {
         className="max-w-[300px]"
       >
         <option value="REQUESTED,APPROVED">{t("admin.payoutsWaiting")}</option>
-        {["REQUESTED", "APPROVED", "PAID", "REJECTED"].map((s) => (
+        {["REQUESTED", "APPROVED", "PROCESSING", "PAID", "FAILED", "REJECTED"].map((s) => (
           <option key={s} value={s}>
             {t(`statuses.payout.${s}`)}
           </option>
@@ -445,9 +506,37 @@ function Payouts() {
         onRetry={() => void q.refetch()}
         emptyTitle={t("admin.emptyPayouts")}
         columns={[
-          { key: "pro", header: t("admin.professional"), render: (r) => r.professional },
+          {
+            key: "pro",
+            header: t("admin.paidTo"),
+            render: (r) => (
+              <span>
+                {r.professional}
+                {r.payeeKind === "ORGANIZATION" && (
+                  <span className="block text-xs text-ink-muted">{t("admin.payeeOrganization")}</span>
+                )}
+              </span>
+            ),
+          },
           { key: "date", header: t("admin.date"), render: (r) => fmtDate(r.createdAt) },
-          { key: "amount", header: t("admin.amount"), render: (r) => money(r.amount, r.currency) },
+          {
+            key: "amount",
+            header: t("admin.amount"),
+            render: (r) => (
+              <span>
+                {money(r.amount, r.currency)}
+                {r.feeAmount > 0 && (
+                  <span className="block text-xs text-ink-muted">
+                    {t("admin.payoutFeeLine", {
+                      fee: money(r.feeAmount, r.currency),
+                      percent: r.feePercent,
+                      receive: money(r.amount - r.feeAmount, r.currency),
+                    })}
+                  </span>
+                )}
+              </span>
+            ),
+          },
           {
             key: "to",
             header: t("admin.method"),
@@ -457,7 +546,20 @@ function Payouts() {
           {
             key: "status",
             header: t("admin.status"),
-            render: (r) => <StatusBadge family="payout" status={r.status} t={t} />,
+            render: (r) => (
+              <span>
+                <StatusBadge family="payout" status={r.status} t={t} />
+                {r.automatic && (
+                  <span className="block text-xs text-ink-muted">{t("admin.payoutAutomatic")}</span>
+                )}
+                {!r.fromList && ["REQUESTED", "APPROVED"].includes(r.status) && (
+                  <span className="block text-xs text-ink-muted">{t("admin.payoutManualOnly")}</span>
+                )}
+                {r.status === "FAILED" && r.failureReason && (
+                  <span className="block text-xs text-danger">{r.failureReason}</span>
+                )}
+              </span>
+            ),
           },
           {
             key: "actions",
@@ -469,10 +571,17 @@ function Payouts() {
                     size="sm"
                     disabled={busy(r.id)}
                     onClick={() =>
-                      setApproving({ id: r.id, amount: money(r.amount, r.currency), name: r.professional })
+                      setApproving({
+                        id: r.id,
+                        amount: money(r.amount, r.currency),
+                        receive: money(r.amount - r.feeAmount, r.currency),
+                        fee: money(r.feeAmount, r.currency),
+                        name: r.professional,
+                        sends: transfersOn && r.fromList,
+                      })
                     }
                   >
-                    {t("admin.approve")}
+                    {transfersOn && r.fromList ? t("admin.approveAndSend") : t("admin.approve")}
                   </Button>
                 )}
                 {r.status === "APPROVED" && (
@@ -525,9 +634,17 @@ function Payouts() {
       <ConfirmDialog
         open={!!approving}
         onOpenChange={(o) => !o && setApproving(null)}
-        title={t("admin.approvePayoutTitle")}
-        description={t("admin.approvePayoutBody", { amount: approving?.amount, name: approving?.name })}
-        confirmLabel={t("admin.approve")}
+        title={approving?.sends ? t("admin.approveAndSendTitle") : t("admin.approvePayoutTitle")}
+        description={
+          approving?.sends
+            ? t("admin.approveAndSendBody", {
+                receive: approving.receive,
+                fee: approving.fee,
+                name: approving.name,
+              })
+            : t("admin.approvePayoutBody", { amount: approving?.amount, name: approving?.name })
+        }
+        confirmLabel={approving?.sends ? t("admin.approveAndSend") : t("admin.approve")}
         cancelLabel={t("common.cancel")}
         closeLabel={t("common.close")}
         loading={act.isPending}
@@ -709,6 +826,8 @@ export function ReviewsPage() {
           status: string;
           createdAt: string;
           professional: string;
+          /** Organization sessions are rated for the organization (stage O6) */
+          organization: string | null;
           client: string;
           isAnonymous: boolean;
           reports: number;
@@ -754,7 +873,21 @@ export function ReviewsPage() {
         error={q.isError}
         onRetry={() => void q.refetch()}
         columns={[
-          { key: "pro", header: t("admin.professional"), render: (r) => r.professional },
+          {
+            key: "pro",
+            header: t("admin.reviewFor"),
+            render: (r) =>
+              r.organization ? (
+                <span>
+                  {r.organization}
+                  <span className="block text-xs text-ink-muted">
+                    {t("admin.reviewOrgMember", { name: r.professional })}
+                  </span>
+                </span>
+              ) : (
+                r.professional
+              ),
+          },
           {
             key: "rating",
             header: t("review.rating"),
@@ -799,7 +932,9 @@ export function ReviewsPage() {
                 {r.status !== "APPROVED" && (
                   <Button
                     size="sm"
-                    onClick={() => setDeciding({ id: r.id, action: "approve", name: r.professional })}
+                    onClick={() =>
+                      setDeciding({ id: r.id, action: "approve", name: r.organization ?? r.professional })
+                    }
                   >
                     {t("admin.approve")}
                   </Button>
@@ -808,7 +943,9 @@ export function ReviewsPage() {
                   <Button
                     size="sm"
                     variant="ghost"
-                    onClick={() => setDeciding({ id: r.id, action: "reject", name: r.professional })}
+                    onClick={() =>
+                      setDeciding({ id: r.id, action: "reject", name: r.organization ?? r.professional })
+                    }
                   >
                     {t("admin.reject")}
                   </Button>

@@ -3,6 +3,7 @@
 // AND server-side verify call -> amount/currency checked -> SUCCESSFUL -> booking confirmed.
 // Idempotent: the same provider event is processed once (unique idempotency key), and status changes
 // happen under a row lock, so a webhook and a verify racing each other cannot double-confirm.
+import { handlePayoutWebhook } from "../payouts/payouts.service";
 import { DISCREET_PAYMENT_DESCRIPTION, type PaymentStatus } from "@healconnect/shared";
 import { and, desc, eq, gt, inArray, lt } from "drizzle-orm";
 import { config, publicApiUrl } from "../../config";
@@ -26,6 +27,7 @@ import { logger } from "../../lib/logger";
 import { getPaymentProvider, type VerifyResult, type WebhookEvent } from "../../providers/payments";
 import { newReference, onPaymentSuccessful } from "../booking/booking.service";
 import { notify } from "../notifications/notify";
+import { handleSubscriptionReference } from "../organizations/subscriptions.service";
 
 type Payment = typeof paymentTransactions.$inferSelect;
 
@@ -270,11 +272,18 @@ export async function handleWebhook(
   const provider = getPaymentProvider(providerCode);
   const event: WebhookEvent | null = provider.parseWebhook(rawBody, headers);
   if (!event) throw new AppError(401, "BAD_SIGNATURE", "Invalid signature");
+  // A transfer to a professional or an organization (verified with Chapa before anything changes)
+  if (event.kind === "PAYOUT") {
+    await handlePayoutWebhook(event.reference);
+    return { ok: true };
+  }
   const [pay] = await db
     .select()
     .from(paymentTransactions)
     .where(eq(paymentTransactions.reference, event.reference));
   if (!pay) {
+    // Organizations' subscription payments have their own table; they are verified with the provider too
+    if (await handleSubscriptionReference(event.reference)) return { ok: true };
     logger.warn("webhook for unknown reference");
     return { ok: true }; // acknowledge so the provider stops retrying
   }
@@ -421,20 +430,34 @@ async function sendRefund(pay: Payment, req: RefundRequest, automatic: boolean):
       source: automatic ? "SYSTEM" : "ADMIN",
       payload: { amount: amt },
     });
-    // If the professional was already credited, reverse their share proportionally.
+    // A fully refunded package cannot be used for more sessions (sessions already given stay paid)
+    if (pay.clientPackageId && to === "REFUNDED")
+      await tx
+        .update(clientPackages)
+        .set({ sessionsRemaining: 0 })
+        .where(eq(clientPackages.id, pay.clientPackageId));
+    // If the professional (or organization) was already credited, reverse their share proportionally.
     if (pay.bookingId) {
       const [earned] = await tx
         .select()
         .from(earningEntries)
         .where(and(eq(earningEntries.bookingId, pay.bookingId), eq(earningEntries.type, "SESSION_EARNING")));
       if (earned) {
+        // The refunded part of the payment is taken back from the share, and from the commission on it
+        const part = (n: number) => Math.round((n * amt) / pay.amount);
+        const back = part(earned.amount);
+        const grossBack = earned.grossAmount === null ? null : part(earned.grossAmount);
         await tx
           .insert(earningEntries)
           .values({
+            // Taken back from whoever was credited: the professional or (stage O6) the organization
             professionalId: earned.professionalId,
+            organizationId: earned.organizationId,
             bookingId: pay.bookingId,
             type: "REFUND_REVERSAL",
-            amount: -Math.round((earned.amount * amt) / pay.amount),
+            amount: -back,
+            grossAmount: grossBack === null ? null : -grossBack,
+            commissionAmount: grossBack === null ? null : -(grossBack - back),
             currency: earned.currency,
             description: "Refund",
           })
@@ -597,6 +620,9 @@ export async function unlockPersonalContact(bookingId: string, clientId: string)
   if (!b || b.clientId !== clientId) throw notFound();
   if (!["CONFIRMED", "COMPLETED"].includes(b.status))
     throw forbidden("Contact details are shared after the booking is confirmed", "NOT_ALLOWED");
+  // Organization sessions stay inside HealConnect: the member's own contact details are never shared
+  if (b.organizationId)
+    throw forbidden("Contact details are not shared for organization sessions", "NOT_ALLOWED");
   const [pro] = await db.select().from(professionals).where(eq(professionals.id, b.professionalId));
   if (!pro?.allowContactUnlock)
     throw forbidden("This professional keeps contact inside HealConnect", "NOT_ALLOWED");

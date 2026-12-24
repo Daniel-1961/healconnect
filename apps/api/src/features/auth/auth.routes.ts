@@ -38,7 +38,7 @@ import {
   encryptTotpSecret,
   getMe,
   hashPassword,
-  isStaffRole,
+  needsTwoFactor,
   issueTokens,
   newTotpSecret,
   requestOtp,
@@ -139,7 +139,7 @@ authRouter.post(
     const input = parse(otpVerifySchema, req.body);
     await verifyOtp(input.phone, input.code);
     let [user] = await db.select().from(users).where(eq(users.phone, input.phone)).limit(1);
-    if (user && isStaffRole(user.role as Role))
+    if (user && needsTwoFactor(user.role as Role))
       throw unauthorized("Staff must log in with email and two-step check", "STAFF_EMAIL_LOGIN_ONLY");
     if (!user) {
       // New user: needs a nickname and consent to finish sign-up (FR-16)
@@ -241,8 +241,8 @@ authRouter.post(
     if (!user || !ok || !user.isActive || user.deletedAt)
       throw unauthorized("Email or password is not correct", "INVALID_CREDENTIALS");
 
-    const staff = isStaffRole(user.role as Role);
-    // Staff: two-factor is mandatory (FR-08). Others: only if they turned it on.
+    const staff = needsTwoFactor(user.role as Role);
+    // Staff and organization managers: two-factor is mandatory (FR-08). Others: only if they turned it on.
     if (staff && !user.twoFactorEnabled) {
       res.json({ twoFactorSetupRequired: true, ticket: signTwoFactorTicket(user.id) });
       return;
@@ -299,12 +299,12 @@ authRouter.post(
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     if (!user) throw unauthorized();
     if (user.twoFactorEnabled) throw badRequest("Two-step login is already on", "TWO_FACTOR_ALREADY_ON");
-    const { secret, otpauthUrl } = newTotpSecret(user.email ?? user.id);
+    const { secret, otpauthUrl, qr } = await newTotpSecret(user.email ?? user.id);
     await db
       .update(users)
       .set({ twoFactorSecretEncrypted: encryptTotpSecret(secret) })
       .where(eq(users.id, user.id));
-    res.json({ secret, otpauthUrl });
+    res.json({ secret, otpauthUrl, qr });
   }),
 );
 
@@ -332,7 +332,7 @@ authRouter.post(
     if (!user) {
       const [byEmail] = await db.select().from(users).where(eq(users.email, g.email)).limit(1);
       if (byEmail) {
-        if (isStaffRole(byEmail.role as Role))
+        if (needsTwoFactor(byEmail.role as Role))
           throw unauthorized("Staff must log in with email and two-step check", "STAFF_EMAIL_LOGIN_ONLY");
         [user] = await db.update(users).set({ googleId: g.sub }).where(eq(users.id, byEmail.id)).returning();
       } else {

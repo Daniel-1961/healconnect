@@ -12,7 +12,7 @@ import {
   sessions,
   verificationRecords,
 } from "../src/db/schema";
-import { createClient, createProfessional, createStaff, request, resetDb } from "./helpers";
+import { createClient, createProfessional, createStaff, request, resetDb, setPayoutAccount } from "./helpers";
 
 beforeEach(resetDb);
 
@@ -100,18 +100,16 @@ describe("verification queue (FR-10, FR-21)", () => {
       .expect(200);
     expect((await request().get("/professionals")).body.total).toBe(0);
     const c = await createClient();
-    await db
-      .insert(bookings)
-      .values({
-        clientId: c.client.id,
-        professionalId: pro.id,
-        sessionType: "VIDEO",
-        durationMinutes: 50,
-        startsAt: new Date(),
-        endsAt: new Date(),
-        status: "COMPLETED",
-        price: 1,
-      });
+    await db.insert(bookings).values({
+      clientId: c.client.id,
+      professionalId: pro.id,
+      sessionType: "VIDEO",
+      durationMinutes: 50,
+      startsAt: new Date(),
+      endsAt: new Date(),
+      status: "COMPLETED",
+      price: 1,
+    });
     await request().delete(`/admin/professionals/${pro.id}`).set("Authorization", admin.auth).expect(409);
   });
 });
@@ -160,23 +158,18 @@ describe("payments admin and payouts", () => {
       .expect(200);
     expect(csv.headers["content-type"]).toMatch(/text\/csv/);
     expect(csv.text.split("\n")[0]).toBe(
-      "reference,created_at,status,amount,refunded,currency,provider,method",
+      "reference,created_at,status,amount,refunded,currency,provider,method,commission_percent,commission,payee_share,payee",
     );
 
     const { pro, auth } = await createProfessional();
     await db
       .insert(earningEntries)
       .values({ professionalId: pro.id, type: "ADJUSTMENT", amount: 1000, currency: "ETB" });
+    await setPayoutAccount(auth);
     const p = await request()
       .post("/pro/payouts")
       .set("Authorization", auth)
-      .send({
-        amountEtb: 800,
-        method: "BANK",
-        accountName: "X Y",
-        accountNumber: "1000123456789",
-        bankName: "CBE",
-      })
+      .send({ amountEtb: 800 })
       .expect(201);
     await request()
       .post(`/admin/payouts/${p.body.id}/mark-paid`)

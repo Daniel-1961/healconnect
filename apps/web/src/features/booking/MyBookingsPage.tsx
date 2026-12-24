@@ -20,6 +20,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
+  Building2,
   CalendarDays,
   CalendarPlus,
   Clock,
@@ -30,7 +31,7 @@ import {
 } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, assetUrl } from "../../lib/api";
 import { BookingTime } from "./BookingTime";
 import { apiErrorMessage } from "../../lib/forms";
@@ -128,9 +129,9 @@ function BookingList({ scope }: { scope: "upcoming" | "past" }) {
       </div>
     );
   return (
-    <ul className="grid items-stretch gap-5 lg:grid-cols-2">
+    <ul className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
       {q.data.map((b) => (
-        <li key={b.id} className="flex">
+        <li key={b.id} className="flex min-w-0">
           <BookingCard b={b} />
         </li>
       ))}
@@ -153,7 +154,13 @@ function BookingCard({ b }: { b: BookingDto }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const toast = useToast();
-  const { openBooking } = useBookingModal();
+  const { openBooking: openProBooking } = useBookingModal();
+  const navigate = useNavigate();
+  // Stage O5: an organization booking goes back to the organization, not to the member
+  const org = b.organization ?? null;
+  const assigning = !!org && b.assignment !== "CONFIRMED";
+  const openBooking = (o: { slug: string; followUp?: boolean }) =>
+    org ? navigate(`/organizations/${org.slug}`) : openProBooking(o);
   const [cancelOpen, setCancelOpen] = React.useState(false);
   const [moveOpen, setMoveOpen] = React.useState(false);
   const [reviewOpen, setReviewOpen] = React.useState(false);
@@ -206,18 +213,30 @@ function BookingCard({ b }: { b: BookingDto }) {
       <div>
         {/* Card header */}
         <div className="flex items-start justify-between gap-3 border-b border-line bg-page/55 px-5 py-4">
-          <Link
-            to={`/professionals/${b.professional.slug}`}
-            className="group flex min-w-0 items-center gap-3.5"
-          >
-            <Avatar name={b.professional.fullName} src={assetUrl(b.professional.photoUrl)} size={48} />
-            <div className="min-w-0">
-              <p className="truncate font-bold text-navy group-hover:text-teal">{fullName}</p>
-              <p className="truncate text-xs font-medium text-ink-muted">
-                {t(`types.${b.professional.type}`)}
-              </p>
-            </div>
-          </Link>
+          {assigning ? (
+            <Link to={`/organizations/${org!.slug}`} className="group flex min-w-0 items-center gap-3.5">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-teal-soft text-teal">
+                <Building2 className="h-6 w-6" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <p className="truncate font-bold text-navy group-hover:text-teal">{org!.name}</p>
+                <p className="truncate text-xs font-medium text-ink-muted">{t("orgBooking.organization")}</p>
+              </div>
+            </Link>
+          ) : (
+            <Link
+              to={`/professionals/${b.professional.slug}`}
+              className="group flex min-w-0 items-center gap-3.5"
+            >
+              <Avatar name={b.professional.fullName} src={assetUrl(b.professional.photoUrl)} size={48} />
+              <div className="min-w-0">
+                <p className="truncate font-bold text-navy group-hover:text-teal">{fullName}</p>
+                <p className="truncate text-xs font-medium text-ink-muted">
+                  {org ? t("orgBooking.through", { name: org.name }) : t(`types.${b.professional.type}`)}
+                </p>
+              </div>
+            </Link>
+          )}
           <StatusBadge family="booking" status={b.status} t={t} className="shrink-0" />
         </div>
 
@@ -243,6 +262,11 @@ function BookingCard({ b }: { b: BookingDto }) {
             <p className="text-xs font-medium text-ink-muted">{b.client.displayName}</p>
           )}
 
+          {assigning && b.status === "CONFIRMED" && (
+            <Alert className="rounded-none border-l-4 border-l-teal" tone="info" icon={Building2}>
+              {t("orgBooking.assigning")}
+            </Alert>
+          )}
           {b.status === "PENDING_ACCEPT" && (
             <Alert className="rounded-none border-l-4 border-l-warning" tone="warning">
               {t("booking.pendingAccept")}
@@ -363,6 +387,7 @@ function BookingCard({ b }: { b: BookingDto }) {
         )}
         {b.status === "COMPLETED" && (
           <>
+            {/* Organization sessions are rated for the organization, not the member (stage O6) */}
             {!b.reviewed && (
               <Button
                 variant="secondary"
@@ -447,7 +472,11 @@ function BookingCard({ b }: { b: BookingDto }) {
         />
       )}
       {reviewOpen && b.sessionId && (
-        <ReviewDialog sessionId={b.sessionId} onClose={() => setReviewOpen(false)} />
+        <ReviewDialog
+          sessionId={b.sessionId}
+          organizationName={org?.name}
+          onClose={() => setReviewOpen(false)}
+        />
       )}
     </article>
   );

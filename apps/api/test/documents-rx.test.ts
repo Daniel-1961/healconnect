@@ -66,6 +66,54 @@ describe("documents (FR-19)", () => {
     await request().get(`/documents/${docId}/url`).set("Authorization", p.auth).expect(404);
   });
 
+  it("sharing tells the professional; asking for an opinion is flagged and told once; unsharing clears it", async () => {
+    const { c, p, b } = await bookedPair();
+    const up = await request()
+      .post("/documents")
+      .set("Authorization", c.auth)
+      .field("kind", "LAB_RESULT")
+      .attach("file", PDF, "lab.pdf")
+      .expect(201);
+    const docId = up.body.id;
+    const proNotes = () => db.select().from(notifications).where(eq(notifications.userId, p.user.id));
+
+    await request().put(`/documents/${docId}/share/${p.pro.id}`).set("Authorization", c.auth).expect(204);
+    let notes = await proNotes();
+    expect(notes.map((n) => n.event)).toEqual(["document_shared"]);
+    expect(notes[0]!.link).toBe(`/pro/bookings/${b.id}`);
+    // Sharing again changes nothing and tells nobody
+    await request().put(`/documents/${docId}/share/${p.pro.id}`).set("Authorization", c.auth).expect(204);
+    expect(await proNotes()).toHaveLength(1);
+
+    // Asking for an opinion on a file already shared
+    await request()
+      .put(`/documents/${docId}/share/${p.pro.id}`)
+      .set("Authorization", c.auth)
+      .send({ opinion: true })
+      .expect(204);
+    notes = await proNotes();
+    expect(notes.map((n) => n.event).sort()).toEqual(["document_shared", "opinion_requested"]);
+    const proList = await request()
+      .get(`/pro/clients/${c.client.id}/documents`)
+      .set("Authorization", p.auth)
+      .expect(200);
+    expect(proList.body[0].opinionRequested).toBe(true);
+    // Sharing again without asking keeps the request
+    await request().put(`/documents/${docId}/share/${p.pro.id}`).set("Authorization", c.auth).expect(204);
+    const mine = await request().get("/documents").set("Authorization", c.auth).expect(200);
+    expect(mine.body.documents[0].sharedWith[0]).toMatchObject({ id: p.pro.id, opinionRequested: true });
+    expect(await proNotes()).toHaveLength(2);
+
+    // Unsharing clears it
+    await request().delete(`/documents/${docId}/share/${p.pro.id}`).set("Authorization", c.auth).expect(204);
+    await request().put(`/documents/${docId}/share/${p.pro.id}`).set("Authorization", c.auth).expect(204);
+    const after = await request()
+      .get(`/pro/clients/${c.client.id}/documents`)
+      .set("Authorization", p.auth)
+      .expect(200);
+    expect(after.body[0].opinionRequested).toBe(false);
+  });
+
   it("cannot share with a professional the client never booked; other clients cannot see documents", async () => {
     const { c } = await bookedPair();
     const stranger = await createProfessional();

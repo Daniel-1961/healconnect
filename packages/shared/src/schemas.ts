@@ -3,7 +3,10 @@ import { z } from "zod";
 import {
   CURRENCIES,
   GENDERS,
+  LANGUAGE_CODES,
   MAIN_CONCERNS,
+  ORG_DURATIONS,
+  ORG_SESSION_TYPES,
   MIN_PAYOUT_ETB,
   PROFESSIONAL_TYPES,
   REVIEW_TAGS,
@@ -268,13 +271,126 @@ export const startPaymentSchema = z.object({
   returnUrl: z.string().url().optional(),
 });
 
+/** A payout goes to the saved payout account; only the amount is asked each time. */
 export const payoutRequestSchema = z.object({
   amountEtb: z.number().int().min(MIN_PAYOUT_ETB),
-  method: z.enum(["BANK", "TELEBIRR"]),
-  accountName: z.string().min(2).max(100),
-  accountNumber: z.string().min(4).max(40),
-  bankName: z.string().max(80).optional(),
 });
+/**
+ * The saved payout account. The bank or wallet comes from Chapa's list (GET /payout-banks), so payouts can
+ * be sent automatically. A wallet (telebirr, CBE Birr…) is the phone number; a bank is the account number.
+ */
+export const payoutAccountSchema = z.object({
+  bankCode: z.string().trim().min(1).max(20),
+  accountName: z.string().trim().min(2).max(100),
+  accountNumber: z.string().trim().min(4).max(40),
+});
+
+// ---------- Organizations (docs/organizations-plan.md, O1) ----------
+export const orgPayoutSchema = z.object({
+  method: z.enum(["BANK", "TELEBIRR"]),
+  accountName: z.string().trim().min(2).max(100),
+  accountNumber: z.string().trim().min(4).max(40),
+  bankName: z.string().trim().max(80).optional(),
+});
+/**
+ * Application details. Every field is optional while it is a draft ("save and continue later");
+ * submitting checks that the required ones are there (see orgMissing).
+ */
+export const orgDetailsSchema = z.object({
+  name: z.string().trim().min(3, "At least 3 characters").max(120).optional(),
+  description: z
+    .string()
+    .trim()
+    .min(50, "At least 50 characters")
+    .max(1500, "At most 1500 characters")
+    .optional(),
+  languages: z
+    .array(z.enum(LANGUAGE_CODES as unknown as [string, ...string[]]))
+    .min(1)
+    .max(6)
+    .optional(),
+  phone: phoneSchema.optional(),
+  email: z.string().trim().toLowerCase().email().max(120).optional(),
+  payout: orgPayoutSchema.optional(),
+});
+export type OrgDetailsInput = z.infer<typeof orgDetailsSchema>;
+
+/** Invite a professional by their login email or their profile link (…/professionals/<slug>). */
+export const orgMemberInviteSchema = z.object({ who: z.string().trim().min(3).max(300) });
+export const orgManagerInviteSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  email: z.string().trim().toLowerCase().email().max(200),
+});
+export const orgInviteAcceptSchema = z.object({
+  name: z.string().trim().min(2).max(80),
+  password: passwordSchema,
+  language: z.enum(["en", "am", "om"]).optional(),
+});
+export type OrgMemberInviteInput = z.infer<typeof orgMemberInviteSchema>;
+export type OrgManagerInviteInput = z.infer<typeof orgManagerInviteSchema>;
+export type OrgInviteAcceptInput = z.infer<typeof orgInviteAcceptSchema>;
+
+// ---------- Organization subscriptions (stage O3) ----------
+export const subscriptionPlanSchema = z.object({
+  name: z.string().trim().min(2).max(60),
+  monthlyPriceEtb: z.number().int().min(0).max(1_000_000),
+  memberLimit: z.number().int().min(1).max(1000).nullable().optional(),
+  isActive: z.boolean().optional(),
+});
+export const orgSubscriptionSettingsSchema = z.object({
+  planId: z.string().uuid().nullable(),
+  customMonthlyPriceEtb: z.number().int().min(0).max(1_000_000).nullable().optional(),
+});
+export const invoiceNoteSchema = z.object({ note: z.string().trim().min(3).max(300) });
+export type SubscriptionPlanInput = z.infer<typeof subscriptionPlanSchema>;
+export type OrgSubscriptionSettingsInput = z.infer<typeof orgSubscriptionSettingsSchema>;
+
+// ---------- Organization calendar, prices, public pages (stage O4) ----------
+export const orgShiftsSchema = z
+  .object({ shifts: z.array(weeklyHourSchema).max(28) })
+  .refine((v) => !hoursOverlap(v.shifts), { message: "Shifts on the same day overlap", path: ["shifts"] });
+export const orgClosureSchema = timeOffSchema;
+export const orgFeeSchema = z.object({
+  sessionType: z.enum(ORG_SESSION_TYPES),
+  durationMinutes: z
+    .number()
+    .int()
+    .refine((v) => (ORG_DURATIONS as readonly number[]).includes(v), "30, 50, 60 or 90 minutes"),
+  priceEtb: z.number().int().min(1, "Enter a price").max(100000),
+});
+export const orgFeesSchema = z
+  .object({ fees: z.array(orgFeeSchema).max(16) })
+  .refine((v) => new Set(v.fees.map((f) => `${f.sessionType}-${f.durationMinutes}`)).size === v.fees.length, {
+    message: "Each session type and length once",
+    path: ["fees"],
+  });
+export const orgSearchSchema = z.object({
+  q: z.string().trim().max(100).optional(),
+  language: z.string().max(50).optional(),
+  sessionType: z.string().max(60).optional(),
+  minRating: z.coerce.number().min(0).max(5).optional(),
+  sort: z.enum(["best", "price_asc", "price_desc", "rating"]).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(12),
+});
+export type OrgFeeInput = z.infer<typeof orgFeeSchema>;
+
+/** Stage O5: a client books an organization. Online only, ETB only, no codes, packages or sponsorships. */
+export const orgBookingSchema = z.object({
+  sessionType: z.enum(ORG_SESSION_TYPES),
+  durationMinutes: z.number().int(),
+  startsAt: z.string().datetime(),
+  familyMemberId: z.string().uuid().optional(),
+  shareRealName: z.boolean().default(false),
+  clientNote: z.string().max(500).optional(),
+});
+export type OrgBookingInput = z.infer<typeof orgBookingSchema>;
+/** The organization cancels: a reason is required, the client gets a full refund. */
+export const orgCancelSchema = z.object({ reason: z.string().trim().min(3).max(300) });
+export const orgReassignSchema = z.object({ professionalId: z.string().uuid() });
+/** Stage O6: the owner asks for a payout to the organization's account. */
+export const orgPayoutRequestSchema = z.object({ amountEtb: z.number().int().min(MIN_PAYOUT_ETB) });
+export const orgReviewReplySchema = z.object({ reply: z.string().trim().min(2).max(500) });
 
 // ---------- Matching (FR-15) ----------
 export const matchingAnswersSchema = z.object({

@@ -6,6 +6,7 @@
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   date,
   doublePrecision,
   index,
@@ -39,6 +40,7 @@ export const roleEnum = pgEnum("role", [
   "SUPER_ADMIN",
   "FACILITY_ADMIN",
   "SPONSOR",
+  "ORG_MANAGER", // runs an organization for its owner; not a professional
 ]);
 export const professionalTypeEnum = pgEnum("professional_type", [
   "PSYCHIATRIST",
@@ -111,6 +113,21 @@ export const documentKindEnum = pgEnum("document_kind", [
   "PRESCRIPTION",
   "LAB_RESULT",
   "OTHER",
+  // Organization application files (organizations plan, O1)
+  "ORG_LICENSE",
+  "ORG_REGISTRATION",
+  "ORG_OTHER",
+]);
+export const orgStaffRoleEnum = pgEnum("org_staff_role", ["OWNER", "MANAGER"]);
+/** Stage O5: who sees an organization booking. PROVISIONAL = a member is held for the time, not yet told. */
+export const orgAssignmentEnum = pgEnum("org_assignment", ["PROVISIONAL", "CONFIRMED"]);
+export const invoiceStatusEnum = pgEnum("invoice_status", ["OPEN", "PAID", "WAIVED"]);
+export const orgMemberStatusEnum = pgEnum("org_member_status", [
+  "INVITED",
+  "ACTIVE",
+  "DECLINED",
+  "LEFT",
+  "REMOVED",
 ]);
 export const scanStatusEnum = pgEnum("scan_status", ["PENDING", "CLEAN", "INFECTED"]);
 export const prescriptionStatusEnum = pgEnum("prescription_status", ["ISSUED", "CANCELLED"]);
@@ -136,9 +153,18 @@ export const ledgerTypeEnum = pgEnum("ledger_type", [
   "PAYOUT",
   "ADJUSTMENT",
   "REFUND_REVERSAL",
+  "SUBSCRIPTION", // stage O6: an organization's monthly invoice paid from its balance
 ]);
 export const payoutMethodEnum = pgEnum("payout_method", ["BANK", "TELEBIRR"]);
-export const payoutStatusEnum = pgEnum("payout_status", ["REQUESTED", "APPROVED", "PAID", "REJECTED"]);
+// PROCESSING: sent through Chapa, waiting for its answer. FAILED: Chapa refused it; the money went back.
+export const payoutStatusEnum = pgEnum("payout_status", [
+  "REQUESTED",
+  "APPROVED",
+  "PAID",
+  "REJECTED",
+  "PROCESSING",
+  "FAILED",
+]);
 export const contactAccessKindEnum = pgEnum("contact_access_kind", ["CLINIC", "PERSONAL"]);
 export const verificationDecisionEnum = pgEnum("verification_decision", [
   "SUBMITTED",
@@ -315,6 +341,14 @@ export const professionals = pgTable(
     rejectionReason: text(),
     // Pending changes to license or type wait here for admin review (Prompt 6)
     pendingChanges: jsonb(),
+    // The saved payout account. The number is encrypted; only the masked form is shown again.
+    payoutMethod: payoutMethodEnum(),
+    payoutAccountName: text(),
+    payoutAccountNumberMasked: text(),
+    payoutAccountNumberEncrypted: text(),
+    payoutBankName: text(),
+    payoutBankCode: text(), // Chapa's bank id, for automatic transfers
+    payoutAccountChangedAt: ts(), // automatic payouts wait 48 hours after a change
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -508,6 +542,248 @@ export const partnerFacilities = pgTable("partner_facilities", {
   createdAt: createdAt(),
 });
 
+// ======================= ORGANIZATIONS =======================
+/** Monthly subscription plans for organizations, made by the platform admin. Never deleted, only turned off. */
+export const subscriptionPlans = pgTable("subscription_plans", {
+  id: id(),
+  name: text().notNull(),
+  monthlyPriceEtb: integer().notNull(),
+  memberLimit: integer(), // null: no limit
+  isActive: boolean().notNull().default(true),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+// A licensed group practice created by a professional. Clients book the organization; it assigns its members.
+// Statuses reuse the professional ones: DRAFT -> PENDING_REVIEW -> APPROVED / NEEDS_INFO / REJECTED; SUSPENDED.
+export const organizations = pgTable(
+  "organizations",
+  {
+    id: id(),
+    slug: text().notNull().unique(),
+    name: text().notNull(),
+    description: text(),
+    languages: text()
+      .array()
+      .notNull()
+      .default(sql`'{}'`),
+    phone: text(),
+    email: text(),
+    // The professional who created it. One organization per owner.
+    ownerProfessionalId: uuid()
+      .notNull()
+      .unique()
+      .references(() => professionals.id, { onDelete: "restrict" }),
+    status: professionalStatusEnum().notNull().default("DRAFT"),
+    rejectionReason: text(), // also the admin's question when status is NEEDS_INFO, and the suspension reason
+    submittedAt: ts(),
+    approvedAt: ts(),
+    isLive: boolean().notNull().default(false),
+    // Where payouts go. The account number is stored encrypted; only the masked form is ever shown.
+    payoutMethod: payoutMethodEnum(),
+    payoutAccountName: text(),
+    payoutAccountNumberMasked: text(),
+    payoutAccountNumberEncrypted: text(),
+    payoutBankName: text(),
+    payoutBankCode: text(), // Chapa's bank id, for automatic transfers
+    payoutAccountChangedAt: ts(),
+    // Subscription: the plan the admin picked, an optional price for this organization only, the end of
+    // the last paid month, and when it was paused for not paying (null: not paused).
+    planId: uuid().references(() => subscriptionPlans.id, { onDelete: "set null" }),
+    customMonthlyPriceEtb: integer(),
+    paidUntil: ts(),
+    pausedAt: ts(),
+    liveAt: ts(), // when it last went live
+    // Stage O6: clients rate the organization (approved reviews only), like professionals' rating
+    ratingAvg: doublePrecision().notNull().default(0),
+    ratingCount: integer().notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.status)],
+);
+
+/**
+ * One month of an organization's subscription. The first invoice is created when a plan is set and its
+ * month starts when it is paid; later ones are created a week before the paid month ends.
+ */
+export const subscriptionInvoices = pgTable(
+  "subscription_invoices",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    planName: text().notNull(),
+    amountEtb: integer().notNull(),
+    status: invoiceStatusEnum().notNull().default("OPEN"),
+    isFirst: boolean().notNull().default(false),
+    periodStart: ts(), // first invoice: set when paid
+    periodEnd: ts(),
+    dueAt: ts().notNull(),
+    paidAt: ts(),
+    paidVia: text(), // CHECKOUT | ADMIN | FREE
+    note: text(), // admin: bank transfer reference, or why it was waived
+    actorUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    remindersSent: integer().notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  // One invoice per paid month: the renewal sweep cannot create the same month twice
+  (t) => [uniqueIndex().on(t.organizationId, t.periodStart), index().on(t.status, t.dueAt)],
+);
+
+/**
+ * When each member works for the organization (Addis local time), set by the owner or a manager. Separate from
+ * the member's own working hours; their bookings of any kind still block these times.
+ */
+export const organizationShifts = pgTable(
+  "organization_shifts",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    professionalId: uuid()
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    weekday: integer().notNull(), // 0 = Sunday
+    startTime: text().notNull(), // "09:00"
+    endTime: text().notNull(),
+  },
+  (t) => [index().on(t.organizationId), index().on(t.professionalId)],
+);
+
+/** Days the whole organization is closed (holidays). */
+export const organizationClosures = pgTable(
+  "organization_closures",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    startDate: date({ mode: "string" }).notNull(),
+    endDate: date({ mode: "string" }).notNull(),
+    reason: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.organizationId)],
+);
+
+/** The organization's prices. Online sessions only, in ETB. */
+export const organizationFees = pgTable(
+  "organization_fees",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    sessionType: sessionTypeEnum().notNull(),
+    durationMinutes: integer().notNull(),
+    priceEtb: integer().notNull(),
+  },
+  (t) => [uniqueIndex().on(t.organizationId, t.sessionType, t.durationMinutes)],
+);
+
+/** Checkout payments for invoices. Kept apart from client payments (payment_transactions). */
+export const subscriptionPayments = pgTable(
+  "subscription_payments",
+  {
+    id: id(),
+    invoiceId: uuid()
+      .notNull()
+      .references(() => subscriptionInvoices.id, { onDelete: "cascade" }),
+    reference: text().notNull().unique(),
+    amount: integer().notNull(),
+    currency: currencyEnum().notNull().default("ETB"),
+    status: paymentStatusEnum().notNull().default("PENDING"),
+    providerCode: providerCodeEnum().notNull(),
+    providerRef: text(),
+    methodCode: text(),
+    checkoutUrl: text(),
+    failureReason: text(),
+    verifiedAt: ts(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index().on(t.invoiceId), index().on(t.status, t.createdAt)],
+);
+
+/** Owner and managers of an organization. */
+export const organizationStaff = pgTable(
+  "organization_staff",
+  {
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: orgStaffRoleEnum().notNull(),
+    name: text(), // managers' display name; owners use their professional name
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.organizationId, t.userId] }), index().on(t.userId)],
+);
+
+/** Email invitations for managers. The link holds a token; only its hash is stored. */
+export const organizationManagerInvites = pgTable(
+  "organization_manager_invites",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    email: text().notNull(),
+    name: text().notNull(),
+    tokenHash: text().notNull().unique(),
+    invitedByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    expiresAt: ts().notNull(),
+    acceptedAt: ts(),
+    revokedAt: ts(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.organizationId)],
+);
+
+/** Professionals who work for an organization. Nobody is listed without accepting. One row per pair, reused on re-invite. */
+export const organizationMembers = pgTable(
+  "organization_members",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    professionalId: uuid()
+      .notNull()
+      .references(() => professionals.id, { onDelete: "cascade" }),
+    status: orgMemberStatusEnum().notNull().default("INVITED"),
+    invitedByUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    invitedAt: ts().notNull().defaultNow(),
+    respondedAt: ts(), // accepted or declined
+    endedAt: ts(), // left or removed
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [uniqueIndex().on(t.organizationId, t.professionalId), index().on(t.professionalId)],
+);
+
+/** Every review decision on an organization, newest first in the admin console. */
+export const organizationVerificationRecords = pgTable(
+  "organization_verification_records",
+  {
+    id: id(),
+    organizationId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    actorUserId: uuid().references(() => users.id, { onDelete: "set null" }),
+    decision: verificationDecisionEnum().notNull(),
+    reason: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [index().on(t.organizationId)],
+);
+
 // ======================= SPONSORED (Phase 3) — declared early, bookings reference it =======================
 export const sponsors = pgTable("sponsors", {
   id: id(),
@@ -640,7 +916,18 @@ export const bookings = pgTable(
     // Full fee = price (paid by the client) + sponsorAmount + discountAmount. Earnings use the full fee.
     sponsorAmount: integer().notNull().default(0),
     discountAmount: integer().notNull().default(0),
+    // A package session: its part of the package price, paid in advance (price stays 0 for the client).
+    packageValue: integer().notNull().default(0),
+    // The split of the full fee, fixed when the booking is made: HealConnect's commission and what the
+    // professional (or organization) is credited when the session is given.
+    commissionAmount: integer().notNull().default(0),
+    payeeAmount: integer().notNull().default(0),
     createdByAgentId: uuid(),
+    // Stage O5: booked with an organization. professionalId is the member held for (or confirmed to) the time.
+    organizationId: uuid().references(() => organizations.id),
+    assignmentStatus: orgAssignmentEnum(),
+    assignDeadline: ts(),
+    assignedBy: uuid(), // the owner or manager who confirmed or moved it; null when automatic
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -648,6 +935,8 @@ export const bookings = pgTable(
     index().on(t.clientId, t.startsAt),
     index().on(t.professionalId, t.startsAt),
     index().on(t.status, t.holdExpiresAt),
+    index().on(t.organizationId, t.startsAt),
+    index().on(t.assignmentStatus, t.assignDeadline),
   ],
 );
 
@@ -755,6 +1044,7 @@ export const documents = pgTable(
     id: id(),
     ownerClientId: uuid().references(() => clients.id, { onDelete: "cascade" }),
     ownerProfessionalId: uuid().references(() => professionals.id, { onDelete: "cascade" }),
+    ownerOrganizationId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
     kind: documentKindEnum().notNull(),
     fileName: text().notNull(),
     mimeType: text().notNull(),
@@ -764,7 +1054,7 @@ export const documents = pgTable(
     createdAt: createdAt(),
     deletedAt: ts(),
   },
-  (t) => [index().on(t.ownerClientId), index().on(t.ownerProfessionalId)],
+  (t) => [index().on(t.ownerClientId), index().on(t.ownerProfessionalId), index().on(t.ownerOrganizationId)],
 );
 
 export const documentPermissions = pgTable(
@@ -779,6 +1069,8 @@ export const documentPermissions = pgTable(
       .references(() => professionals.id, { onDelete: "cascade" }),
     grantedAt: createdAt(),
     revokedAt: ts(),
+    // The client asked this professional for their opinion on the document (second opinion, FR-19)
+    opinionRequested: boolean().notNull().default(false),
   },
   (t) => [uniqueIndex().on(t.documentId, t.professionalId)],
 );
@@ -812,9 +1104,12 @@ export const reviews = pgTable(
     clientId: uuid()
       .notNull()
       .references(() => clients.id, { onDelete: "cascade" }),
+    // For an organization session: the member who gave it, kept for moderation only and never shown
     professionalId: uuid()
       .notNull()
       .references(() => professionals.id, { onDelete: "cascade" }),
+    // Stage O6: set for organization sessions; the rating then counts for the organization, not the member
+    organizationId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
     rating: integer().notNull(),
     text: text(),
     tags: text()
@@ -991,43 +1286,69 @@ export const refundRequests = pgTable(
   (t) => [index().on(t.status)],
 );
 
-export const payouts = pgTable("payouts", {
-  id: id(),
-  professionalId: uuid()
-    .notNull()
-    .references(() => professionals.id, { onDelete: "cascade" }),
-  amount: integer().notNull(),
-  currency: currencyEnum().notNull().default("ETB"),
-  method: payoutMethodEnum().notNull(),
-  accountName: text().notNull(),
-  accountNumberMasked: text().notNull(),
-  accountNumberEncrypted: text().notNull(), // encrypted
-  bankName: text(),
-  status: payoutStatusEnum().notNull().default("REQUESTED"),
-  decidedBy: uuid(),
-  decidedAt: ts(),
-  paidAt: ts(),
-  rejectReason: text(),
-  createdAt: createdAt(),
-});
+export const payouts = pgTable(
+  "payouts",
+  {
+    id: id(),
+    // Paid to a professional or (stage O6) to an organization: exactly one of the two
+    professionalId: uuid().references(() => professionals.id, { onDelete: "cascade" }),
+    organizationId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
+    amount: integer().notNull(),
+    currency: currencyEnum().notNull().default("ETB"),
+    method: payoutMethodEnum().notNull(),
+    accountName: text().notNull(),
+    accountNumberMasked: text().notNull(),
+    accountNumberEncrypted: text().notNull(), // encrypted
+    bankName: text(),
+    bankCode: text(), // Chapa's bank id; without it the payout can only be sent by hand
+    // The transfer fee comes out of the amount: the payee receives amount - feeAmount
+    feePercent: doublePrecision().notNull().default(0),
+    feeAmount: integer().notNull().default(0),
+    automatic: boolean().notNull().default(false), // sent without an admin (under the daily limit)
+    providerReference: text(), // our reference at Chapa, for verifying the transfer
+    failureReason: text(),
+    sentAt: ts(),
+    status: payoutStatusEnum().notNull().default("REQUESTED"),
+    decidedBy: uuid(),
+    decidedAt: ts(),
+    paidAt: ts(),
+    rejectReason: text(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check("payouts_one_payee", sql`num_nonnulls(${t.professionalId}, ${t.organizationId}) = 1`),
+    index().on(t.organizationId),
+  ],
+);
 
-/** Earnings ledger: balance = sum(amount) per professional and currency. */
+/** Earnings ledger: balance = sum(amount) per professional (or organization) and currency. */
 export const earningEntries = pgTable(
   "earning_entries",
   {
     id: id(),
-    professionalId: uuid()
-      .notNull()
-      .references(() => professionals.id, { onDelete: "cascade" }),
+    // A professional's or (stage O6) an organization's ledger: exactly one of the two
+    professionalId: uuid().references(() => professionals.id, { onDelete: "cascade" }),
+    organizationId: uuid().references(() => organizations.id, { onDelete: "cascade" }),
     bookingId: uuid().references(() => bookings.id),
     payoutId: uuid().references(() => payouts.id),
+    invoiceId: uuid().references(() => subscriptionInvoices.id), // SUBSCRIPTION lines
     type: ledgerTypeEnum().notNull(),
     amount: integer().notNull(), // signed
     currency: currencyEnum().notNull(),
+    // Session lines (and their refund reversals): the session fee and HealConnect's commission on it.
+    // amount = grossAmount - commissionAmount.
+    grossAmount: integer(),
+    commissionAmount: integer(),
     description: text(),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex().on(t.bookingId, t.type), index().on(t.professionalId, t.createdAt)],
+  (t) => [
+    uniqueIndex().on(t.bookingId, t.type),
+    index().on(t.professionalId, t.createdAt),
+    index().on(t.organizationId, t.createdAt),
+    uniqueIndex().on(t.invoiceId),
+    check("earning_entries_one_owner", sql`num_nonnulls(${t.professionalId}, ${t.organizationId}) = 1`),
+  ],
 );
 
 /** Every contact unlock is recorded (section 5). */

@@ -5,9 +5,13 @@ export interface CancellationPolicy {
   maxReschedules: number;
 }
 
-export const DEFAULT_POLICY: CancellationPolicy = { fullRefundHours: 24, halfRefundHours: 4, maxReschedules: 2 };
+export const DEFAULT_POLICY: CancellationPolicy = {
+  fullRefundHours: 24,
+  halfRefundHours: 4,
+  maxReschedules: 2,
+};
 
-export type CancelledBy = "CLIENT" | "PROFESSIONAL" | "SYSTEM" | "ADMIN";
+export type CancelledBy = "CLIENT" | "PROFESSIONAL" | "SYSTEM" | "ADMIN" | "ORGANIZATION";
 
 /** Percent of the paid amount returned when a booking is cancelled. */
 export function refundPercent(startsAt: Date, now: Date, by: CancelledBy, policy = DEFAULT_POLICY): number {
@@ -24,11 +28,25 @@ export function refundAmount(paid: number, percent: number): number {
 }
 
 /** Client can move a booking if it is far enough ahead and has not been moved too often. */
-export function canReschedule(startsAt: Date, now: Date, rescheduleCount: number, policy = DEFAULT_POLICY): boolean {
-  return rescheduleCount < policy.maxReschedules && (startsAt.getTime() - now.getTime()) / 3_600_000 >= policy.fullRefundHours;
+export function canReschedule(
+  startsAt: Date,
+  now: Date,
+  rescheduleCount: number,
+  policy = DEFAULT_POLICY,
+): boolean {
+  return (
+    rescheduleCount < policy.maxReschedules &&
+    (startsAt.getTime() - now.getTime()) / 3_600_000 >= policy.fullRefundHours
+  );
+}
+
+/** HealConnect's commission and the professional's (or organization's) share of a fee. They add up to the fee. */
+export function feeSplit(fee: number, commissionPercent: number) {
+  const commission = Math.round((fee * commissionPercent) / 100);
+  return { commission, payee: fee - commission };
 }
 
 /** Professional's share after platform commission. */
 export function professionalShare(price: number, commissionPercent: number): number {
-  return price - Math.round((price * commissionPercent) / 100);
+  return feeSplit(price, commissionPercent).payee;
 }

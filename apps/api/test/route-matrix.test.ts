@@ -45,11 +45,14 @@ const PUBLIC = [
   /^\/verify\/prescriptions\//,
   /^\/files\//, // signed, expiring tokens
   /^\/payments\/webhook\//, // signature checked
+  /^\/payments\/chapa\/transfer-approval$/, // Chapa asks before each transfer; signature and payout checked
   /^\/payments\/mock\//, // dev mock checkout only
   /^\/voice\/webhook$/, // signature checked
   /^\/features$/,
   /^\/matching\/questions$/,
   /^\/dev\//, // development helpers, disabled in production
+  /^\/org-invites\//, // manager invitation links: the token is the key
+  /^\/organizations(\/[^/]+(\/(slots|reviews))?)?$/, // list, public page, free times and reviews; booking needs a client login
 ];
 const isPublic = (r: Route) => PUBLIC.some((re) => re.test(r.path));
 const fill = (p: string) =>
@@ -102,10 +105,10 @@ describe("route permission matrix (Prompt 23)", () => {
     expect(leaks).toEqual([]);
   });
 
-  it("client tokens never reach professional routes", async () => {
+  it("client tokens never reach professional or organization-owner routes", async () => {
     const c = await createClient();
     const leaks: string[] = [];
-    for (const r of routes.filter((x) => /^\/pro\//.test(x.path))) {
+    for (const r of routes.filter((x) => /^\/(pro|org)(\/|$)/.test(x.path))) {
       const res = await send(r, c.auth);
       if (![403, 404].includes(res.status))
         leaks.push(`${r.method.toUpperCase()} ${r.path} -> ${res.status}`);

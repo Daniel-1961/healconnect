@@ -8,7 +8,7 @@ import {
   SLOT_HOLD_MINUTES,
   type Role,
 } from "@healconnect/shared";
-import { and, desc, eq, gt, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { config } from "../../config";
 import { db, type Tx } from "../../db";
 import {
@@ -36,9 +36,16 @@ import { notify } from "../notifications/notify";
 import { sessionCompletedForCarePlan } from "../careplans/careplans.service";
 import { loadScheduleData } from "../scheduling/schedule-data";
 import { addDays, addisDateOf, isValidSlot } from "../scheduling/slots";
-import { type CancelledBy, canReschedule, professionalShare, refundAmount, refundPercent } from "./policy";
+import { type CancelledBy, canReschedule, feeSplit, refundAmount, refundPercent } from "./policy";
 import { processRefund, reconcileBookingPayments } from "../payments/payment.service";
 import { fullFee, normalizeCode, priceFunding, releaseFunding, reserveFunding } from "../sponsors/funding";
+import {
+  afterOrgPaid,
+  orgPaidState,
+  reclaimOrgSlot,
+  rescheduleOrgBooking,
+  tellOrgClientCancelled,
+} from "../organizations/org-booking.service";
 
 export const ACTIVE_STATUSES = ["HELD", "PENDING_ACCEPT", "CONFIRMED"] as const;
 export const HOLD_EXPIRED_REASON = "Payment not completed in time";
@@ -92,6 +99,8 @@ async function followUpEligible(
         eq(bookings.status, "COMPLETED"),
         gte(bookings.endsAt, since),
         sql`${bookings.kind} <> 'FOLLOW_UP'`,
+        // Organization sessions are the organization's clients, not the member's (stage O5)
+        isNull(bookings.organizationId),
       ),
     )
     .orderBy(desc(bookings.endsAt))
@@ -249,6 +258,8 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
   let kind: Booking["kind"] = "STANDARD";
   let followUpOfId: string | null = null;
   let clientPackageId: string | null = null;
+  let packageValue = 0;
+  let packageCurrency: "ETB" | "USD" | null = null;
   if (input.isFollowUp) {
     const prev = await followUpEligible(clientId, pro.id, pro.freeFollowUpDays);
     if (!prev)
@@ -269,6 +280,11 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
     price = 0;
     kind = "PACKAGE";
     clientPackageId = cp.cp.id;
+    // The client paid for the whole package up front: this session carries its part of that payment,
+    // so the professional is credited for it like a paid session.
+    const prepaid = await packageSessionValue(cp.cp.id, cp.pkg.sessionCount, cp.cp.sessionsRemaining);
+    packageValue = prepaid.value;
+    packageCurrency = prepaid.currency;
   }
   // CON-06: a missing price (0) never means "free". Free sessions are only follow-ups, packages and sponsorships.
   if (kind === "STANDARD" && price <= 0)
@@ -326,6 +342,8 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
   const endsAt = new Date(startsAt.getTime() + input.durationMinutes * 60_000);
   const commission = await getCommissionPercent();
   const free = price === 0;
+  const currency = packageCurrency ?? input.currency; // a package session is in the package's currency
+  const split = feeSplit(price + funding.sponsorAmount + funding.discountAmount + packageValue, commission);
 
   try {
     const booking = await db.transaction(async (tx) => {
@@ -342,8 +360,11 @@ export async function createBooking(clientId: string, input: CreateBookingInput)
           endsAt,
           status: "HELD",
           price,
-          currency: input.currency,
+          currency,
           commissionPercent: commission,
+          packageValue,
+          commissionAmount: split.commission,
+          payeeAmount: split.payee,
           holdExpiresAt: free ? null : new Date(Date.now() + SLOT_HOLD_MINUTES * 60_000),
           shareRealName: input.shareRealName,
           clientNote: encryptText(input.clientNote), // may hold health details: encrypted at rest
@@ -447,7 +468,25 @@ export async function onPaymentSuccessful(bookingId: string, free = false): Prom
     }
     // Hold expired and slot released? Try to claim it again.
     const [slot] = await tx.select().from(timeSlots).where(eq(timeSlots.bookingId, b.id));
-    if (!slot) {
+    let memberId = b.professionalId;
+    if (!slot && b.organizationId) {
+      // Organization booking: any member who is still free can take it
+      const m = await reclaimOrgSlot(tx, b);
+      if (!m) {
+        const [u] = await tx
+          .update(bookings)
+          .set({
+            status: "REFUNDED",
+            cancelledAt: new Date(),
+            cancelledBy: null,
+            cancelReason: "Paid after the hold ended; time was taken",
+          })
+          .where(eq(bookings.id, b.id))
+          .returning();
+        return { booking: u!, changed: true, lostSlot: true };
+      }
+      memberId = m;
+    } else if (!slot) {
       try {
         await tx.transaction(async (sp) => {
           await sp.insert(timeSlots).values({
@@ -476,6 +515,24 @@ export async function onPaymentSuccessful(bookingId: string, free = false): Prom
       .select({ instantBooking: professionals.instantBooking })
       .from(professionals)
       .where(eq(professionals.id, b.professionalId));
+    if (b.organizationId) {
+      // Paid: confirmed for the client. The member is confirmed now (close to the start) or by the staff.
+      const [u] = await tx
+        .update(bookings)
+        .set({
+          status: "CONFIRMED",
+          confirmedAt: new Date(),
+          professionalId: memberId,
+          ...orgPaidState(b),
+          holdExpiresAt: null,
+          cancelledAt: null,
+          cancelReason: null,
+        })
+        .where(eq(bookings.id, b.id))
+        .returning();
+      await ensureSession(tx, b.id);
+      return { booking: u!, changed: true, lostSlot: false };
+    }
     const instant =
       free ||
       b.kind === "FOLLOW_UP" ||
@@ -506,6 +563,9 @@ export async function onPaymentSuccessful(bookingId: string, free = false): Prom
     await cancelJob(`hold-${b.id}`);
     if (result.lostSlot) {
       await refundBookingPayment(b, 100, "Time no longer available", null);
+    } else if (b.status === "CONFIRMED" && b.organizationId) {
+      await afterOrgPaid(b);
+      await scheduleBookingJobs(b);
     } else if (b.status === "CONFIRMED") {
       await afterConfirmed(b);
     } else if (b.status === "PENDING_ACCEPT") {
@@ -649,19 +709,8 @@ export async function completeBooking(
       .update(sessions)
       .set({ status: "ENDED", endedAt: sql`coalesce(${sessions.endedAt}, now())` })
       .where(eq(sessions.bookingId, b.id));
-    if (fullFee(b) > 0) {
-      await tx
-        .insert(earningEntries)
-        .values({
-          professionalId: b.professionalId,
-          bookingId: b.id,
-          type: "SESSION_EARNING",
-          amount: professionalShare(fullFee(b), b.commissionPercent),
-          currency: b.currency,
-          description: "Session earning",
-        })
-        .onConflictDoNothing();
-    }
+    if (fullFee(b) > 0)
+      await tx.insert(earningEntries).values(sessionEarning(b, "Session earning")).onConflictDoNothing();
   });
   // A session in an active care plan counts as that plan's next session step. The old "free follow-up"
   // notification is no longer sent: the professional's care plan tells the client what comes next.
@@ -696,6 +745,9 @@ export async function cancelBooking(
     throw badRequest("This booking can no longer be cancelled", "NOT_CANCELLABLE");
   if (by === "CLIENT" && b.startsAt <= new Date())
     throw badRequest("This session has already started", "NOT_CANCELLABLE");
+  // The organization cancels its own bookings; the member cannot (stage O5)
+  if (by === "PROFESSIONAL" && b.organizationId)
+    throw forbidden("Ask the organization to cancel this session", "ORG_BOOKING");
 
   const percent = b.status === "HELD" ? 0 : refundPercent(b.startsAt, new Date(), by, policy);
   const fullRefundStatus = by !== "CLIENT" && b.status !== "HELD" && b.price > 0;
@@ -704,6 +756,7 @@ export async function cancelBooking(
     PROFESSIONAL: "PROFESSIONAL",
     ADMIN: "ADMIN",
     SYSTEM: null,
+    ORGANIZATION: "ORG_MANAGER",
   };
   const updated = await db.transaction(async (tx) => {
     const [cur] = await tx.select().from(bookings).where(eq(bookings.id, b.id)).for("update");
@@ -735,6 +788,7 @@ export async function cancelBooking(
   });
   await cancelJob(`hold-${b.id}`);
   await cancelJob(`accept-${b.id}`);
+  await cancelJob(`assign-${b.id}`);
   const refunded =
     b.status === "HELD"
       ? 0
@@ -749,9 +803,15 @@ export async function cancelBooking(
         { date: b.startsAt },
         `/bookings`,
       );
+    else if (by === "CLIENT" && b.organizationId) await tellOrgClientCancelled(b);
     else if (by === "CLIENT")
       await notify(await proUserId(b.professionalId), "cancelled", { date: b.startsAt }, `/pro/bookings`);
-    else await notify(clientUser, "cancelled", { date: b.startsAt }, `/bookings`);
+    else {
+      await notify(clientUser, "cancelled", { date: b.startsAt }, `/bookings`);
+      // Cancelled by the organization: a member who had been told about it is told too
+      if (b.organizationId && b.assignmentStatus === "CONFIRMED")
+        await notify(await proUserId(b.professionalId), "cancelled", { date: b.startsAt }, `/pro/bookings`);
+    }
   }
   return { booking: updated, refundPercent: percent, refundedAmount: refunded };
 }
@@ -768,6 +828,12 @@ export async function rescheduleBooking(
     throw badRequest("Only confirmed bookings can be moved", "NOT_RESCHEDULABLE");
   if (by === "CLIENT" && !canReschedule(b.startsAt, new Date(), b.rescheduleCount, policy)) {
     throw badRequest("You can change the time up to 24 hours before, at most twice", "NOT_RESCHEDULABLE");
+  }
+  if (b.organizationId) {
+    if (by === "PROFESSIONAL") throw forbidden("Ask the organization to move this session", "ORG_BOOKING");
+    const u = await rescheduleOrgBooking(b, newStart);
+    await scheduleBookingJobs(u);
+    return u;
   }
   await assertValidSlot(b.professionalId, newStart, b.durationMinutes, b.id, b.facilityId ?? undefined);
   const newEnd = new Date(newStart.getTime() + b.durationMinutes * 60_000);
@@ -830,20 +896,56 @@ export async function markNoShow(bookingId: string, professionalId: string) {
     await tx.update(bookings).set({ status: "NO_SHOW" }).where(eq(bookings.id, b.id));
     await tx.delete(timeSlots).where(eq(timeSlots.bookingId, b.id));
     // Client missed a paid session: the professional is still paid (no refund under the policy).
-    if (fullFee(b) > 0) {
-      await tx
-        .insert(earningEntries)
-        .values({
-          professionalId: b.professionalId,
-          bookingId: b.id,
-          type: "SESSION_EARNING",
-          amount: professionalShare(fullFee(b), b.commissionPercent),
-          currency: b.currency,
-          description: "Missed session",
-        })
-        .onConflictDoNothing();
-    }
+    if (fullFee(b) > 0)
+      await tx.insert(earningEntries).values(sessionEarning(b, "Missed session")).onConflictDoNothing();
   });
+}
+
+/**
+ * The ledger line for a finished (or missed) paid session: the fee minus the platform commission. An organization
+ * session is paid to the organization (stage O6); the member who gave it earns nothing on HealConnect.
+ */
+function sessionEarning(b: Booking, description: string) {
+  const gross = fullFee(b);
+  const { commission, payee } = feeSplit(gross, b.commissionPercent);
+  return {
+    professionalId: b.organizationId ? null : b.professionalId,
+    organizationId: b.organizationId ?? null,
+    bookingId: b.id,
+    type: "SESSION_EARNING" as const,
+    amount: payee,
+    grossAmount: gross,
+    commissionAmount: commission,
+    currency: b.currency,
+    description,
+  };
+}
+
+/**
+ * One session's part of a paid package. The price is shared evenly; the last session also takes what the
+ * division leaves (1,000 for 3 sessions: 333 + 333 + 334), so the sessions add up to what the client paid.
+ */
+async function packageSessionValue(clientPackageId: string, sessionCount: number, sessionsRemaining: number) {
+  const [pay] = await db
+    .select({
+      amount: paymentTransactions.amount,
+      refunded: paymentTransactions.refundedAmount,
+      currency: paymentTransactions.currency,
+    })
+    .from(paymentTransactions)
+    .where(
+      and(
+        eq(paymentTransactions.clientPackageId, clientPackageId),
+        inArray(paymentTransactions.status, ["SUCCESSFUL", "PARTIALLY_REFUNDED"]),
+      ),
+    )
+    .orderBy(desc(paymentTransactions.createdAt))
+    .limit(1);
+  if (!pay || sessionCount <= 0) return { value: 0, currency: null };
+  const paid = Math.max(0, pay.amount - pay.refunded);
+  const each = Math.floor(paid / sessionCount);
+  const value = sessionsRemaining <= 1 ? paid - each * (sessionCount - 1) : each;
+  return { value: Math.max(0, value), currency: pay.currency };
 }
 
 /** Safety net run every 30 seconds by the worker. */

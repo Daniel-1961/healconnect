@@ -8,6 +8,7 @@ import bcrypt from "bcryptjs";
 import { sql } from "drizzle-orm";
 import { db, pool } from "./index";
 import * as s from "./schema";
+import { seedOrganizations } from "./seed-organizations";
 
 if (process.env.NODE_ENV === "production") throw new Error("Do not seed production");
 
@@ -505,6 +506,7 @@ async function main() {
 
   // ---- Professionals ----
   const proIds: string[] = [];
+  const proUserIds: string[] = [];
   for (const [i, [fullName, gender, type, city, langs, specs, years, title]] of PROS.entries()) {
     const n = i + 1;
     const [u] = await db
@@ -517,6 +519,7 @@ async function main() {
         language: langs[0] === "om" ? "om" : langs[0] === "en" ? "en" : "am",
       })
       .returning();
+    proUserIds.push(u!.id);
 
     const isPsych = type === "PSYCHIATRIST";
     const base = isPsych
@@ -722,21 +725,29 @@ async function main() {
     .insert(s.familyMembers)
     .values({ clientId: clientIds[1]!, name: "Mom", relationship: "PARENT", birthYear: 1962 });
 
-  // ---- Sample bookings: past completed + upcoming confirmed ----
+  // ---- Sample bookings: past completed + upcoming confirmed (plus 1 demo session 20 min from now) ----
   const now = Date.now();
   const hour = 3600000;
-  const sample: { c: number; p: number; offsetH: number; status: "COMPLETED" | "CONFIRMED" }[] = [
+  const sample: {
+    c: number;
+    p: number;
+    offsetH: number;
+    status: "COMPLETED" | "CONFIRMED";
+    exactOffsetMin?: number;
+  }[] = [
     { c: 0, p: 0, offsetH: -24 * 7, status: "COMPLETED" },
     { c: 0, p: 0, offsetH: 24 * 2 + 3, status: "CONFIRMED" },
     { c: 1, p: 2, offsetH: -24 * 3, status: "COMPLETED" },
     { c: 2, p: 5, offsetH: 24 + 5, status: "CONFIRMED" },
     { c: 6, p: 9, offsetH: 24 * 3 + 2, status: "CONFIRMED" },
     { c: 3, p: 8, offsetH: -24 * 10, status: "COMPLETED" },
+    { c: 0, p: 2, offsetH: 0, exactOffsetMin: 20, status: "CONFIRMED" },
   ];
   for (const b of sample) {
-    // Align to the top of the hour, at 10:00 Addis (07:00 UTC)
-    const d = new Date(now + b.offsetH * hour);
-    d.setUTCHours(7, 0, 0, 0);
+    // Align sample dates to 10:00 Addis (07:00 UTC), unless an exact demo offset is given
+    const d =
+      b.exactOffsetMin != null ? new Date(now + b.exactOffsetMin * 60_000) : new Date(now + b.offsetH * hour);
+    if (b.exactOffsetMin == null) d.setUTCHours(7, 0, 0, 0);
     const proId = proIds[b.p]!;
     const [fee] = await db
       .select()
@@ -963,9 +974,17 @@ async function main() {
     },
   ]);
 
+  await seedOrganizations({
+    adminId: admin!.id,
+    proIds,
+    proUserIds,
+    clientIds,
+    passwordHash,
+  });
+
   console.warn(`Seeded ${PROS.length} professionals, ${CLIENTS.length} clients, ${sample.length} bookings.`);
   console.warn(
-    `Logins (password ${PASSWORD}): admin@healconnect.et, agent@healconnect.et, pro1@healconnect.et, client1@example.com`,
+    `Logins (password ${PASSWORD}): admin@healconnect.et, agent@healconnect.et, orgmanager1@healconnect.et, pro1@healconnect.et, client1@example.com`,
   );
 }
 

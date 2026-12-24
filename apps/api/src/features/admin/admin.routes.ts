@@ -11,6 +11,7 @@ import {
   crisisLines,
   documents,
   earningEntries,
+  organizations,
   payouts,
   professionals,
   refundRequests,
@@ -33,7 +34,9 @@ import { hashPassword } from "../auth/auth.service";
 import { notify } from "../notifications/notify";
 import { processRefund, retryRefund } from "../payments/payment.service";
 import { completeness, loadPro, refreshPriceIndex } from "../pro/pro.service";
-import { refreshRating } from "../reviews/reviews.service";
+import { getPayoutSettings, sendPayout } from "../payouts/payouts.service";
+import { refreshOrgRating, refreshRating } from "../reviews/reviews.service";
+import { orgStaffUserIds } from "../organizations/org-booking.service";
 import { onboardingSchema } from "@healconnect/shared";
 import { saveOnboarding } from "../pro/pro.service";
 import { licenses } from "../../db/schema";
@@ -72,6 +75,7 @@ adminRouter.get(
       tickets,
       crisisTickets,
       daily,
+      split,
     ] = await Promise.all([
       db.select({ n: count() }).from(professionals),
       db
@@ -155,7 +159,23 @@ adminRouter.get(
           (SELECT count(*)::int FROM ${bookings} b WHERE (b.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date = d::date AND b.status IN ('CONFIRMED','COMPLETED','PENDING_ACCEPT')) AS bookings,
           (SELECT coalesce(sum(p.amount - p.refunded_amount),0)::int FROM ${paymentTransactions} p WHERE (p.created_at AT TIME ZONE 'Africa/Addis_Ababa')::date = d::date AND p.status IN ('SUCCESSFUL','PARTIALLY_REFUNDED') AND p.currency = 'ETB') AS revenue
         FROM generate_series((now() AT TIME ZONE 'Africa/Addis_Ababa')::date - 13, (now() AT TIME ZONE 'Africa/Addis_Ababa')::date, '1 day') d`),
+      // Sessions given in the last 30 days (refunds taken off): HealConnect's commission and what was credited
+      db
+        .select({
+          currency: earningEntries.currency,
+          commission: sql<number>`coalesce(sum(${earningEntries.commissionAmount}),0)::int`,
+          credited: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int`,
+        })
+        .from(earningEntries)
+        .where(
+          and(
+            inArray(earningEntries.type, ["SESSION_EARNING", "REFUND_REVERSAL"]),
+            gte(earningEntries.createdAt, monthStart),
+          ),
+        )
+        .groupBy(earningEntries.currency),
     ]);
+    const splitOf = (c: "ETB" | "USD") => split.find((r) => r.currency === c);
     res.json({
       professionals: {
         total: n(pros),
@@ -169,6 +189,8 @@ adminRouter.get(
         ETB: revenue.find((r) => r.currency === "ETB")?.total ?? 0,
         USD: revenue.find((r) => r.currency === "USD")?.total ?? 0,
       },
+      commission30d: { ETB: splitOf("ETB")?.commission ?? 0, USD: splitOf("USD")?.commission ?? 0 },
+      credited30d: { ETB: splitOf("ETB")?.credited ?? 0, USD: splitOf("USD")?.credited ?? 0 },
       failedOrPendingPayments7d: n(failed),
       newClients7d: n(newClients),
       openTickets: n(tickets),
@@ -404,6 +426,15 @@ adminRouter.delete(
       throw conflict("This professional has bookings. Deactivate the profile instead.", "HAS_BOOKINGS");
     const [p] = await db.select().from(professionals).where(eq(professionals.id, req.params.id!));
     if (!p) throw notFound();
+    const [org] = await db
+      .select({ id: organizations.id })
+      .from(organizations)
+      .where(eq(organizations.ownerProfessionalId, p.id));
+    if (org)
+      throw conflict(
+        "This professional owns an organization. Deactivate the profile instead.",
+        "HAS_ORGANIZATION",
+      );
     await db.delete(users).where(eq(users.id, p.userId));
     await audit(req, "professional.delete", "professional", p.id);
     res.status(204).end();
@@ -447,6 +478,12 @@ const paymentCols = {
   bookingId: paymentTransactions.bookingId,
   createdAt: paymentTransactions.createdAt,
   clientNickname: clients.nickname,
+  // The split of the session fee (fixed at booking). Package payments are split per session when given.
+  isPackage: sql<boolean>`${paymentTransactions.clientPackageId} is not null`,
+  commissionPercent: bookings.commissionPercent,
+  commissionAmount: bookings.commissionAmount,
+  payeeAmount: bookings.payeeAmount,
+  payeeIsOrganization: sql<boolean>`${bookings.organizationId} is not null`,
 };
 
 adminRouter.get(
@@ -458,6 +495,7 @@ adminRouter.get(
       .select(paymentCols)
       .from(paymentTransactions)
       .innerJoin(clients, eq(clients.id, paymentTransactions.clientId))
+      .leftJoin(bookings, eq(bookings.id, paymentTransactions.bookingId))
       .where(where)
       .orderBy(desc(paymentTransactions.createdAt))
       .limit(f.pageSize)
@@ -478,6 +516,7 @@ adminRouter.get(
       .select(paymentCols)
       .from(paymentTransactions)
       .innerJoin(clients, eq(clients.id, paymentTransactions.clientId))
+      .leftJoin(bookings, eq(bookings.id, paymentTransactions.bookingId))
       .where(paymentWhere(f))
       .orderBy(desc(paymentTransactions.createdAt))
       .limit(50_000);
@@ -494,9 +533,32 @@ adminRouter.get(
       "currency",
       "provider",
       "method",
+      "commission_percent",
+      "commission",
+      "payee_share",
+      "payee",
     ];
     const lines = rows.map((r) =>
-      [r.reference, r.createdAt, r.status, r.amount, r.refundedAmount, r.currency, r.provider, r.method]
+      [
+        r.reference,
+        r.createdAt,
+        r.status,
+        r.amount,
+        r.refundedAmount,
+        r.currency,
+        r.provider,
+        r.method,
+        r.isPackage ? "" : (r.commissionPercent ?? ""),
+        r.isPackage ? "" : (r.commissionAmount ?? ""),
+        r.isPackage ? "" : (r.payeeAmount ?? ""),
+        r.isPackage
+          ? "package (split per session)"
+          : r.bookingId
+            ? r.payeeIsOrganization
+              ? "organization"
+              : "professional"
+            : "",
+      ]
         .map(esc)
         .join(","),
     );
@@ -596,10 +658,20 @@ adminRouter.get(
         bankName: payouts.bankName,
         status: payouts.status,
         createdAt: payouts.createdAt,
-        professional: professionals.fullName,
+        feeAmount: payouts.feeAmount,
+        feePercent: payouts.feePercent,
+        automatic: payouts.automatic,
+        failureReason: payouts.failureReason,
+        fromList: sql<boolean>`${payouts.bankCode} is not null`,
+        // Stage O6: paid to a professional or to an organization (one list, a "Paid to" column)
+        professional: sql<string>`coalesce(${professionals.fullName}, ${organizations.name})`,
+        payeeKind: sql<
+          "PROFESSIONAL" | "ORGANIZATION"
+        >`case when ${payouts.organizationId} is null then 'PROFESSIONAL' else 'ORGANIZATION' end`,
       })
       .from(payouts)
-      .innerJoin(professionals, eq(professionals.id, payouts.professionalId))
+      .leftJoin(professionals, eq(professionals.id, payouts.professionalId))
+      .leftJoin(organizations, eq(organizations.id, payouts.organizationId))
       .where(
         status
           ? inArray(payouts.status, status.split(",") as (typeof payouts.status.enumValues)[number][])
@@ -650,6 +722,18 @@ adminRouter.post(
       throw badRequest("Approve the payout first", "PAYOUT_NOT_APPROVED");
     if (action === "reject" && !["REQUESTED", "APPROVED"].includes(p.status))
       throw badRequest("This payout cannot be rejected", "PAYOUT_NOT_REJECTABLE");
+    // With Chapa transfers on, approving sends the money (the payee gets the amount minus the fee).
+    // Without them, or for an account typed in by hand, the admin sends it and marks it paid.
+    if (action === "approve" && p.bankCode && (await getPayoutSettings()).transfersEnabled) {
+      await sendPayout(p.id, req.user!.id);
+      await audit(req, "payout.approve_and_send", "payout", p.id);
+      const [after] = await db
+        .select({ status: payouts.status, failureReason: payouts.failureReason })
+        .from(payouts)
+        .where(eq(payouts.id, p.id));
+      res.json({ ok: true, sent: true, status: after?.status, failureReason: after?.failureReason ?? null });
+      return;
+    }
     await db.transaction(async (tx) => {
       if (action === "approve")
         await tx
@@ -671,6 +755,7 @@ adminRouter.post(
         // Give the reserved amount back
         await tx.insert(earningEntries).values({
           professionalId: p.professionalId,
+          organizationId: p.organizationId,
           payoutId: p.id,
           type: "ADJUSTMENT",
           amount: p.amount,
@@ -681,11 +766,24 @@ adminRouter.post(
     });
     await audit(req, `payout.${action}`, "payout", p.id, { reason, transferReference });
     if (action === "mark-paid") {
-      const [pro] = await db
-        .select({ userId: professionals.userId })
-        .from(professionals)
-        .where(eq(professionals.id, p.professionalId));
-      await notify(pro!.userId, "payout_paid", { amount: `${p.amount} ${p.currency}` }, "/pro/earnings");
+      // An organization's payout is announced to its owner
+      const [pro] = p.organizationId
+        ? await db
+            .select({ userId: professionals.userId })
+            .from(organizations)
+            .innerJoin(professionals, eq(professionals.id, organizations.ownerProfessionalId))
+            .where(eq(organizations.id, p.organizationId))
+        : await db
+            .select({ userId: professionals.userId })
+            .from(professionals)
+            .where(eq(professionals.id, p.professionalId!));
+      if (pro)
+        await notify(
+          pro.userId,
+          "payout_paid",
+          { amount: `${p.amount - p.feeAmount} ${p.currency}` },
+          p.organizationId ? "/org/earnings" : "/pro/earnings",
+        );
     }
     res.json({ ok: true });
   }),
@@ -787,6 +885,8 @@ adminRouter.get(
         reply: reviews.reply,
         createdAt: reviews.createdAt,
         professional: professionals.fullName,
+        // Stage O6: set when the review is about an organization (the member is shown to admins only)
+        organization: organizations.name,
         client: clients.nickname,
         isAnonymous: reviews.isAnonymous,
         reports: sql<number>`(SELECT count(*)::int FROM ${reviewReports} WHERE ${reviewReports.reviewId} = ${reviews.id})`,
@@ -797,6 +897,7 @@ adminRouter.get(
       })
       .from(reviews)
       .innerJoin(professionals, eq(professionals.id, reviews.professionalId))
+      .leftJoin(organizations, eq(organizations.id, reviews.organizationId))
       .innerJoin(clients, eq(clients.id, reviews.clientId))
       .where(where)
       .orderBy(asc(reviews.createdAt))
@@ -821,9 +922,14 @@ adminRouter.post(
         rejectReason: approve ? null : (reason ?? null),
       })
       .where(eq(reviews.id, r.id));
-    await refreshRating(r.professionalId);
+    if (r.organizationId) await refreshOrgRating(r.organizationId);
+    else await refreshRating(r.professionalId);
     await audit(req, `review.${req.params.action}`, "review", r.id, { reason });
-    if (approve) {
+    if (approve && r.organizationId) {
+      // The owner and managers are told; the member is not (the review is about the organization)
+      for (const userId of await orgStaffUserIds(r.organizationId))
+        await notify(userId, "org_review_received", {}, "/org/reviews");
+    } else if (approve) {
       const [p] = await db
         .select({ userId: professionals.userId })
         .from(professionals)
@@ -903,6 +1009,10 @@ adminRouter.get(
         maxReschedules: 2,
       }),
       matchingWeights: await getSetting("matching_weights", {}),
+      // Stage O7: documents the organization application suggests (one per line; any document is accepted)
+      orgDocumentSuggestions: await getSetting<string[]>("org_document_suggestions", []),
+      // Payouts: waiting period, fee, Chapa transfers and the daily automatic limit
+      payouts: await getPayoutSettings(),
     });
   }),
 );
@@ -923,6 +1033,15 @@ adminRouter.put(
           })
           .optional(),
         matchingWeights: z.record(z.number().min(0).max(100)).optional(),
+        orgDocumentSuggestions: z.array(z.string().trim().min(2).max(150)).max(15).optional(),
+        payouts: z
+          .object({
+            holdHours: z.number().int().min(0).max(720),
+            feePercent: z.number().min(0).max(20),
+            transfersEnabled: z.boolean(),
+            autoDailyLimitEtb: z.number().int().min(0).max(1_000_000),
+          })
+          .optional(),
       }),
       req.body,
     );
@@ -931,6 +1050,9 @@ adminRouter.put(
     if (input.callCenterNumber !== undefined) await setSetting("call_center_number", input.callCenterNumber);
     if (input.cancellationPolicy) await setSetting("cancellation_policy", input.cancellationPolicy);
     if (input.matchingWeights) await setSetting("matching_weights", input.matchingWeights);
+    if (input.orgDocumentSuggestions)
+      await setSetting("org_document_suggestions", input.orgDocumentSuggestions);
+    if (input.payouts) await setSetting("payout_settings", input.payouts);
     await audit(req, "settings.update", "settings", null, input);
     res.json({ ok: true });
   }),

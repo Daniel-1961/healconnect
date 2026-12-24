@@ -10,6 +10,7 @@ import {
 } from "@healconnect/ui";
 import {
   Bell,
+  Building2,
   CalendarDays,
   Check,
   ChevronDown,
@@ -71,6 +72,7 @@ export function useChangeLanguage() {
 
 /** Portal pages hide the floating crisis button; client pages (including /professionals/…) never do (SAF-01). */
 export function isPortalPath(pathname: string) {
+  if (pathname === "/org" || pathname.startsWith("/org/")) return true;
   return (pathname === "/pro" || pathname.startsWith("/pro/")) && !pathname.startsWith("/pro/apply");
 }
 
@@ -83,12 +85,15 @@ function useAccountLinks() {
   const { t } = useTranslation();
   const { user } = useAuth();
   if (!user) return [];
+  if (user.role === "ORG_MANAGER") return [{ to: "/org", label: t("orgArea.portal"), icon: Building2 }];
+  const runsOrg = user.organization && ["APPROVED", "SUSPENDED"].includes(user.organization.status);
   return user.role === "PROFESSIONAL"
     ? [
         { to: "/pro", label: t("pro.dashboard"), icon: LayoutDashboard },
         { to: "/pro/bookings", label: t("pro.bookings"), icon: ClipboardList },
         { to: "/pro/care", label: t("care.nav"), icon: HeartHandshake },
         { to: "/pro/earnings", label: t("pro.earnings"), icon: Wallet },
+        ...(runsOrg ? [{ to: "/org", label: t("orgArea.portal"), icon: Building2 }] : []),
         { to: "/pro/onboarding", label: t("pro.settings"), icon: Settings },
         { to: "/account", label: t("nav.account"), icon: UserRound },
       ]
@@ -278,16 +283,19 @@ function AppLayoutInner() {
     setNotifOpen(false);
   }, [location.pathname]);
 
-  const isPro = user?.role === "PROFESSIONAL";
-  // Professionals get their own header links instead of the client ones (PRO-24)
+  // Professionals and organization managers get their own header links instead of the client ones (PRO-24)
+  const isPro = user?.role === "PROFESSIONAL" || user?.role === "ORG_MANAGER";
   const links = isPro
     ? [
-        { to: "/pro", label: t("pro.portal") },
+        user?.role === "ORG_MANAGER"
+          ? { to: "/org", label: t("orgArea.portal") }
+          : { to: "/pro", label: t("pro.portal") },
         { to: "/support", label: t("nav.support") },
       ]
     : [
         { to: "/", label: t("nav.home") },
         { to: "/find", label: t("nav.find") },
+        { to: "/organizations", label: t("orgPublic.listTitle") },
         { to: "/match", label: t("nav.getMatched") },
         { to: "/how-it-works", label: t("nav.howItWorks") },
         { to: "/self-help", label: t("nav.selfHelp") },

@@ -32,7 +32,26 @@ export interface WebhookEvent {
   eventId: string; // used for idempotency
   reference: string;
   status: ProviderStatus;
+  /** PAYOUT: a transfer to a professional or an organization (Chapa sends both kinds to one address) */
+  kind?: "PAYMENT" | "PAYOUT";
 }
+
+/** A bank or mobile wallet that transfers can be sent to. */
+export interface PayoutBank {
+  code: string; // the provider's bank id
+  name: string;
+  isMobileMoney: boolean;
+  accountLength: number | null;
+}
+export interface TransferInput {
+  reference: string;
+  amount: number; // what the payee receives, in ETB
+  bankCode: string;
+  accountNumber: string;
+  accountName: string;
+}
+/** SUCCESSFUL: money arrived. FAILED: refused or reversed. PENDING: still with the provider. */
+export type TransferStatus = "SUCCESSFUL" | "FAILED" | "PENDING";
 
 export interface PaymentProvider {
   code: "CHAPA" | "MOCK" | "ARIFPAY";
@@ -45,8 +64,24 @@ export interface PaymentProvider {
     reason: string,
     providerRef?: string | null,
   ): Promise<{ ok: boolean }>;
+  /** Payouts (transfers): the banks and wallets, sending money, and checking a transfer. */
+  listBanks(): Promise<PayoutBank[]>;
+  transfer(input: TransferInput): Promise<{ status: TransferStatus; message?: string }>;
+  verifyTransfer(reference: string): Promise<{ status: TransferStatus; message?: string }>;
   /** Returns the parsed event if the signature is valid, otherwise null. */
   parseWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): WebhookEvent | null;
+}
+
+/**
+ * Chapa signs approval requests with the approval secret (header Chapa-Signature, HMAC SHA256). Its docs do not
+ * say exactly what is signed, so the body and the secret itself are both accepted.
+ */
+export function chapaApprovalSignatureOk(rawBody: Buffer, signature: string | undefined, secret: string) {
+  if (!secret || !signature) return false;
+  const given = signature.trim().toLowerCase();
+  return [hmac(secret, rawBody), hmac(secret, secret)].some(
+    (want) => want.length === given.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(given)),
+  );
 }
 
 const hmac = (secret: string, data: string | Buffer) =>
@@ -61,6 +96,14 @@ const chapaMessage = (m: unknown) => {
     typeof m === "string" ? m : m && typeof m === "object" ? Object.values(m).flat().join(" ") : "";
   return text ? `: ${text.slice(0, 200)}` : "";
 };
+const mapTransferStatus = (s: unknown): TransferStatus => {
+  const v = String(s ?? "").toLowerCase();
+  if (v === "success" || v === "successful" || v === "completed") return "SUCCESSFUL";
+  if (/fail|cancel|revert|reject/.test(v)) return "FAILED";
+  return "PENDING";
+};
+/** Wallets are sent by phone number. Chapa's list marks them; the name is a fallback. */
+const WALLET_NAME = /telebirr|cbe ?birr|m-?pesa|awash ?birr|hellocash|amole|ebirr|kacha|wallet/i;
 const mapChapaStatus = (s: string | undefined): ProviderStatus =>
   s === "success" ? "SUCCESSFUL" : s === "failed" ? "FAILED" : s === "cancelled" ? "CANCELLED" : "PENDING";
 
@@ -133,6 +176,48 @@ class ChapaProvider implements PaymentProvider {
       method: d.method ?? d.payment_method,
     };
   }
+  // Transfers (developer.chapa.co/transfer). Paid from HealConnect's available Chapa balance. The response
+  // examples did not show in Chapa's documentation, so every field is read defensively.
+  async listBanks(): Promise<PayoutBank[]> {
+    const r = await this.call<{ data?: unknown }>("/banks");
+    const rows = Array.isArray(r.data) ? (r.data as Record<string, unknown>[]) : [];
+    return rows
+      .filter((b) => b.id != null && typeof b.name === "string")
+      .filter((b) => !b.currency || b.currency === "ETB")
+      .filter((b) => b.is_active !== 0 && b.is_active !== false && b.active !== 0 && b.active !== false)
+      .map((b) => ({
+        code: String(b.id),
+        name: String(b.name).trim(),
+        isMobileMoney:
+          b.is_mobilemoney === 1 || b.is_mobilemoney === true || WALLET_NAME.test(String(b.name)),
+        accountLength:
+          Number.isInteger(Number(b.acct_length)) && Number(b.acct_length) > 0 ? Number(b.acct_length) : null,
+      }));
+  }
+  async transfer(t: TransferInput) {
+    const r = await this.call<{ status?: string; message?: unknown; data?: unknown }>("/transfers", {
+      method: "POST",
+      body: JSON.stringify({
+        account_name: t.accountName,
+        account_number: t.accountNumber,
+        amount: String(t.amount),
+        currency: "ETB",
+        reference: t.reference,
+        bank_code: Number.isNaN(Number(t.bankCode)) ? t.bankCode : Number(t.bankCode),
+      }),
+    });
+    // "success" here means Chapa queued it; the result comes by webhook or verify
+    if (r.status !== "success")
+      return { status: "FAILED" as const, message: chapaMessage(r.message).slice(2) || "Not accepted" };
+    return { status: "PENDING" as const };
+  }
+  async verifyTransfer(reference: string) {
+    const r = await this.call<{ status?: string; message?: unknown; data?: Record<string, unknown> | null }>(
+      `/transfers/verify/${encodeURIComponent(reference)}`,
+    );
+    const d = r.data ?? {};
+    return { status: mapTransferStatus(d.status), message: chapaMessage(r.message).slice(2) || undefined };
+  }
   async refund(reference: string, amount: number, reason: string, providerRef?: string | null) {
     // POST /refund/{chapa reference}: Chapa answers "Transaction not found" for our tx_ref (checked against
     // the test API). Chapa then processes the refund in 1-3 business days.
@@ -161,7 +246,18 @@ class ChapaProvider implements PaymentProvider {
       return null;
     }
     const ok = safeEqual(hmac(secret, rawBody), sig) || safeEqual(hmac(secret, JSON.stringify(body)), sig);
-    if (!ok || !body.tx_ref) return null;
+    if (!ok) return null;
+    // Transfers: { event: "payout.success" | "payout.failed/cancelled", type: "Payout", reference, ... }
+    if ((body as { type?: string }).type === "Payout" || body.event?.startsWith("payout.")) {
+      if (!body.reference) return null;
+      return {
+        kind: "PAYOUT",
+        eventId: `chapa-payout:${body.reference}:${body.status ?? body.event ?? ""}`,
+        reference: body.reference,
+        status: mapChapaStatus(body.status),
+      };
+    }
+    if (!body.tx_ref) return null;
     return {
       eventId: `chapa:${body.reference ?? body.tx_ref}:${body.status ?? ""}`,
       reference: body.tx_ref,
@@ -175,13 +271,22 @@ class ChapaProvider implements PaymentProvider {
 // which signs a webhook exactly like a real provider would.
 const mockOutcomes = new Map<string, { status: ProviderStatus; amount: number; currency: "ETB" | "USD" }>();
 const MOCK_SECRET = () => config.CHAPA_WEBHOOK_SECRET || "mock-webhook-secret";
+const MOCK_BANKS: PayoutBank[] = [
+  { code: "855", name: "telebirr", isMobileMoney: true, accountLength: 10 },
+  { code: "128", name: "CBE Birr", isMobileMoney: true, accountLength: 10 },
+  { code: "656", name: "Commercial Bank of Ethiopia (CBE)", isMobileMoney: false, accountLength: 13 },
+  { code: "130", name: "Awash Bank", isMobileMoney: false, accountLength: 14 },
+  { code: "153", name: "Dashen Bank", isMobileMoney: false, accountLength: 13 },
+  { code: "207", name: "Bank of Abyssinia", isMobileMoney: false, accountLength: null },
+];
 
 class MockProvider implements PaymentProvider {
   code = "MOCK" as const;
   async initialize(i: InitInput) {
     mockOutcomes.set(i.reference, { status: "PENDING", amount: i.amount, currency: i.currency });
     return {
-      checkoutUrl: `${config.WEB_URL}/pay/mock?ref=${encodeURIComponent(i.reference)}&amount=${i.amount}&currency=${i.currency}`,
+      // Like a real checkout, the page sends the payer back to the return address afterwards
+      checkoutUrl: `${config.WEB_URL}/pay/mock?ref=${encodeURIComponent(i.reference)}&amount=${i.amount}&currency=${i.currency}&return=${encodeURIComponent(i.returnUrl)}`,
     };
   }
   async verify(reference: string): Promise<VerifyResult> {
@@ -203,6 +308,25 @@ class MockProvider implements PaymentProvider {
     if (err) throw new Error(err);
     return { ok: true };
   }
+  /** Dev and tests: a short list like Chapa's; transfers succeed unless a test sets another outcome. */
+  async listBanks(): Promise<PayoutBank[]> {
+    return MOCK_BANKS;
+  }
+  transferOutcomes = new Map<string, TransferStatus>();
+  /** Test helper: how a new transfer ends (PENDING keeps it with "Chapa" until a test changes it). */
+  transferDefault: TransferStatus = "SUCCESSFUL";
+  /** Test helper: the next transfer is refused with this message. */
+  transferError: string | null = null;
+  async transfer(t: TransferInput) {
+    const err = this.transferError;
+    this.transferError = null;
+    if (err) return { status: "FAILED" as const, message: err };
+    if (!this.transferOutcomes.has(t.reference)) this.transferOutcomes.set(t.reference, this.transferDefault);
+    return { status: "PENDING" as const };
+  }
+  async verifyTransfer(reference: string) {
+    return { status: this.transferOutcomes.get(reference) ?? ("PENDING" as const) };
+  }
   parseWebhook(rawBody: Buffer, headers: Record<string, string | string[] | undefined>): WebhookEvent | null {
     const sig = header(headers, "x-mock-signature");
     if (!sig || !safeEqual(hmac(MOCK_SECRET(), rawBody), sig)) return null;
@@ -210,8 +334,9 @@ class MockProvider implements PaymentProvider {
       reference: string;
       status: ProviderStatus;
       eventId: string;
+      kind?: "PAYMENT" | "PAYOUT";
     };
-    return { eventId: `mock:${b.eventId}`, reference: b.reference, status: b.status };
+    return { eventId: `mock:${b.eventId}`, reference: b.reference, status: b.status, kind: b.kind };
   }
   /** Test helpers */
   setOutcome(reference: string, status: ProviderStatus, amount?: number, currency?: "ETB" | "USD") {
@@ -222,8 +347,13 @@ class MockProvider implements PaymentProvider {
       currency: currency ?? o?.currency ?? "ETB",
     });
   }
-  signedWebhook(reference: string, status: ProviderStatus, eventId: string = crypto.randomUUID()) {
-    const body = JSON.stringify({ reference, status, eventId });
+  signedWebhook(
+    reference: string,
+    status: ProviderStatus,
+    eventId: string = crypto.randomUUID(),
+    kind: "PAYMENT" | "PAYOUT" = "PAYMENT",
+  ) {
+    const body = JSON.stringify({ reference, status, eventId, kind });
     return { body, signature: hmac(MOCK_SECRET(), body) };
   }
 }

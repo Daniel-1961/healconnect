@@ -10,6 +10,7 @@ import {
   Alert,
   Badge,
   Button,
+  Checkbox,
   ConfirmDialog,
   EmptyState,
   Select,
@@ -22,7 +23,17 @@ import {
   useToast,
 } from "@healconnect/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, Eye, FileLock2, FileText, Pill, ShieldCheck, Trash2, Upload } from "lucide-react";
+import {
+  Download,
+  Eye,
+  FileLock2,
+  FileText,
+  MessageSquareText,
+  Pill,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
@@ -40,7 +51,7 @@ interface Doc {
   fileName: string;
   sizeBytes: number;
   createdAt: string;
-  sharedWith: { id: string; name: string }[];
+  sharedWith: { id: string; name: string; opinionRequested: boolean }[];
 }
 interface Rx {
   id: string;
@@ -134,22 +145,40 @@ function DocList() {
   const [askShare, setAskShare] = React.useState<{ doc: Doc; pro: { id: string; name: string } } | null>(
     null,
   );
+  // Second opinion: asked for here, when sharing or later, instead of in the booking form (FR-19)
+  const [askOpinion, setAskOpinion] = React.useState(false);
   const refresh = () => qc.invalidateQueries({ queryKey: ["documents"] });
   const share = useMutation({
-    mutationFn: ({ id, pro, on }: { id: string; pro: { id: string; name: string }; on: boolean }) =>
-      on ? api.put(`/documents/${id}/share/${pro.id}`) : api.delete(`/documents/${id}/share/${pro.id}`),
+    mutationFn: ({
+      id,
+      pro,
+      on,
+      opinion,
+    }: {
+      id: string;
+      pro: { id: string; name: string };
+      on: boolean;
+      opinion?: boolean;
+    }) =>
+      on
+        ? api.put(`/documents/${id}/share/${pro.id}`, opinion ? { opinion: true } : {})
+        : api.delete(`/documents/${id}/share/${pro.id}`),
     onSuccess: async (_d, v) => {
       await refresh();
       setAskShare(null);
+      setAskOpinion(false);
       toast({
-        title: v.on
-          ? t("docs.sharedToast", { name: v.pro.name })
-          : t("docs.unsharedToast", { name: v.pro.name }),
+        title: !v.on
+          ? t("docs.unsharedToast", { name: v.pro.name })
+          : v.opinion
+            ? t("docs.opinionToast", { name: v.pro.name })
+            : t("docs.sharedToast", { name: v.pro.name }),
         tone: "success",
       });
     },
     onError: (e, v) => {
-      if (!v.on) toast({ title: apiErrorMessage(t, e), tone: "error" });
+      // Errors while sharing show in the dialog; the others as a message
+      if (!v.on || !askShare) toast({ title: apiErrorMessage(t, e), tone: "error" });
     },
   });
   const remove = useMutation({
@@ -353,20 +382,42 @@ function DocList() {
                     ) : (
                       <div className="divide-y divide-line border border-line bg-page/30 px-3">
                         {q.data!.professionals.map((p) => {
-                          const on = d.sharedWith.some((s) => s.id === p.id);
+                          const shared = d.sharedWith.find((s) => s.id === p.id);
+                          const busyHere = share.isPending && share.variables?.id === d.id;
                           return (
-                            <Switch
-                              key={p.id}
-                              checked={on}
-                              // One change at a time per file, so a double tap cannot undo itself
-                              disabled={share.isPending && share.variables?.id === d.id}
-                              onCheckedChange={(next) =>
-                                next
-                                  ? setAskShare({ doc: d, pro: p })
-                                  : share.mutate({ id: d.id, pro: p, on: false })
-                              }
-                              label={t("docs.canSee", { name: p.name })}
-                            />
+                            <div key={p.id} className="py-1">
+                              <Switch
+                                checked={!!shared}
+                                // One change at a time per file, so a double tap cannot undo itself
+                                disabled={busyHere}
+                                onCheckedChange={(next) =>
+                                  next
+                                    ? setAskShare({ doc: d, pro: p })
+                                    : share.mutate({ id: d.id, pro: p, on: false })
+                                }
+                                label={t("docs.canSee", { name: p.name })}
+                              />
+                              {shared &&
+                                (shared.opinionRequested ? (
+                                  <p className="mb-1.5 ms-1 flex items-center gap-1.5 text-xs font-medium text-teal-dark">
+                                    <MessageSquareText className="h-3.5 w-3.5" aria-hidden />
+                                    {t("docs.opinionAsked")}
+                                  </p>
+                                ) : (
+                                  <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="mb-1 h-auto min-h-touch px-1 text-xs text-teal-dark"
+                                    disabled={busyHere}
+                                    onClick={() =>
+                                      share.mutate({ id: d.id, pro: p, on: true, opinion: true })
+                                    }
+                                  >
+                                    <MessageSquareText className="h-3.5 w-3.5" aria-hidden />
+                                    {t("docs.askOpinion")}
+                                  </Button>
+                                ))}
+                            </div>
                           );
                         })}
                       </div>
@@ -384,6 +435,7 @@ function DocList() {
         onOpenChange={(o) => {
           if (!o) {
             setAskShare(null);
+            setAskOpinion(false);
             share.reset();
           }
         }}
@@ -397,8 +449,21 @@ function DocList() {
         closeLabel={t("common.close")}
         loading={share.isPending}
         error={share.isError && share.variables?.on ? apiErrorMessage(t, share.error) : null}
-        onConfirm={() => askShare && share.mutate({ id: askShare.doc.id, pro: askShare.pro, on: true })}
-      />
+        onConfirm={() =>
+          askShare && share.mutate({ id: askShare.doc.id, pro: askShare.pro, on: true, opinion: askOpinion })
+        }
+      >
+        <div>
+          <Checkbox
+            checked={askOpinion}
+            onCheckedChange={(v) => setAskOpinion(v === true)}
+            label={t("docs.secondOpinion")}
+          />
+          <p className="ms-8 text-xs text-ink-muted">
+            {t("docs.secondOpinionHint", { name: askShare?.pro.name ?? "" })}
+          </p>
+        </div>
+      </ConfirmDialog>
       <ConfirmDialog
         open={!!del}
         onOpenChange={(o) => {
@@ -443,7 +508,7 @@ function RxList() {
       </div>
     );
   return (
-    <ul className="grid items-stretch gap-5 lg:grid-cols-2">
+    <ul className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
       {q.data.map((rx) => {
         const cancelled = rx.status === "CANCELLED";
         return (

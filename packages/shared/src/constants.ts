@@ -8,6 +8,7 @@ export const ROLES = [
   "SUPER_ADMIN",
   "FACILITY_ADMIN",
   "SPONSOR",
+  "ORG_MANAGER",
 ] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -134,5 +135,18 @@ export const FAMILY_RELATIONSHIPS = ["CHILD", "PARENT", "SPOUSE", "SIBLING", "RE
 /** Document kinds a client can upload (the others are professional application files). */
 export const CLIENT_DOCUMENT_KINDS = ["DIAGNOSIS", "PRESCRIPTION", "LAB_RESULT", "OTHER"] as const;
 export const PAYOUT_METHODS = ["TELEBIRR", "BANK"] as const;
+/** Files an organization sends with its application (docs/organizations-plan.md, O1). Any kind proves legality. */
+export const ORG_DOCUMENT_KINDS = ["ORG_LICENSE", "ORG_REGISTRATION", "ORG_OTHER"] as const;
+export type OrgDocumentKind = (typeof ORG_DOCUMENT_KINDS)[number];
+/** Most files one organization can keep with its application. */
+export const ORG_MAX_DOCUMENTS = 10;
+/** Organizations offer online sessions only (no address of their own). */
+export const ORG_SESSION_TYPES = ["VIDEO", "VOICE", "CHAT", "PHONE"] as const;
+export type OrgSessionType = (typeof ORG_SESSION_TYPES)[number];
+export const ORG_DURATIONS = [30, 50, 60, 90] as const;
+/** Stage O5: the manager confirms or moves a held member within this many hours of payment... */
+export const ORG_ASSIGN_HOURS = 12;
+/** ...and at the latest this many minutes before the start; after that the held member is confirmed. */
+export const ORG_ASSIGN_BEFORE_MINUTES = 60;
 
 export const REVIEW_TAGS = ["good_listener", "on_time", "explains_clearly", "made_me_feel_safe"] as const;

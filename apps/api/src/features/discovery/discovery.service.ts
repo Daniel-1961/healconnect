@@ -6,7 +6,7 @@ import type {
   ProfessionalType,
   SessionType,
 } from "@healconnect/shared";
-import { type SQL, and, asc, desc, eq, exists, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
+import { type SQL, and, asc, desc, eq, exists, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { config } from "../../config";
 import { db } from "../../db";
 import {
@@ -331,13 +331,17 @@ export async function getProfessionalProfile(
       .innerJoin(partnerFacilities, eq(partnerFacilities.id, facilityProfessionals.facilityId))
       .where(and(eq(facilityProfessionals.professionalId, p.id), eq(partnerFacilities.isActive, true))),
     db.query.reviews.findMany({
-      where: and(eq(reviews.professionalId, p.id), eq(reviews.status, "APPROVED")),
+      where: and(
+        eq(reviews.professionalId, p.id),
+        eq(reviews.status, "APPROVED"),
+        isNull(reviews.organizationId),
+      ),
       orderBy: desc(reviews.createdAt),
       limit: 5,
       with: { client: { columns: { nickname: true } } },
     }),
     db.execute<{ tag: string; n: number }>(
-      sql`SELECT unnest(tags) AS tag, count(*)::int AS n FROM ${reviews} WHERE ${reviews.professionalId} = ${p.id} AND ${reviews.status} = 'APPROVED' GROUP BY 1`,
+      sql`SELECT unnest(tags) AS tag, count(*)::int AS n FROM ${reviews} WHERE ${reviews.professionalId} = ${p.id} AND ${reviews.status} = 'APPROVED' AND ${reviews.organizationId} IS NULL GROUP BY 1`,
     ),
   ]);
   return {

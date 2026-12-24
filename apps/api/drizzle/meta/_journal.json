@@ -36,6 +36,69 @@
       "when": 1797298910579,
       "tag": "0004_care_plans",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797532108373,
+      "tag": "0005_document_opinion",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797535616299,
+      "tag": "0006_organizations",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797616818910,
+      "tag": "0007_org_people",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797618795777,
+      "tag": "0008_org_subscription",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797620296690,
+      "tag": "0009_org_calendar",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797621988258,
+      "tag": "0010_org_bookings",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797672927037,
+      "tag": "0011_org_money_reviews",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798113939643,
+      "tag": "0012_payout_transfers",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798120178246,
+      "tag": "0013_commission_split",
+      "breakpoints": true
     }
   ]
 }

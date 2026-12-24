@@ -1,6 +1,6 @@
 // /pro routes: onboarding wizard, documents, submit, dashboard, availability, time off (FR-10, FR-11, FR-21).
 import { hoursOverlap, onboardingSchema, timeOffSchema, weeklyHourSchema } from "@healconnect/shared";
-import { and, asc, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../../db";
@@ -10,6 +10,7 @@ import {
   clients,
   documents,
   earningEntries,
+  organizations,
   professionals,
   reviews,
   timeOff,
@@ -22,6 +23,7 @@ import { getStorage, signedFileUrl } from "../../providers/storage";
 import { storeUpload, uploadSingle } from "../documents/upload";
 import { addisDateOf } from "../scheduling/slots";
 import { completeness, loadPro, saveOnboarding, submitForReview } from "./pro.service";
+import { visibleToMember } from "../organizations/org-booking.service";
 
 export const proRouter = Router();
 proRouter.use("/pro", requireProfessional);
@@ -229,15 +231,18 @@ proRouter.get(
       clientFullName: clients.fullName,
       shareRealName: bookings.shareRealName,
       acceptDeadline: bookings.acceptDeadline,
+      organizationName: organizations.name,
     };
     const [todays, upcoming, earnings, latest, p, balanceRows] = await Promise.all([
       db
         .select(bookingCols)
         .from(bookings)
         .innerJoin(clients, eq(clients.id, bookings.clientId))
+        .leftJoin(organizations, eq(organizations.id, bookings.organizationId))
         .where(
           and(
             eq(bookings.professionalId, professionalId),
+            visibleToMember,
             inArray(bookings.status, [...active]),
             gte(bookings.startsAt, dayStart),
             lt(bookings.startsAt, dayEnd),
@@ -248,9 +253,11 @@ proRouter.get(
         .select(bookingCols)
         .from(bookings)
         .innerJoin(clients, eq(clients.id, bookings.clientId))
+        .leftJoin(organizations, eq(organizations.id, bookings.organizationId))
         .where(
           and(
             eq(bookings.professionalId, professionalId),
+            visibleToMember,
             inArray(bookings.status, [...active]),
             gte(bookings.startsAt, dayEnd),
           ),
@@ -280,7 +287,13 @@ proRouter.get(
           reply: reviews.reply,
         })
         .from(reviews)
-        .where(and(eq(reviews.professionalId, professionalId), eq(reviews.status, "APPROVED")))
+        .where(
+          and(
+            eq(reviews.professionalId, professionalId),
+            eq(reviews.status, "APPROVED"),
+            isNull(reviews.organizationId),
+          ),
+        )
         .orderBy(desc(reviews.createdAt))
         .limit(3),
       loadPro(professionalId),
@@ -303,6 +316,7 @@ proRouter.get(
       durationMinutes: b.durationMinutes,
       acceptDeadline: b.acceptDeadline,
       clientName: b.shareRealName && b.clientFullName ? b.clientFullName : b.clientNickname,
+      organization: b.organizationName ? { name: b.organizationName } : null,
     });
     const sum = (rows: { currency: string; total: number }[]) => ({
       ETB: rows.find((r) => r.currency === "ETB")?.total ?? 0,

@@ -11,6 +11,7 @@ import { ah, parse } from "../../lib/validate";
 import { clientIdOf, professionalIdOf, requireClient, requireProfessional } from "../../middleware/auth";
 import { unlockPersonalContact } from "../payments/payment.service";
 import { bookingFor, toBookingDtos } from "./booking.dto";
+import { visibleToMember } from "../organizations/org-booking.service";
 import {
   acceptBooking,
   cancelBooking,
@@ -161,11 +162,13 @@ bookingRouter.get(
         : scope === "upcoming"
           ? and(
               eq(bookings.professionalId, professionalId),
+              visibleToMember,
               gte(bookings.endsAt, now),
               inArray(bookings.status, ["PENDING_ACCEPT", "CONFIRMED"]),
             )
           : and(
               eq(bookings.professionalId, professionalId),
+              visibleToMember,
               inArray(bookings.status, ["COMPLETED", "CANCELLED", "NO_SHOW", "REFUNDED", "CONFIRMED"]),
               lt(bookings.startsAt, now),
             );

@@ -1,6 +1,7 @@
 // Professional portal shell. Clean and fast: professionals are busy (Prompt 6).
 import { Alert, Avatar, Button, Spinner } from "@healconnect/ui";
 import {
+  Building2,
   CalendarDays,
   ChevronRight,
   ClipboardList,
@@ -107,12 +108,21 @@ function ApprovedLayout({ profile }: { profile: ProMe }) {
   const { t } = useTranslation();
   const careCount = useCareCount();
 
-  const links: { to: string; end?: boolean; icon: LucideIcon; label: string; count?: number }[] = [
+  // `wideOnly`: kept off the phone tab bar (six tabs fit); phones reach it from the dashboard instead
+  const links: {
+    to: string;
+    end?: boolean;
+    icon: LucideIcon;
+    label: string;
+    count?: number;
+    wideOnly?: boolean;
+  }[] = [
     { to: "/pro", end: true, icon: LayoutDashboard, label: t("pro.dashboard") },
     { to: "/pro/bookings", icon: ClipboardList, label: t("pro.bookings") },
     { to: "/pro/care", icon: HeartHandshake, label: t("care.nav"), count: careCount },
     { to: "/pro/availability", icon: CalendarDays, label: t("pro.calendar") },
     { to: "/pro/earnings", icon: Wallet, label: t("pro.earnings") },
+    { to: "/pro/organization", icon: Building2, label: t("org.nav"), wideOnly: true },
     { to: "/pro/onboarding", icon: Settings, label: t("pro.settings") },
   ];
   const displayName = profile.personal.title
@@ -215,32 +225,34 @@ function ApprovedLayout({ profile }: { profile: ProMe }) {
         className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] shadow-soft backdrop-blur lg:hidden"
       >
         <ul className="mx-auto grid max-w-xl grid-cols-6">
-          {links.map((l) => (
-            <li key={l.to}>
-              <NavLink
-                to={l.to}
-                end={l.end}
-                className={({ isActive }) =>
-                  `flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium leading-tight ${isActive ? "text-teal-dark" : "text-ink-muted hover:text-ink"}`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <span className="relative">
-                      <l.icon className={`h-5 w-5 ${isActive ? "text-teal" : ""}`} aria-hidden />
-                      {!!l.count && (
-                        <span className="absolute -right-2 -top-1.5 min-w-[1rem] rounded-full bg-warning px-1 text-[10px] font-bold leading-4 text-white">
-                          <span className="sr-only">{t("care.navCount", { count: l.count })}</span>
-                          <span aria-hidden>{l.count}</span>
-                        </span>
-                      )}
-                    </span>
-                    <span className="line-clamp-2 break-words">{l.label}</span>
-                  </>
-                )}
-              </NavLink>
-            </li>
-          ))}
+          {links
+            .filter((l) => !l.wideOnly)
+            .map((l) => (
+              <li key={l.to}>
+                <NavLink
+                  to={l.to}
+                  end={l.end}
+                  className={({ isActive }) =>
+                    `flex min-h-[56px] flex-col items-center justify-center gap-0.5 px-1 text-center text-[11px] font-medium leading-tight ${isActive ? "text-teal-dark" : "text-ink-muted hover:text-ink"}`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <span className="relative">
+                        <l.icon className={`h-5 w-5 ${isActive ? "text-teal" : ""}`} aria-hidden />
+                        {!!l.count && (
+                          <span className="absolute -right-2 -top-1.5 min-w-[1rem] rounded-full bg-warning px-1 text-[10px] font-bold leading-4 text-white">
+                            <span className="sr-only">{t("care.navCount", { count: l.count })}</span>
+                            <span aria-hidden>{l.count}</span>
+                          </span>
+                        )}
+                      </span>
+                      <span className="line-clamp-2 break-words">{l.label}</span>
+                    </>
+                  )}
+                </NavLink>
+              </li>
+            ))}
         </ul>
       </nav>
 

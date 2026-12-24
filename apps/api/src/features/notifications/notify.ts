@@ -39,6 +39,7 @@ export type NotifyEvent =
   | "application_rejected"
   | "application_needs_info"
   | "payout_paid"
+  | "payout_failed"
   | "review_received"
   | "support_reply"
   | "sponsorship_approved"
@@ -55,17 +56,58 @@ export type NotifyEvent =
   | "care_plan_declined"
   | "care_plan_expired"
   | "care_item_missed"
-  | "care_assessment_alert";
+  | "care_assessment_alert"
+  // Documents: to the professional
+  | "document_shared"
+  | "opinion_requested"
+  // Organizations: to the owner
+  | "org_approved"
+  | "org_needs_info"
+  | "org_rejected"
+  | "org_suspended"
+  | "org_reactivated"
+  | "org_manager_invite" // email only, rendered for someone without an account yet
+  | "org_manager_joined"
+  | "org_member_invited"
+  | "org_member_joined"
+  | "org_member_declined"
+  | "org_member_left"
+  | "org_member_removed"
+  | "org_invoice_ready"
+  | "org_invoice_due"
+  | "org_invoice_overdue"
+  | "org_invoice_paid"
+  | "org_subscription_paused"
+  // Organization bookings (stage O5): to the client
+  | "org_booking_confirmed"
+  | "org_pro_assigned"
+  | "org_pro_changed"
+  // to the owner and managers
+  | "org_booking_to_assign"
+  | "org_booking_auto_confirmed"
+  | "org_booking_cancelled"
+  | "org_booking_moved"
+  // to members
+  | "org_session_assigned"
+  | "org_session_unassigned"
+  // Organization reviews (stage O6): to the owner and managers
+  | "org_review_received";
 
 // Sent even in quiet hours: about a session happening now, or a client's safety.
 const URGENT: NotifyEvent[] = ["reminder_1h", "session_starting", "hold_expiring", "care_assessment_alert"];
 // Too small for SMS: in-app (and push) only.
-const IN_APP_ONLY: NotifyEvent[] = ["hold_expiring", "review_received"];
+const IN_APP_ONLY: NotifyEvent[] = [
+  "hold_expiring",
+  "review_received",
+  "document_shared",
+  "org_review_received",
+];
 
 export interface NotifyVars {
   at?: Date; // appointment time: formatted in the user's time zone (+ Addis time for the diaspora, FR-26)
   amount?: string;
   date?: Date;
+  name?: string; // an organization or a person, as the event's text says
 }
 
 const localeTag = (l: string) => (l === "am" ? "am-ET" : l === "om" ? "om-ET" : "en-US");
@@ -100,6 +142,7 @@ export function formatVars(vars: NotifyVars, language: string, timezone: string)
     }
   }
   if (vars.amount) out.amount = vars.amount;
+  if (vars.name) out.name = vars.name;
   return out;
 }
 
