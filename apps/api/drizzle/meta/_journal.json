@@ -85,6 +85,13 @@
       "when": 1797672927037,
       "tag": "0011_org_money_reviews",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798113939643,
+      "tag": "0012_payout_transfers",
+      "breakpoints": true
     }
   ]
 }

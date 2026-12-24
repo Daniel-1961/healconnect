@@ -31,6 +31,8 @@ const baseOrg = {
   payoutAccountNumberMasked: null,
   payoutAccountNumberEncrypted: null,
   payoutBankName: null,
+  payoutBankCode: null,
+  payoutAccountChangedAt: null,
   planId: null,
   customMonthlyPriceEtb: null,
   paidUntil: future,

@@ -3,6 +3,7 @@
 // AND server-side verify call -> amount/currency checked -> SUCCESSFUL -> booking confirmed.
 // Idempotent: the same provider event is processed once (unique idempotency key), and status changes
 // happen under a row lock, so a webhook and a verify racing each other cannot double-confirm.
+import { handlePayoutWebhook } from "../payouts/payouts.service";
 import { DISCREET_PAYMENT_DESCRIPTION, type PaymentStatus } from "@healconnect/shared";
 import { and, desc, eq, gt, inArray, lt } from "drizzle-orm";
 import { config, publicApiUrl } from "../../config";
@@ -271,6 +272,11 @@ export async function handleWebhook(
   const provider = getPaymentProvider(providerCode);
   const event: WebhookEvent | null = provider.parseWebhook(rawBody, headers);
   if (!event) throw new AppError(401, "BAD_SIGNATURE", "Invalid signature");
+  // A transfer to a professional or an organization (verified with Chapa before anything changes)
+  if (event.kind === "PAYOUT") {
+    await handlePayoutWebhook(event.reference);
+    return { ok: true };
+  }
   const [pay] = await db
     .select()
     .from(paymentTransactions)

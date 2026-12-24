@@ -295,7 +295,15 @@ export const en = {
     BOOKING_CHANGED: "This booking changed. Please refresh.",
     MEMBER_HAS_SESSIONS:
       "This professional still has upcoming organization sessions. The owner or a manager must give them to another member on the Bookings page first.",
-    NO_PAYOUT_ACCOUNT: "Add the organization's payout account first.",
+    NO_PAYOUT_ACCOUNT: "Add the payout account first.",
+    PAYOUT_WAITING_PERIOD:
+      "Part of this amount is still in the waiting period. Choose a smaller amount or try later.",
+    PAYOUT_TOO_SMALL: "The amount is below the minimum payout.",
+    UNKNOWN_BANK: "Choose a bank or wallet from the list.",
+    INVALID_WALLET_NUMBER: "Enter the wallet's Ethiopian phone number, for example 0911 234 567.",
+    INVALID_ACCOUNT_NUMBER: "Enter the account number in digits only.",
+    BANKS_UNAVAILABLE: "The list of banks is not available right now. Please try again later.",
+    PAYOUT_NOT_SENDABLE: "This payout cannot be sent.",
   },
   statuses: {
     carePlan: {
@@ -344,6 +352,8 @@ export const en = {
       APPROVED: "Approved",
       PAID: "Paid",
       REJECTED: "Not approved",
+      PROCESSING: "Sending",
+      FAILED: "Failed",
     },
     refund: {
       REQUESTED: "Requested",
@@ -948,6 +958,43 @@ export const en = {
     memberSessionsBody:
       "These sessions are paid to the organization, which pays you. They are not in your balance.",
     paidThrough: "Paid through {{name}}",
+  },
+  payouts: {
+    done: {
+      REQUESTED: "Payout requested. HealConnect will check and send it.",
+      PROCESSING: "Payout on its way",
+      PAID: "Payout sent to your account",
+      FAILED: "The transfer did not go through. The money is back in your balance.",
+    },
+    accountTitle: "Payout account",
+    accountHint: "Choose your bank or mobile wallet. The account must be in your name.",
+    noAccount: "Add the bank account or mobile wallet your payouts go to.",
+    chooseBankAgain: "Choose your bank from the list again so payouts can be sent automatically.",
+    bankOrWallet: "Bank or wallet",
+    chooseBank: "Choose…",
+    wallets: "Mobile wallets",
+    banks: "Banks",
+    accountName: "Account holder's full name",
+    walletNumber: "{{name}} phone number",
+    accountLength: "Usually {{digits}} digits.",
+    digitsOnly: "Enter the account number in digits only.",
+    changeWait:
+      "After a change, payouts are checked by HealConnect for {{hours}} hours before any is sent automatically.",
+    availableNow: "Available to withdraw now: {{amount}}",
+    waiting: "Waiting period: {{amount}}, available from {{date}}",
+    holdNote: "Session earnings can be withdrawn {{hours}} hours after the session.",
+    feeIntro: "A transfer fee of {{percent}}% is taken from each payout.",
+    noFee: "There is no transfer fee at the moment.",
+    fromBalance: "Taken from your balance",
+    fee: "Transfer fee ({{percent}}%)",
+    youReceive: "You receive",
+    sendTo: "Sent to",
+    autoNote:
+      "Payouts up to {{amount}} a day are sent at once. Larger ones are checked by HealConnect first.",
+    manualNote: "HealConnect checks each payout and then sends it. You will be told when it is sent.",
+    confirm: "Send {{amount}}",
+    feeLine: "Fee {{fee}} ({{percent}}%) · received {{received}}",
+    failed: "The transfer did not go through: {{reason}}. The money is back in your balance.",
   },
   find: {
     title: "Find a professional",
@@ -1953,6 +2000,10 @@ export const en = {
   },
   // Notification templates (FR-16, FR-22). Discreet: never mention mental health, diagnosis or specialty.
   notify: {
+    payout_failed: {
+      title: "Payout failed",
+      body: "Your payout of {{amount}} did not go through. The money is back in your balance.",
+    },
     org_review_received: {
       title: "New review",
       body: "A client left the organization a new review.",
@@ -2406,6 +2457,32 @@ export const en = {
     orgDocs: "Documents to suggest to organizations",
     orgDocsHint: "One per line, up to 15. Shown on the application form. Leave empty to show nothing.",
     orgDocsError: "Up to 15 lines, each 2 to 150 characters.",
+    approveAndSend: "Approve and send",
+    approveAndSendTitle: "Approve and send through Chapa?",
+    approveAndSendBody:
+      "Chapa sends {{receive}} to {{name}} now. The transfer fee of {{fee}} stays with HealConnect.",
+    payoutSentPaid: "Sent. The money has arrived.",
+    payoutSentProcessing: "Sent to Chapa. The result follows shortly.",
+    payoutSendFailed: "The transfer failed: {{reason}}. The money went back to the payee's balance.",
+    payoutFeeLine: "Fee {{fee}} ({{percent}}%) · sends {{receive}}",
+    payoutAutomatic: "Sent automatically",
+    payoutManualOnly: "Bank typed by hand: send it yourself",
+    payoutSettings: "Payouts",
+    payoutSettingsBody:
+      "These rules apply to professionals and organizations, and are shown to them before every payout.",
+    payoutHoldHours: "Waiting period (hours)",
+    payoutHoldHoursHint:
+      "How long a session's earning waits before it can be withdrawn. Gives time for complaints and refunds.",
+    payoutFeePercent: "Transfer fee (%)",
+    payoutFeePercentHint: "Taken from each payout. Set it to what Chapa charges for transfers.",
+    payoutAutoLimit: "Automatic payouts per day (birr)",
+    payoutAutoLimitHint:
+      "Each payee can withdraw up to this much a day without an admin. 0: every payout waits for an admin.",
+    payoutTransfers: "Send payouts through Chapa transfers",
+    payoutTransfersHint:
+      "Switch on only after Chapa has enabled transfers for HealConnect and the Chapa balance is funded. Off: admins send every payout by hand and mark it paid.",
+    payoutAutoSummary:
+      "Payouts up to {{amount}} birr a day per payee are sent at once, if their account has not changed in the last 48 hours.",
   },
   care: {
     client: {

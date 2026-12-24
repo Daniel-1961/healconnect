@@ -50,7 +50,7 @@ async function setAccount(auth: string) {
   await request()
     .put("/org/payout-account")
     .set("Authorization", auth)
-    .send({ method: "BANK", accountName: "Tena Group PLC", accountNumber: "1000123456789", bankName: "CBE" })
+    .send({ bankCode: "656", accountName: "Tena Group PLC", accountNumber: "1000123456789" })
     .expect(200);
 }
 

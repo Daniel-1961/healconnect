@@ -2,43 +2,42 @@
 // (Prompts 7, 8, PRO-06). Times are Addis Ababa time with the Ethiopian clock under them.
 import {
   type BookingDto,
+  type PayoutAccountDto,
+  type PayoutDto,
+  type PayoutTermsDto,
   type ProOrgSessionDto,
-  PAYOUT_METHODS,
+  type WithdrawDto,
   TIMEZONE_ADDIS,
   joinWindow,
-  normalizePhone,
-  payoutRequestSchema,
-  phoneSchema,
 } from "@healconnect/shared";
 import {
-  Alert,
   Badge,
   Button,
-  Dialog,
-  Field,
-  Input,
-  PhoneInput,
-  Select,
   Skeleton,
   StatusBadge,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
-  useToast,
 } from "@healconnect/ui";
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, CalendarCheck, Receipt, Wallet } from "lucide-react";
+import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Building2, CalendarCheck, Landmark, Receipt, Wallet } from "lucide-react";
 import * as React from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router-dom";
 import { LoadError, Query } from "../../components/Query";
 import { api } from "../../lib/api";
 import { useFormat } from "../../lib/format";
-import { apiErrorMessage } from "../../lib/forms";
 import { useSeo } from "../../lib/seo";
 import { useNow } from "../../lib/useNow";
 import { RescheduleDialog } from "../booking/RescheduleDialog";
+import {
+  AccountDialog,
+  AccountSummary,
+  PayoutDialog,
+  PayoutHistory,
+  WithdrawSummary,
+} from "../payouts/PayoutParts";
 import { PhoneSessionPanel, inPhoneWindow } from "../session/PhoneSessionPanel";
 import { ProHeaderBar, ProPanel } from "./ProLayout";
 import { canMarkMissed, useProBookingActions } from "./useProBookingActions";
@@ -314,31 +313,23 @@ interface LedgerLine {
 }
 interface Earnings {
   balance: { ETB: number; USD: number };
+  withdraw: WithdrawDto;
+  terms: PayoutTermsDto;
+  payoutAccount: PayoutAccountDto | null;
   minPayoutEtb: number;
   ledger: LedgerLine[];
   hasMore: boolean;
-  payouts: {
-    id: string;
-    amount: number;
-    currency: string;
-    method: string;
-    accountNumberMasked: string;
-    status: string;
-    rejectReason: string | null;
-    createdAt: string;
-    paidAt: string | null;
-  }[];
+  payouts: PayoutDto[];
 }
 
-const blankPayout = { amountEtb: "", method: "TELEBIRR", accountName: "", accountNumber: "", bankName: "" };
-type PayoutForm = typeof blankPayout;
-
-/** Earnings (PRO-12, PRO-13, PRO-08, PRO-19): balance, payout history with reasons, and the ledger in pages. */
+/**
+ * Earnings (PRO-12, PRO-13, PRO-08, PRO-19): balance, what can be withdrawn now and what is still waiting,
+ * the saved payout account, payout history with the fee and reasons, and the ledger in pages.
+ */
 export function ProEarningsPage() {
   const { t } = useTranslation();
   useSeo(t("pro.earnings"));
   const qc = useQueryClient();
-  const toast = useToast();
   const fmt = useFormat(TIMEZONE_ADDIS);
   const q = useInfiniteQuery({
     queryKey: ["pro-earnings"],
@@ -346,62 +337,19 @@ export function ProEarningsPage() {
     initialPageParam: 0,
     getNextPageParam: (last, all) => (last.hasMore ? all.length : undefined),
   });
-  const [open, setOpen] = React.useState(false);
-  const [confirming, setConfirming] = React.useState(false);
-  const [f, setF] = React.useState<PayoutForm>(blankPayout);
-  const [errors, setErrors] = React.useState<Partial<Record<keyof PayoutForm, string>>>({});
-  const request = useMutation({
-    mutationFn: (body: unknown) => api.post("/pro/payouts", body),
-    onSuccess: () => {
-      setOpen(false);
-      setConfirming(false);
-      setF(blankPayout);
-      void qc.invalidateQueries({ queryKey: ["pro-earnings"] });
-      void qc.invalidateQueries({ queryKey: ["pro-dashboard"] });
-      toast({ title: t("pro.payoutSent"), tone: "success" });
-    },
-  });
+  const [payoutOpen, setPayoutOpen] = React.useState(false);
+  const [accountOpen, setAccountOpen] = React.useState(false);
   if (q.isLoading) return <Skeleton className="h-60" />;
   if (q.isError && !q.data) return <LoadError headingLevel={1} onRetry={q.refetch} />;
   const first = q.data!.pages[0]!;
   const ledger = q.data!.pages.flatMap((p) => p.ledger);
   const min = first.minPayoutEtb;
-  const balance = first.balance.ETB;
-  const canRequest = balance >= min;
-
-  const check = () => {
-    const amount = Number(f.amountEtb);
-    const e: typeof errors = {};
-    if (!Number.isInteger(amount) || amount < min || amount > balance)
-      e.amountEtb = t("pro.amountRange", { min: fmt.money(min, "ETB"), max: fmt.money(balance, "ETB") });
-    if (f.accountName.trim().length < 2) e.accountName = t("validation.minChars", { min: 2 });
-    if (
-      f.method === "TELEBIRR"
-        ? !phoneSchema.safeParse(f.accountNumber).success
-        : f.accountNumber.trim().length < 4
-    )
-      e.accountNumber =
-        f.method === "TELEBIRR" ? t("validation.phone") : t("validation.minChars", { min: 4 });
-    if (f.method === "BANK" && f.bankName.trim().length < 2) e.bankName = t("validation.required");
-    setErrors(e);
-    if (Object.keys(e).length) {
-      requestAnimationFrame(() =>
-        document.querySelector<HTMLElement>('[data-payout-form] [aria-invalid="true"]')?.focus(),
-      );
-      return;
-    }
-    request.reset();
-    setConfirming(true);
+  const account = first.payoutAccount;
+  const canRequest = !!account && first.withdraw.available >= min;
+  const refresh = () => {
+    void qc.invalidateQueries({ queryKey: ["pro-earnings"] });
+    void qc.invalidateQueries({ queryKey: ["pro-dashboard"] });
   };
-  const body = () =>
-    payoutRequestSchema.parse({
-      amountEtb: Number(f.amountEtb),
-      method: f.method,
-      accountName: f.accountName.trim(),
-      accountNumber: f.method === "TELEBIRR" ? normalizePhone(f.accountNumber) : f.accountNumber.trim(),
-      bankName: f.method === "BANK" ? f.bankName.trim() : undefined,
-    });
-  const methodLabel = (m: string) => (m === "BANK" ? t("pro.bank") : "telebirr");
   const lineLabel = (e: LedgerLine) => {
     const kind =
       e.type === "SESSION_EARNING" && e.description === "Missed session"
@@ -419,61 +367,56 @@ export function ProEarningsPage() {
       <div className="flex flex-col justify-between gap-4 border border-white/10 bg-[#243E54] p-6 text-white shadow-soft dark:bg-[#162330] sm:flex-row sm:items-center">
         <div>
           <p className="text-xs font-bold uppercase tracking-wider text-white/75">{t("pro.balance")}</p>
-          <p className="mt-1.5 text-3xl font-bold tabular-nums text-white">{fmt.money(balance, "ETB")}</p>
+          <p className="mt-1.5 text-3xl font-bold tabular-nums text-white">
+            {fmt.money(first.balance.ETB, "ETB")}
+          </p>
           {first.balance.USD > 0 && (
             <p className="mt-0.5 text-sm text-white/80">+ {fmt.money(first.balance.USD, "USD")}</p>
           )}
-          {!canRequest && (
-            <p className="mt-2 text-sm text-white/75">
+          <WithdrawSummary w={first.withdraw} terms={first.terms} />
+          {first.withdraw.available < min && (
+            <p className="mt-1 text-sm text-white/75">
               {t("pro.minPayout", { amount: fmt.money(min, "ETB") })}
             </p>
           )}
         </div>
-        <Button
-          size="lg"
-          className="rounded-full"
-          disabled={!canRequest}
-          onClick={() => {
-            setErrors({});
-            setConfirming(false);
-            setOpen(true);
-          }}
-        >
+        <Button size="lg" className="rounded-full" disabled={!canRequest} onClick={() => setPayoutOpen(true)}>
           <Wallet className="h-5 w-5" aria-hidden />
           {t("pro.requestPayout")}
         </Button>
       </div>
 
       <div className="grid items-start gap-6 xl:grid-cols-[1fr_1.35fr]">
-        <ProPanel title={t("pro.payoutHistory")} icon={Wallet}>
-          {first.payouts.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t("pro.payoutsEmpty")}</p>
-          ) : (
-            <ul className="divide-y divide-line">
-              {first.payouts.map((p) => (
-                <li key={p.id} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
-                  <span className="min-w-0">
-                    <span className="font-semibold text-navy">{fmt.money(p.amount, p.currency)}</span> ·{" "}
-                    <span className="text-sm text-ink">
-                      {methodLabel(p.method)} {p.accountNumberMasked}
-                    </span>
-                    <span className="block text-xs text-ink-muted">
-                      {p.status === "PAID" && p.paidAt
-                        ? t("pro.paidOn", { date: fmt.date(p.paidAt) })
-                        : fmt.date(p.createdAt)}
-                    </span>
-                    {p.status === "REJECTED" && p.rejectReason && (
-                      <span className="mt-0.5 block text-xs text-danger">
-                        {t("pro.payoutRejected", { reason: p.rejectReason })}
-                      </span>
-                    )}
-                  </span>
-                  <StatusBadge family="payout" status={p.status} t={t} />
-                </li>
-              ))}
-            </ul>
-          )}
-        </ProPanel>
+        <div className="space-y-6">
+          <ProPanel
+            title={t("payouts.accountTitle")}
+            icon={Landmark}
+            action={
+              <Button
+                size="sm"
+                variant="secondary"
+                className="rounded-full"
+                onClick={() => setAccountOpen(true)}
+              >
+                {account ? t("orgMoney.changeAccount") : t("orgMoney.addAccount")}
+              </Button>
+            }
+          >
+            {account ? (
+              <AccountSummary account={account} />
+            ) : (
+              <p className="text-sm text-ink-muted">{t("payouts.noAccount")}</p>
+            )}
+            <p className="mt-3 text-xs text-ink-muted">
+              {first.terms.feePercent > 0
+                ? t("payouts.feeIntro", { percent: first.terms.feePercent })
+                : t("payouts.noFee")}
+            </p>
+          </ProPanel>
+          <ProPanel title={t("pro.payoutHistory")} icon={Wallet}>
+            <PayoutHistory payouts={first.payouts} />
+          </ProPanel>
+        </div>
 
         <ProPanel title={t("pro.ledgerTitle")} icon={Receipt}>
           {ledger.length === 0 ? (
@@ -515,110 +458,24 @@ export function ProEarningsPage() {
 
       <OrgSessionsPanel />
 
-      <Dialog
-        open={open}
-        onOpenChange={(o) => {
-          if (!request.isPending) setOpen(o);
-        }}
-        title={confirming ? t("pro.payoutConfirmTitle") : t("pro.requestPayout")}
-        closeLabel={t("common.close")}
-      >
-        {confirming ? (
-          <div className="space-y-4">
-            <p className="text-ink">
-              {t("pro.payoutConfirmBody", {
-                amount: fmt.money(Number(f.amountEtb), "ETB"),
-                method: f.method === "BANK" ? `${f.bankName.trim()}` : "telebirr",
-                account: f.accountNumber.trim(),
-                name: f.accountName.trim(),
-              })}
-            </p>
-            {request.isError && <Alert tone="danger">{apiErrorMessage(t, request.error)}</Alert>}
-            <div className="flex flex-col gap-2 sm:flex-row-reverse">
-              <Button block loading={request.isPending} onClick={() => request.mutate(body())}>
-                {t("common.submit")}
-              </Button>
-              <Button
-                block
-                variant="secondary"
-                disabled={request.isPending}
-                onClick={() => setConfirming(false)}
-              >
-                {t("common.back")}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <form
-            className="space-y-4"
-            data-payout-form
-            noValidate
-            onSubmit={(e) => {
-              e.preventDefault();
-              check();
-            }}
-          >
-            <Field
-              label={t("pro.amountToWithdraw")}
-              hint={t("pro.amountRangeHint", { min: fmt.money(min, "ETB"), max: fmt.money(balance, "ETB") })}
-              error={errors.amountEtb}
-            >
-              <Input
-                type="number"
-                inputMode="numeric"
-                min={min}
-                max={balance}
-                value={f.amountEtb}
-                onChange={(e) => setF({ ...f, amountEtb: e.target.value })}
-              />
-            </Field>
-            <Field label={t("pro.payoutMethod")}>
-              <Select value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
-                {PAYOUT_METHODS.map((m) => (
-                  <option key={m} value={m}>
-                    {methodLabel(m)}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            {f.method === "BANK" && (
-              <Field label={t("pro.bank")} error={errors.bankName}>
-                <Input
-                  value={f.bankName}
-                  maxLength={80}
-                  onChange={(e) => setF({ ...f, bankName: e.target.value })}
-                />
-              </Field>
-            )}
-            <Field label={t("account.name")} hint={t("pro.accountNameHint")} error={errors.accountName}>
-              <Input
-                value={f.accountName}
-                maxLength={100}
-                autoComplete="name"
-                onChange={(e) => setF({ ...f, accountName: e.target.value })}
-              />
-            </Field>
-            <Field
-              label={f.method === "BANK" ? t("pro.accountNumber") : t("pro.telebirrNumber")}
-              error={errors.accountNumber}
-            >
-              {f.method === "BANK" ? (
-                <Input
-                  value={f.accountNumber}
-                  inputMode="numeric"
-                  maxLength={40}
-                  onChange={(e) => setF({ ...f, accountNumber: e.target.value })}
-                />
-              ) : (
-                <PhoneInput value={f.accountNumber} onValueChange={(v) => setF({ ...f, accountNumber: v })} />
-              )}
-            </Field>
-            <Button type="submit" block>
-              {t("pro.checkDetails")}
-            </Button>
-          </form>
-        )}
-      </Dialog>
+      {account && (
+        <PayoutDialog
+          open={payoutOpen}
+          onOpenChange={setPayoutOpen}
+          path="/pro/payouts"
+          available={first.withdraw.available}
+          minPayoutEtb={min}
+          terms={first.terms}
+          account={account}
+          onDone={refresh}
+        />
+      )}
+      <AccountDialog
+        open={accountOpen}
+        onOpenChange={setAccountOpen}
+        path="/pro/payout-account"
+        onSaved={refresh}
+      />
     </div>
   );
 }

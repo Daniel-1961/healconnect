@@ -39,6 +39,7 @@ export type NotifyEvent =
   | "application_rejected"
   | "application_needs_info"
   | "payout_paid"
+  | "payout_failed"
   | "review_received"
   | "support_reply"
   | "sponsorship_approved"

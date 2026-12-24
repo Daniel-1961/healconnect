@@ -271,12 +271,18 @@ export const startPaymentSchema = z.object({
   returnUrl: z.string().url().optional(),
 });
 
+/** A payout goes to the saved payout account; only the amount is asked each time. */
 export const payoutRequestSchema = z.object({
   amountEtb: z.number().int().min(MIN_PAYOUT_ETB),
-  method: z.enum(["BANK", "TELEBIRR"]),
-  accountName: z.string().min(2).max(100),
-  accountNumber: z.string().min(4).max(40),
-  bankName: z.string().max(80).optional(),
+});
+/**
+ * The saved payout account. The bank or wallet comes from Chapa's list (GET /payout-banks), so payouts can
+ * be sent automatically. A wallet (telebirr, CBE Birr…) is the phone number; a bank is the account number.
+ */
+export const payoutAccountSchema = z.object({
+  bankCode: z.string().trim().min(1).max(20),
+  accountName: z.string().trim().min(2).max(100),
+  accountNumber: z.string().trim().min(4).max(40),
 });
 
 // ---------- Organizations (docs/organizations-plan.md, O1) ----------

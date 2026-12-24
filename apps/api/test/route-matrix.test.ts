@@ -45,6 +45,7 @@ const PUBLIC = [
   /^\/verify\/prescriptions\//,
   /^\/files\//, // signed, expiring tokens
   /^\/payments\/webhook\//, // signature checked
+  /^\/payments\/chapa\/transfer-approval$/, // Chapa asks before each transfer; signature and payout checked
   /^\/payments\/mock\//, // dev mock checkout only
   /^\/voice\/webhook$/, // signature checked
   /^\/features$/,

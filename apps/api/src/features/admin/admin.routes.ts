@@ -34,6 +34,7 @@ import { hashPassword } from "../auth/auth.service";
 import { notify } from "../notifications/notify";
 import { processRefund, retryRefund } from "../payments/payment.service";
 import { completeness, loadPro, refreshPriceIndex } from "../pro/pro.service";
+import { getPayoutSettings, sendPayout } from "../payouts/payouts.service";
 import { refreshOrgRating, refreshRating } from "../reviews/reviews.service";
 import { orgStaffUserIds } from "../organizations/org-booking.service";
 import { onboardingSchema } from "@healconnect/shared";
@@ -607,6 +608,11 @@ adminRouter.get(
         bankName: payouts.bankName,
         status: payouts.status,
         createdAt: payouts.createdAt,
+        feeAmount: payouts.feeAmount,
+        feePercent: payouts.feePercent,
+        automatic: payouts.automatic,
+        failureReason: payouts.failureReason,
+        fromList: sql<boolean>`${payouts.bankCode} is not null`,
         // Stage O6: paid to a professional or to an organization (one list, a "Paid to" column)
         professional: sql<string>`coalesce(${professionals.fullName}, ${organizations.name})`,
         payeeKind: sql<
@@ -666,6 +672,18 @@ adminRouter.post(
       throw badRequest("Approve the payout first", "PAYOUT_NOT_APPROVED");
     if (action === "reject" && !["REQUESTED", "APPROVED"].includes(p.status))
       throw badRequest("This payout cannot be rejected", "PAYOUT_NOT_REJECTABLE");
+    // With Chapa transfers on, approving sends the money (the payee gets the amount minus the fee).
+    // Without them, or for an account typed in by hand, the admin sends it and marks it paid.
+    if (action === "approve" && p.bankCode && (await getPayoutSettings()).transfersEnabled) {
+      await sendPayout(p.id, req.user!.id);
+      await audit(req, "payout.approve_and_send", "payout", p.id);
+      const [after] = await db
+        .select({ status: payouts.status, failureReason: payouts.failureReason })
+        .from(payouts)
+        .where(eq(payouts.id, p.id));
+      res.json({ ok: true, sent: true, status: after?.status, failureReason: after?.failureReason ?? null });
+      return;
+    }
     await db.transaction(async (tx) => {
       if (action === "approve")
         await tx
@@ -713,7 +731,7 @@ adminRouter.post(
         await notify(
           pro.userId,
           "payout_paid",
-          { amount: `${p.amount} ${p.currency}` },
+          { amount: `${p.amount - p.feeAmount} ${p.currency}` },
           p.organizationId ? "/org/earnings" : "/pro/earnings",
         );
     }
@@ -943,6 +961,8 @@ adminRouter.get(
       matchingWeights: await getSetting("matching_weights", {}),
       // Stage O7: documents the organization application suggests (one per line; any document is accepted)
       orgDocumentSuggestions: await getSetting<string[]>("org_document_suggestions", []),
+      // Payouts: waiting period, fee, Chapa transfers and the daily automatic limit
+      payouts: await getPayoutSettings(),
     });
   }),
 );
@@ -964,6 +984,14 @@ adminRouter.put(
           .optional(),
         matchingWeights: z.record(z.number().min(0).max(100)).optional(),
         orgDocumentSuggestions: z.array(z.string().trim().min(2).max(150)).max(15).optional(),
+        payouts: z
+          .object({
+            holdHours: z.number().int().min(0).max(720),
+            feePercent: z.number().min(0).max(20),
+            transfersEnabled: z.boolean(),
+            autoDailyLimitEtb: z.number().int().min(0).max(1_000_000),
+          })
+          .optional(),
       }),
       req.body,
     );
@@ -974,6 +1002,7 @@ adminRouter.put(
     if (input.matchingWeights) await setSetting("matching_weights", input.matchingWeights);
     if (input.orgDocumentSuggestions)
       await setSetting("org_document_suggestions", input.orgDocumentSuggestions);
+    if (input.payouts) await setSetting("payout_settings", input.payouts);
     await audit(req, "settings.update", "settings", null, input);
     res.json({ ok: true });
   }),

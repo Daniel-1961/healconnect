@@ -36,6 +36,15 @@ const schema = z.object({
   CHAPA_SECRET_KEY: z.string().optional().default(""),
   CHAPA_WEBHOOK_SECRET: z.string().optional().default(""),
   CHAPA_BASE_URL: z.string().url().default("https://api.chapa.co/v1"),
+  // Transfer approval ("URL verification" in Chapa's dashboard): Chapa asks our server before each transfer.
+  // Empty: every approval request is refused (keep email OTP in Chapa until this is set).
+  CHAPA_APPROVAL_SECRET: z.string().optional().default(""),
+  // Also require the Chapa-Signature header to match. Turn off only if Chapa signs differently than expected;
+  // a transfer is still approved only when it matches one of our own payouts.
+  CHAPA_APPROVAL_REQUIRE_SIGNATURE: z
+    .enum(["true", "false", "1", "0", ""])
+    .optional()
+    .transform((v) => v !== "false" && v !== "0"),
   PLATFORM_COMMISSION_PERCENT: z.coerce.number().min(0).max(100).default(15),
   LIVEKIT_URL: z.string().default("ws://localhost:7880"),
   LIVEKIT_API_KEY: z.string().default("devkey"),

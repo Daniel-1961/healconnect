@@ -600,29 +600,68 @@ export interface OrgLedgerLineDto {
   /** For session lines: which session (the member's name is shown to the owner) */
   session: { startsAt: string; sessionType: string; durationMinutes: number; memberName: string } | null;
 }
-export interface OrgPayoutDto {
+// ---------- Payouts (professionals and organizations) ----------
+
+export type PayoutStatus = "REQUESTED" | "APPROVED" | "PROCESSING" | "PAID" | "REJECTED" | "FAILED";
+/** A bank or mobile wallet from Chapa's list (GET /payout-banks). */
+export interface PayoutBankDto {
+  code: string;
+  name: string;
+  isMobileMoney: boolean;
+  accountLength: number | null;
+}
+export interface PayoutAccountDto {
+  method: "BANK" | "TELEBIRR";
+  accountName: string;
+  accountNumberMasked: string;
+  bankName: string | null;
+  bankCode: string | null;
+  /** False for an older account typed in by hand: payouts to it are sent by an admin */
+  fromList: boolean;
+}
+/** The rules set by the admin, shown before a payout is asked for. */
+export interface PayoutTermsDto {
+  feePercent: number;
+  holdHours: number;
+  automatic: boolean;
+  autoDailyLimitEtb: number;
+  accountChangeWaitHours: number;
+}
+/** available: can be withdrawn now. waiting: earnings still in the waiting period, free at waitingUntil. */
+export interface WithdrawDto {
+  balance: number;
+  available: number;
+  waiting: number;
+  waitingUntil: string | null;
+}
+export interface PayoutDto {
   id: string;
   amount: number;
   currency: string;
   method: string;
+  bankName: string | null;
   accountNumberMasked: string;
-  status: string;
+  status: PayoutStatus;
   rejectReason: string | null;
+  failureReason: string | null;
+  /** The transfer fee, taken from the amount: the payee receives amount - feeAmount */
+  feeAmount: number;
+  feePercent: number;
+  automatic: boolean;
   createdAt: string;
   paidAt: string | null;
 }
+/** @deprecated name kept for the organization pages */
+export type OrgPayoutDto = PayoutDto;
 export interface OrgEarningsDto {
   balanceEtb: number;
   minPayoutEtb: number;
-  payoutAccount: {
-    method: string;
-    accountName: string;
-    accountNumberMasked: string;
-    bankName: string | null;
-  } | null;
+  withdraw: WithdrawDto;
+  terms: PayoutTermsDto;
+  payoutAccount: PayoutAccountDto | null;
   ledger: OrgLedgerLineDto[];
   hasMore: boolean;
-  payouts: OrgPayoutDto[];
+  payouts: PayoutDto[];
 }
 /** A member's organization sessions on their own earnings page: paid through the organization. */
 export interface ProOrgSessionDto {

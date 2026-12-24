@@ -154,9 +154,121 @@ export function SettingsPage() {
           )}
         </Card>
       )}
+      <PayoutSettingsCard />
       <CrisisLines />
       <Agents />
     </div>
+  );
+}
+
+interface PayoutSettings {
+  holdHours: number;
+  feePercent: number;
+  transfersEnabled: boolean;
+  autoDailyLimitEtb: number;
+}
+const PAYOUT_LIMITS = {
+  holdHours: [0, 720],
+  feePercent: [0, 20],
+  autoDailyLimitEtb: [0, 1_000_000],
+} as const;
+type PayoutNum = keyof typeof PAYOUT_LIMITS;
+
+/**
+ * Payouts: the waiting period before earnings can be withdrawn, the transfer fee taken from each payout,
+ * sending through Chapa transfers, and the daily amount each payee can withdraw without an admin.
+ */
+function PayoutSettingsCard() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const canEdit = user?.role === "SUPER_ADMIN";
+  const q = useQuery({
+    queryKey: ["admin-settings"],
+    queryFn: () => api.get<{ payouts: PayoutSettings }>("/admin/settings"),
+  });
+  const [f, setF] = React.useState<(Record<PayoutNum, string> & { transfersEnabled: boolean }) | null>(null);
+  React.useEffect(() => {
+    if (q.data)
+      setF({
+        holdHours: String(q.data.payouts.holdHours),
+        feePercent: String(q.data.payouts.feePercent),
+        autoDailyLimitEtb: String(q.data.payouts.autoDailyLimitEtb),
+        transfersEnabled: q.data.payouts.transfersEnabled,
+      });
+  }, [q.data]);
+  const errorOf = (k: PayoutNum) => {
+    if (!f) return undefined;
+    const v = f[k].trim();
+    const n = Number(v);
+    const [min, max] = PAYOUT_LIMITS[k];
+    return v === "" ||
+      !Number.isFinite(n) ||
+      n < min ||
+      n > max ||
+      (k !== "feePercent" && !Number.isInteger(n))
+      ? t("admin.numberRange", { min, max })
+      : undefined;
+  };
+  const invalid = (Object.keys(PAYOUT_LIMITS) as PayoutNum[]).some((k) => errorOf(k));
+  const save = useMutation({
+    mutationFn: () =>
+      api.put("/admin/settings", {
+        payouts: {
+          holdHours: Number(f!.holdHours),
+          feePercent: Number(f!.feePercent),
+          autoDailyLimitEtb: Number(f!.autoDailyLimitEtb),
+          transfersEnabled: f!.transfersEnabled,
+        },
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["admin-settings"] });
+      toast({ title: t("common.saved"), tone: "success" });
+    },
+    onError: (e) => toast({ title: errMsg(e), tone: "error" }),
+  });
+  if (!f) return null;
+  const num = (k: PayoutNum, label: string, hint: string) => (
+    <Field label={label} hint={hint} error={errorOf(k)}>
+      <Input
+        type="number"
+        inputMode="decimal"
+        min={PAYOUT_LIMITS[k][0]}
+        max={PAYOUT_LIMITS[k][1]}
+        disabled={!canEdit}
+        value={f[k]}
+        onChange={(e) => setF({ ...f, [k]: e.target.value })}
+      />
+    </Field>
+  );
+  return (
+    <Card className="space-y-4">
+      <div>
+        <h2 className="text-lg font-semibold text-navy">{t("admin.payoutSettings")}</h2>
+        <p className="text-sm text-ink-muted">{t("admin.payoutSettingsBody")}</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {num("holdHours", t("admin.payoutHoldHours"), t("admin.payoutHoldHoursHint"))}
+        {num("feePercent", t("admin.payoutFeePercent"), t("admin.payoutFeePercentHint"))}
+        {num("autoDailyLimitEtb", t("admin.payoutAutoLimit"), t("admin.payoutAutoLimitHint"))}
+      </div>
+      <Switch
+        checked={f.transfersEnabled}
+        disabled={!canEdit}
+        onCheckedChange={(v) => setF({ ...f, transfersEnabled: v })}
+        label={t("admin.payoutTransfers")}
+      />
+      <p className="text-xs text-ink-muted">{t("admin.payoutTransfersHint")}</p>
+      {f.transfersEnabled && Number(f.autoDailyLimitEtb) > 0 && (
+        <Alert tone="info">{t("admin.payoutAutoSummary", { amount: f.autoDailyLimitEtb })}</Alert>
+      )}
+      {canEdit && (
+        <Button onClick={() => save.mutate()} loading={save.isPending} disabled={invalid}>
+          {t("common.save")}
+        </Button>
+      )}
+    </Card>
   );
 }
 

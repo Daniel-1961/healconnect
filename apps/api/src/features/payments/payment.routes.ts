@@ -1,17 +1,39 @@
 // Payment routes (Prompt 8) and professional earnings / payouts.
-import { MIN_PAYOUT_ETB, payoutRequestSchema, startPaymentSchema } from "@healconnect/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import {
+  MIN_PAYOUT_ETB,
+  payoutAccountSchema,
+  payoutRequestSchema,
+  startPaymentSchema,
+} from "@healconnect/shared";
+import { desc, eq, sql } from "drizzle-orm";
 import { Router } from "express";
 import { z } from "zod";
 import { config } from "../../config";
 import { db } from "../../db";
-import { bookings, earningEntries, payouts } from "../../db/schema";
+import { bookings, earningEntries, payouts, professionals } from "../../db/schema";
+import {
+  accountColumns,
+  approveTransfer,
+  payeeBalance,
+  payoutBanks,
+  payoutColumns,
+  payoutTerms,
+  publicAccount,
+  requestPayout,
+  savedAccount,
+} from "../payouts/payouts.service";
 import { audit } from "../../lib/audit";
-import { encrypt } from "../../lib/crypto";
 import { badRequest, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
-import { clientIdOf, professionalIdOf, requireClient, requireProfessional } from "../../middleware/auth";
-import { mockPayments } from "../../providers/payments";
+import {
+  clientIdOf,
+  professionalIdOf,
+  requireAuth,
+  requireClient,
+  requireProfessional,
+} from "../../middleware/auth";
+import { chapaApprovalSignatureOk, mockPayments } from "../../providers/payments";
+import { logger } from "../../lib/logger";
 import { handleSubscriptionReference } from "../organizations/subscriptions.service";
 import { handleWebhook, startBookingPayment, startPackagePayment, verifyPayment } from "./payment.service";
 
@@ -54,6 +76,34 @@ paymentRouter.post(
     if (!["CHAPA", "MOCK", "ARIFPAY"].includes(provider)) throw notFound();
     await handleWebhook(provider, req.rawBody ?? Buffer.from(JSON.stringify(req.body)), req.headers);
     res.json({ received: true });
+  }),
+);
+
+/**
+ * Chapa transfer approval ("URL verification" in the Chapa dashboard). Chapa asks before each transfer:
+ * 200 approves it, 400 refuses it. Set this address and CHAPA_APPROVAL_SECRET in the dashboard.
+ */
+paymentRouter.post(
+  "/payments/chapa/transfer-approval",
+  ah(async (req, res) => {
+    const secret = config.CHAPA_APPROVAL_SECRET;
+    const sig = req.headers["chapa-signature"] ?? req.headers["x-chapa-signature"];
+    const raw = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
+    if (!secret) {
+      logger.warn("chapa transfer approval refused: CHAPA_APPROVAL_SECRET is not set");
+      res.status(400).json({ approved: false });
+      return;
+    }
+    if (!chapaApprovalSignatureOk(raw, Array.isArray(sig) ? sig[0] : sig, secret)) {
+      if (config.CHAPA_APPROVAL_REQUIRE_SIGNATURE) {
+        logger.warn("chapa transfer approval refused: bad signature");
+        res.status(400).json({ approved: false });
+        return;
+      }
+      logger.warn("chapa transfer approval: signature did not match; checking the payout only");
+    }
+    const result = await approveTransfer(req.body);
+    res.status(result.approved ? 200 : 400).json({ approved: result.approved });
   }),
 );
 
@@ -134,24 +184,20 @@ paymentRouter.get(
         .limit(LEDGER_PAGE + 1)
         .offset(page * LEDGER_PAGE),
       db
-        .select({
-          id: payouts.id,
-          amount: payouts.amount,
-          currency: payouts.currency,
-          method: payouts.method,
-          accountNumberMasked: payouts.accountNumberMasked,
-          status: payouts.status,
-          rejectReason: payouts.rejectReason,
-          createdAt: payouts.createdAt,
-          paidAt: payouts.paidAt,
-        })
+        .select(payoutColumns)
         .from(payouts)
         .where(eq(payouts.professionalId, professionalId))
-        .orderBy(desc(payouts.createdAt)),
+        .orderBy(desc(payouts.createdAt))
+        .limit(50),
     ]);
+    const [pro] = await db.select().from(professionals).where(eq(professionals.id, professionalId));
     res.json({
       balance: await balances(professionalId),
+      // Money still in the waiting period cannot be withdrawn yet (Settings › Payouts)
+      withdraw: await payeeBalance({ professionalId }),
       minPayoutEtb: MIN_PAYOUT_ETB,
+      terms: await payoutTerms(),
+      payoutAccount: publicAccount(savedAccount(pro!)),
       ledger: ledger.slice(0, LEDGER_PAGE),
       hasMore: ledger.length > LEDGER_PAGE,
       payouts: history,
@@ -159,48 +205,50 @@ paymentRouter.get(
   }),
 );
 
+/** Chapa's banks and wallets, for the payout account form. */
+paymentRouter.get(
+  "/payout-banks",
+  requireAuth,
+  ah(async (_req, res) => {
+    res.json(await payoutBanks());
+  }),
+);
+
+/** Save where payouts go. Automatic payouts wait 48 hours after a change. */
+paymentRouter.put(
+  "/pro/payout-account",
+  requireProfessional,
+  ah(async (req, res) => {
+    const input = parse(payoutAccountSchema, req.body);
+    const cols = await accountColumns(input);
+    await db
+      .update(professionals)
+      .set(cols)
+      .where(eq(professionals.id, professionalIdOf(req)));
+    await audit(req, "payout.account_changed", "professional", professionalIdOf(req), {
+      bank: cols.payoutBankName,
+    });
+    res.json({ ok: true });
+  }),
+);
+
 paymentRouter.post(
   "/pro/payouts",
   requireProfessional,
   ah(async (req, res) => {
-    const input = parse(payoutRequestSchema, req.body);
+    const { amountEtb } = parse(payoutRequestSchema, req.body);
     const professionalId = professionalIdOf(req);
-    const created = await db.transaction(async (tx) => {
-      // Lock this professional's ledger rows to avoid two payouts racing past the balance check
-      await tx.execute(
-        sql`SELECT 1 FROM ${earningEntries} WHERE ${earningEntries.professionalId} = ${professionalId} FOR UPDATE`,
-      );
-      const [bal] = await tx
-        .select({ total: sql<number>`coalesce(sum(${earningEntries.amount}),0)::int` })
-        .from(earningEntries)
-        .where(and(eq(earningEntries.professionalId, professionalId), eq(earningEntries.currency, "ETB")));
-      if ((bal?.total ?? 0) < input.amountEtb)
-        throw badRequest("The amount is more than your available balance", "INSUFFICIENT_BALANCE");
-      const [p] = await tx
-        .insert(payouts)
-        .values({
-          professionalId,
-          amount: input.amountEtb,
-          currency: "ETB",
-          method: input.method,
-          accountName: input.accountName,
-          accountNumberMasked: `•••• ${input.accountNumber.slice(-4)}`,
-          accountNumberEncrypted: encrypt(input.accountNumber),
-          bankName: input.bankName ?? null,
-        })
-        .returning();
-      // Reserve the amount now; given back if the payout is rejected.
-      await tx.insert(earningEntries).values({
-        professionalId,
-        payoutId: p!.id,
-        type: "PAYOUT",
-        amount: -input.amountEtb,
-        currency: "ETB",
-        description: "Payout request",
-      });
-      return p!;
+    const [pro] = await db.select().from(professionals).where(eq(professionals.id, professionalId));
+    const account = savedAccount(pro!);
+    if (!account) throw badRequest("Add your payout account first", "NO_PAYOUT_ACCOUNT");
+    const p = await requestPayout({ professionalId }, amountEtb, account, MIN_PAYOUT_ETB);
+    await audit(req, "payout.requested", "payout", p.id, {
+      amount: p.amount,
+      fee: p.feeAmount,
+      automatic: p.automatic,
     });
-    await audit(req, "payout.requested", "payout", created.id, { amount: created.amount });
-    res.status(201).json({ id: created.id, status: created.status, amount: created.amount });
+    res
+      .status(201)
+      .json({ id: p.id, status: p.status, amount: p.amount, feeAmount: p.feeAmount, automatic: p.automatic });
   }),
 );

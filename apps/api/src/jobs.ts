@@ -1,4 +1,5 @@
 // Background job handlers (Prompt 7 hold expiry, Prompt 10 reminders and delivery).
+import { sweepPayouts } from "./features/payouts/payouts.service";
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import { bookings, clients, professionals } from "./db/schema";
@@ -52,5 +53,6 @@ export const handlers: Handlers = {
     await sweepCarePlans();
     await sweepSubscriptions();
     await sweepAssignments();
+    await sweepPayouts();
   },
 };

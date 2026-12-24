@@ -25,6 +25,7 @@ import {
   createStaff,
   request,
   resetDb,
+  setPayoutAccount,
 } from "./helpers";
 
 beforeEach(resetDb);
@@ -247,16 +248,11 @@ describe("ADM-04: payouts need a reason or a transfer reference", () => {
     await db
       .insert(earningEntries)
       .values({ professionalId: pro.id, type: "ADJUSTMENT", amount: 1000, currency: "ETB" });
+    await setPayoutAccount(auth);
     const p = await request()
       .post("/pro/payouts")
       .set("Authorization", auth)
-      .send({
-        amountEtb: 800,
-        method: "BANK",
-        accountName: "X Y",
-        accountNumber: "1000123456789",
-        bankName: "CBE",
-      })
+      .send({ amountEtb: 800 })
       .expect(201);
     return { admin, auth, id: p.body.id as string };
   }

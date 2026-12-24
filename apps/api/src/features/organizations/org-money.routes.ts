@@ -5,7 +5,7 @@
 import {
   MIN_PAYOUT_ETB,
   orgPayoutRequestSchema,
-  orgPayoutSchema,
+  payoutAccountSchema,
   orgReviewReplySchema,
   type OrgEarningsDto,
   type OrgReviewDto,
@@ -17,10 +17,18 @@ import { z } from "zod";
 import { db } from "../../db";
 import { bookings, earningEntries, organizations, payouts, professionals, reviews } from "../../db/schema";
 import { audit } from "../../lib/audit";
-import { encrypt } from "../../lib/crypto";
 import { badRequest, conflict, notFound } from "../../lib/errors";
 import { ah, parse } from "../../lib/validate";
 import { professionalIdOf, requireProfessional } from "../../middleware/auth";
+import {
+  accountColumns,
+  payeeBalance,
+  payoutColumns,
+  payoutTerms,
+  publicAccount,
+  requestPayout,
+  savedAccount,
+} from "../payouts/payouts.service";
 import { isPublic } from "./calendar.service";
 import { ctx, requireOrgStaff, requireOwner } from "./people.routes";
 import { orgBalanceEtb, settleInvoice } from "./subscriptions.service";
@@ -59,22 +67,21 @@ orgMoneyRouter.get(
         .orderBy(desc(earningEntries.createdAt), desc(earningEntries.id))
         .limit(LEDGER_PAGE + 1)
         .offset(page * LEDGER_PAGE),
-      db.select().from(payouts).where(eq(payouts.organizationId, c.org.id)).orderBy(desc(payouts.createdAt)),
+      db
+        .select(payoutColumns)
+        .from(payouts)
+        .where(eq(payouts.organizationId, c.org.id))
+        .orderBy(desc(payouts.createdAt))
+        .limit(50),
       orgBalanceEtb(c.org.id),
     ]);
     const o = c.org;
     const dto: OrgEarningsDto = {
       balanceEtb,
       minPayoutEtb: MIN_PAYOUT_ETB,
-      payoutAccount:
-        o.payoutMethod && o.payoutAccountName && o.payoutAccountNumberMasked
-          ? {
-              method: o.payoutMethod,
-              accountName: o.payoutAccountName,
-              accountNumberMasked: o.payoutAccountNumberMasked,
-              bankName: o.payoutBankName,
-            }
-          : null,
+      withdraw: await payeeBalance({ organizationId: o.id }),
+      terms: await payoutTerms(),
+      payoutAccount: publicAccount(savedAccount(o)),
       ledger: ledger.slice(0, LEDGER_PAGE).map((l) => ({
         id: l.id,
         type: l.type,
@@ -94,13 +101,7 @@ orgMoneyRouter.get(
       })),
       hasMore: ledger.length > LEDGER_PAGE,
       payouts: history.map((p) => ({
-        id: p.id,
-        amount: p.amount,
-        currency: p.currency,
-        method: p.method,
-        accountNumberMasked: p.accountNumberMasked,
-        status: p.status,
-        rejectReason: p.rejectReason,
+        ...p,
         createdAt: p.createdAt.toISOString(),
         paidAt: p.paidAt?.toISOString() ?? null,
       })),
@@ -117,46 +118,17 @@ orgMoneyRouter.post(
     const c = ctx(res);
     requireOwner(c);
     const { amountEtb } = parse(orgPayoutRequestSchema, req.body);
-    const o = c.org;
-    if (
-      !o.payoutMethod ||
-      !o.payoutAccountName ||
-      !o.payoutAccountNumberEncrypted ||
-      !o.payoutAccountNumberMasked
-    )
-      throw badRequest("Add the organization's payout account first", "NO_PAYOUT_ACCOUNT");
-    const created = await db.transaction(async (tx) => {
-      // Lock the ledger so two payouts cannot race past the balance check
-      await tx.execute(
-        sql`SELECT 1 FROM ${earningEntries} WHERE ${earningEntries.organizationId} = ${o.id} FOR UPDATE`,
-      );
-      if ((await orgBalanceEtb(o.id, tx)) < amountEtb)
-        throw badRequest("The amount is more than the available balance", "INSUFFICIENT_BALANCE");
-      const [p] = await tx
-        .insert(payouts)
-        .values({
-          organizationId: o.id,
-          amount: amountEtb,
-          currency: "ETB",
-          method: o.payoutMethod!,
-          accountName: o.payoutAccountName!,
-          accountNumberMasked: o.payoutAccountNumberMasked!,
-          accountNumberEncrypted: o.payoutAccountNumberEncrypted!,
-          bankName: o.payoutBankName,
-        })
-        .returning();
-      await tx.insert(earningEntries).values({
-        organizationId: o.id,
-        payoutId: p!.id,
-        type: "PAYOUT",
-        amount: -amountEtb,
-        currency: "ETB",
-        description: "Payout request",
-      });
-      return p!;
+    const account = savedAccount(c.org);
+    if (!account) throw badRequest("Add the organization's payout account first", "NO_PAYOUT_ACCOUNT");
+    const p = await requestPayout({ organizationId: c.org.id }, amountEtb, account, MIN_PAYOUT_ETB);
+    await audit(req, "org.payout_requested", "payout", p.id, {
+      amount: p.amount,
+      fee: p.feeAmount,
+      automatic: p.automatic,
     });
-    await audit(req, "org.payout_requested", "payout", created.id, { amount: created.amount });
-    res.status(201).json({ id: created.id, status: created.status, amount: created.amount });
+    res
+      .status(201)
+      .json({ id: p.id, status: p.status, amount: p.amount, feeAmount: p.feeAmount, automatic: p.automatic });
   }),
 );
 
@@ -167,18 +139,9 @@ orgMoneyRouter.put(
   ah(async (req, res) => {
     const c = ctx(res);
     requireOwner(c);
-    const p = parse(orgPayoutSchema, req.body);
-    await db
-      .update(organizations)
-      .set({
-        payoutMethod: p.method,
-        payoutAccountName: p.accountName,
-        payoutAccountNumberMasked: `•••• ${p.accountNumber.slice(-4)}`,
-        payoutAccountNumberEncrypted: encrypt(p.accountNumber),
-        payoutBankName: p.bankName ?? null,
-      })
-      .where(eq(organizations.id, c.org.id));
-    await audit(req, "org.payout_account_changed", "organization", c.org.id, { method: p.method });
+    const cols = await accountColumns(parse(payoutAccountSchema, req.body));
+    await db.update(organizations).set(cols).where(eq(organizations.id, c.org.id));
+    await audit(req, "org.payout_account_changed", "organization", c.org.id, { bank: cols.payoutBankName });
     res.json({ ok: true });
   }),
 );

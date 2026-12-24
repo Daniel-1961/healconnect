@@ -309,7 +309,15 @@ export const om: typeof en = {
     BOOKING_CHANGED: "Beellamni kun jijjiirameera. Maaloo haaromsi.",
     MEMBER_HAS_SESSIONS:
       "Ogeessi kun ammallee marii dhaabbataa dhufu qaba. Abbaan ykn hogganaan dura fuula Beellamaa irratti miseensa biraaf kennuu qaba.",
-    NO_PAYOUT_ACCOUNT: "Dura herrega kaffaltii dhaabbataa dabali.",
+    NO_PAYOUT_ACCOUNT: "Dura herrega kaffaltii dabali.",
+    PAYOUT_WAITING_PERIOD:
+      "Hamma kana keessaa kutaan tokko ammallee yeroo eegumsaa keessa jira. Hamma xiqqaa filadhu ykn booda yaali.",
+    PAYOUT_TOO_SMALL: "Hammi kun kaffaltii xiqqaa gadi.",
+    UNKNOWN_BANK: "Tarree keessaa baankii ykn waaleetii filadhu.",
+    INVALID_WALLET_NUMBER: "Lakkoofsa bilbilaa Itoophiyaa waaleetichaa galchi, fkn 0911 234 567.",
+    INVALID_ACCOUNT_NUMBER: "Lakkoofsa herregaa dijiitii qofaan galchi.",
+    BANKS_UNAVAILABLE: "Tarreen baankotaa amma hin argamu. Maaloo booda yaali.",
+    PAYOUT_NOT_SENDABLE: "Kaffaltiin kun ergamuu hin danda'u.",
   },
   statuses: {
     carePlan: {
@@ -358,6 +366,8 @@ export const om: typeof en = {
       APPROVED: "Raggaafameera",
       PAID: "Kaffalameera",
       REJECTED: "Hin raggaafamne",
+      PROCESSING: "Ergamaa jira",
+      FAILED: "Hin milkoofne",
     },
     refund: {
       REQUESTED: "Gaafatameera",
@@ -974,6 +984,43 @@ export const om: typeof en = {
     memberSessionsBody:
       "Mariin kun dhaabbataaf kaffalama; dhaabbatichi siif kaffala. Haftee kee keessa hin jiran.",
     paidThrough: "Karaa {{name}} kaffalama",
+  },
+  payouts: {
+    done: {
+      REQUESTED: "Kaffaltiin gaafatameera. HealConnect sakatta'ee ni erga.",
+      PROCESSING: "Kaffaltiin karaa irra jira",
+      PAID: "Kaffaltiin gara herrega keetti ergameera",
+      FAILED: "Dabarsi hin milkoofne. Maallaqni gara haftee keetti deebi'eera.",
+    },
+    accountTitle: "Herrega kaffaltii",
+    accountHint: "Baankii ykn waaletii moobaayilaa kee filadhu. Herregni maqaa keetiin ta'uu qaba.",
+    noAccount: "Herrega baankii ykn waaleetii kaffaltiin kee itti ergamu dabali.",
+    chooseBankAgain: "Kaffaltiin ofumaan akka ergamuuf baankii kee tarree keessaa irra deebi'ii filadhu.",
+    bankOrWallet: "Baankii ykn waaleetii",
+    chooseBank: "Filadhu…",
+    wallets: "Waaleetii moobaayilaa",
+    banks: "Baankota",
+    accountName: "Maqaa guutuu abbaa herregaa",
+    walletNumber: "Lakkoofsa bilbilaa {{name}}",
+    accountLength: "Yeroo baay'ee dijiitii {{digits}}.",
+    digitsOnly: "Lakkoofsa herregaa dijiitii qofaan galchi.",
+    changeWait:
+      "Jijjiirama booda sa'aatii {{hours}}f kaffaltiin osoo ofumaan hin ergamin dura HealConnect ni sakatta'a.",
+    availableNow: "Amma baasuu kan dandeessu: {{amount}}",
+    waiting: "Yeroo eegumsaa: {{amount}}, {{date}} irraa jalqabee ni argama",
+    holdNote: "Galii marii sa'aatii {{hours}} erga mariin xumuramee booda baasuun ni danda'ama.",
+    feeIntro: "Kaffaltii tokkoon tokkoo irraa kaffaltiin dabarsaa {{percent}}% ni hir'ifama.",
+    noFee: "Ammaaf kaffaltiin dabarsaa hin jiru.",
+    fromBalance: "Haftee kee irraa kan hir'ifamu",
+    fee: "Kaffaltii dabarsaa ({{percent}}%)",
+    youReceive: "Kan si ga'u",
+    sendTo: "Kan itti ergamu",
+    autoNote:
+      "Kaffaltiin guyyaatti hanga {{amount}} battalumatti ergama. Kanaa ol kan ta'e dura HealConnect ni sakatta'a.",
+    manualNote: "HealConnect kaffaltii tokkoon tokkoo sakatta'ee erga. Yeroo ergamu ni beeksifamta.",
+    confirm: "{{amount}} ergi",
+    feeLine: "Kaffaltii {{fee}} ({{percent}}%) · kan ga'e {{received}}",
+    failed: "Dabarsi hin milkoofne: {{reason}}. Maallaqni gara haftee keetti deebi'eera.",
   },
   find: {
     title: "Ogeessa barbaadi",
@@ -1996,6 +2043,10 @@ export const om: typeof en = {
     orgTitle: "Mariin {{name}} waliin akkam ture?",
   },
   notify: {
+    payout_failed: {
+      title: "Kaffaltiin hin milkoofne",
+      body: "Kaffaltiin kee {{amount}} hin milkoofne. Maallaqni gara haftee keetti deebi'eera.",
+    },
     org_review_received: {
       title: "Yaada haaraa",
       body: "Maamilli tokko dhaabbataaf yaada haaraa kenneera.",
@@ -2459,6 +2510,33 @@ export const om: typeof en = {
     orgDocsHint:
       "Sarara tokkotti tokko, hanga 15. Unka iyyannoo irratti mul'ata. Homtuu akka hin mul'anne duwwaa dhiisi.",
     orgDocsError: "Hanga sarara 15, tokkoon tokkoon qubee 2 hanga 150.",
+    approveAndSend: "Mirkaneessi fi ergi",
+    approveAndSendTitle: "Mirkaneessitee karaa Chapa ergitaa?",
+    approveAndSendBody:
+      "Chapa amma {{receive}} gara {{name}} erga. Kaffaltiin dabarsaa {{fee}} HealConnect bira hafa.",
+    payoutSentPaid: "Ergameera. Maallaqni ga'eera.",
+    payoutSentProcessing: "Gara Chapa ergameera. Bu'aan dhiyootti ni dhufa.",
+    payoutSendFailed: "Dabarsi hin milkoofne: {{reason}}. Maallaqni gara haftee kaffalamaa deebi'eera.",
+    payoutFeeLine: "Kaffaltii {{fee}} ({{percent}}%) · kan ergamu {{receive}}",
+    payoutAutomatic: "Ofumaan kan ergame",
+    payoutManualOnly: "Baankiin harkaan barreeffame: ofii keetii ergi",
+    payoutSettings: "Kaffaltii",
+    payoutSettingsBody:
+      "Seerri kun ogeeyyii fi dhaabbileef hojjeta; kaffaltii hunda dura isaaniif ni mul'ata.",
+    payoutHoldHours: "Yeroo eegumsaa (sa'aatii)",
+    payoutHoldHoursHint:
+      "Galiin marii osoo hin baafamin dura hammam akka eegu. Komii fi deebiif yeroo kenna.",
+    payoutFeePercent: "Kaffaltii dabarsaa (%)",
+    payoutFeePercentHint:
+      "Kaffaltii tokkoon tokkoo irraa hir'ifama. Waan Chapa dabarsaaf kaffalchiisu kaa'i.",
+    payoutAutoLimit: "Kaffaltii ofumaan guyyaatti (birr)",
+    payoutAutoLimitHint:
+      "Kaffalamaan tokkoon tokkoon guyyaatti hanga kanaa bulchaa malee baasuu danda'a. 0: kaffaltiin hundi bulchaa eega.",
+    payoutTransfers: "Kaffaltii karaa dabarsa Chapa ergi",
+    payoutTransfersHint:
+      "Erga Chapa HealConnectif dabarsa banee fi hafteen Chapa guutamee booda qofa banadhu. Yoo cufame: bulchitoonni kaffaltii hunda harkaan ergu, kaffalameera jedhanii mallatteessu.",
+    payoutAutoSummary:
+      "Kaffaltiin guyyaatti kaffalamaa tokkoof hanga birr {{amount}}, yoo herregni isaanii sa'aatii 48 darban keessatti hin jijjiiramin battalumatti ergama.",
   },
   care: {
     client: {

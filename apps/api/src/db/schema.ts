@@ -156,7 +156,15 @@ export const ledgerTypeEnum = pgEnum("ledger_type", [
   "SUBSCRIPTION", // stage O6: an organization's monthly invoice paid from its balance
 ]);
 export const payoutMethodEnum = pgEnum("payout_method", ["BANK", "TELEBIRR"]);
-export const payoutStatusEnum = pgEnum("payout_status", ["REQUESTED", "APPROVED", "PAID", "REJECTED"]);
+// PROCESSING: sent through Chapa, waiting for its answer. FAILED: Chapa refused it; the money went back.
+export const payoutStatusEnum = pgEnum("payout_status", [
+  "REQUESTED",
+  "APPROVED",
+  "PAID",
+  "REJECTED",
+  "PROCESSING",
+  "FAILED",
+]);
 export const contactAccessKindEnum = pgEnum("contact_access_kind", ["CLINIC", "PERSONAL"]);
 export const verificationDecisionEnum = pgEnum("verification_decision", [
   "SUBMITTED",
@@ -333,6 +341,14 @@ export const professionals = pgTable(
     rejectionReason: text(),
     // Pending changes to license or type wait here for admin review (Prompt 6)
     pendingChanges: jsonb(),
+    // The saved payout account. The number is encrypted; only the masked form is shown again.
+    payoutMethod: payoutMethodEnum(),
+    payoutAccountName: text(),
+    payoutAccountNumberMasked: text(),
+    payoutAccountNumberEncrypted: text(),
+    payoutBankName: text(),
+    payoutBankCode: text(), // Chapa's bank id, for automatic transfers
+    payoutAccountChangedAt: ts(), // automatic payouts wait 48 hours after a change
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -569,6 +585,8 @@ export const organizations = pgTable(
     payoutAccountNumberMasked: text(),
     payoutAccountNumberEncrypted: text(),
     payoutBankName: text(),
+    payoutBankCode: text(), // Chapa's bank id, for automatic transfers
+    payoutAccountChangedAt: ts(),
     // Subscription: the plan the admin picked, an optional price for this organization only, the end of
     // the last paid month, and when it was paused for not paying (null: not paused).
     planId: uuid().references(() => subscriptionPlans.id, { onDelete: "set null" }),
@@ -1276,6 +1294,14 @@ export const payouts = pgTable(
     accountNumberMasked: text().notNull(),
     accountNumberEncrypted: text().notNull(), // encrypted
     bankName: text(),
+    bankCode: text(), // Chapa's bank id; without it the payout can only be sent by hand
+    // The transfer fee comes out of the amount: the payee receives amount - feeAmount
+    feePercent: doublePrecision().notNull().default(0),
+    feeAmount: integer().notNull().default(0),
+    automatic: boolean().notNull().default(false), // sent without an admin (under the daily limit)
+    providerReference: text(), // our reference at Chapa, for verifying the transfer
+    failureReason: text(),
+    sentAt: ts(),
     status: payoutStatusEnum().notNull().default("REQUESTED"),
     decidedBy: uuid(),
     decidedAt: ts(),
